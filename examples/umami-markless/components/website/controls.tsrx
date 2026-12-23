@@ -1,8 +1,9 @@
-import { computed, state } from '@markless/core';
+import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { lucide } from '@markless/ui';
 import type { Chip, FiltersView } from '../../server/filters.ts';
 import type { ControlsView } from '../../server/pages/overview.ts';
+import { filterForm } from '../../lib/filter-form.tsrx';
 import { t } from '../../lib/i18n.ts';
 import { button } from '../../lib/ui.ts';
 import { FilterButton } from '../filters/filter-button.tsrx';
@@ -26,6 +27,7 @@ export function Controls({ controls, compare, bounce }: { controls: ControlsView
 /** The filters in force, each with its own way out. */
 export function FilterBar({ filters, websiteId }: { filters: FiltersView; websiteId: string }) @{
 	let saving = state(false);
+	const form = filterForm();
 	<div class="bg-surface-sunken p-2 flex flex-row flex-wrap justify-between items-center gap-[var(--zen-gap)]" hidden={filters.chips.length === 0}>
 		<div class="md:w-auto flex flex-row flex-wrap items-center gap-2">
 			@for (const chip of filters.chips; key chip.key) {
@@ -42,12 +44,17 @@ export function FilterBar({ filters, websiteId }: { filters: FiltersView; websit
 			}
 		</div>
 		<div class="flex flex-row items-center">
-			<button type="button" class={button('zero')} aria-label={t('label.save-segment')} title={t('label.save-segment')} hidden={!filters.canSave} onClick={() => (saving = true)}><lucide.bookmark class="w-4 h-4" /></button>
+			<button type="button" class={button('zero')} aria-label={t('label.save-segment')} title={t('label.save-segment')} hidden={!filters.canSave} onClick={() => {
+				form.website = websiteId;
+				form.rows = filters.rows;
+				form.match = filters.match;
+				form.name = '';
+				form.without = '';
+				saving = true;
+			}}><lucide.bookmark class="w-4 h-4" /></button>
 			<button type="button" class={button('zero')} aria-label={t('label.clear-all')} title={t('label.clear-all')} onClick={() => open('')}><lucide.x class="w-4 h-4" /></button>
 			<Dialog title={t('label.segment')} width="800px" tall open={saving} onChange={(next) => (saving = next)}>
-			@if (saving) {
-				<SegmentForm websiteId={websiteId} rows={filters.rows} sessionRows={filters.sessionRows} match={filters.match} onClose={() => (saving = false)} />
-			}
+				<SegmentForm onClose={() => (saving = false)} />
 			</Dialog>
 		</div>
 	</div>

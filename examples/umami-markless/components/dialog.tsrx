@@ -1,5 +1,6 @@
 import type { Children } from '@markless/core';
 import { modal } from '@markless/ui';
+import { focusWhen } from '../lib/behaviors.ts';
 import { dialog } from '../lib/ui.ts';
 
 const BOX = `${dialog} dialog-box`;
@@ -9,7 +10,7 @@ export function Dialog({ title, open, onChange, width = '400px', quiet = false, 
 	<modal.root open={open} onChange={onChange}>
 		<modal.backdrop class="dialog-back">
 			<modal.content class={BOX} style={`--w:${width}${tall ? ';--tall:calc(100dvh - 40px)' : ''}`}>
-				<div class="flex flex-col gap-[var(--zen-gap)]" style="height:100%">
+				<div class="flex flex-col gap-[var(--zen-gap)]" style="height:100%" attach={focusWhen(open)}>
 					<modal.title class={quiet ? 'sr-only' : 'font-semibold tracking-tight text-xl'}>{title}</modal.title>
 					{children}
 				</div>

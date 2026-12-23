@@ -28,12 +28,12 @@ const split = (operator: string, value: string) => (isSearchOperator(operator) |
 export const rowsOf = (list: readonly { name: string; operator: string; value: string | readonly string[] }[] = []): Row[] =>
 	list.map(({ name, operator, value }, id) => {
 		const values = typeof value === 'string' ? split(operator, value) : value;
-		return { id, name, title: fieldTitle(name), operator, values, texts: isSearchOperator(operator) ? values : values.map((one) => nameOf(one, name)) };
+		return { id, source: 'field', name, title: fieldTitle(name), operator, values, texts: isSearchOperator(operator) ? values : values.map((one) => nameOf(one, name)) };
 	});
-export const propertyRowsOf = (list: readonly PropertyRow[] = []): Row[] =>
+export const propertyRowsOf = (source: 'event' | 'session', list: readonly PropertyRow[] = []): Row[] =>
 	list.map(({ propertyName, dataType, operator, value }, id) => {
 		const values = split(operator, value);
-		return { id, name: propertyName, title: propertyName, operator, values, texts: values, dataType };
+		return { id: id + (source === 'event' ? 100 : 200), source, name: propertyName, title: propertyName, operator, values, texts: values, dataType };
 	});
 
 /** The filters in the address: as chips above the page, and as the rows its filter form starts with. */
@@ -73,9 +73,7 @@ export function filtersOf(query: ListQuery, { events = false, named = '' }: { ev
 		chips,
 		/** The address's own names for the fields, which a new set of filters replaces. */
 		keys: rows.map(({ key }) => key).join(' '),
-		rows: rowsOf(rows),
-		eventRows: propertyRowsOf(eventRows),
-		sessionRows: propertyRowsOf(sessionRows),
+		rows: [...rowsOf(rows), ...propertyRowsOf('event', eventRows), ...propertyRowsOf('session', sessionRows)],
 		segment: query.segment ?? '',
 		cohort: query.cohort ?? '',
 		match: query.match ?? 'all',

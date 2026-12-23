@@ -4,7 +4,10 @@ import type { MetricsAnswer } from '../server/pages/metrics.ts';
 const kept = new Map<string, { at: number; answer: MetricsAnswer }>();
 
 export async function loadRows(params: Record<string, string>, signal?: AbortSignal): Promise<MetricsAnswer> {
-	const path = `/api/view/metrics?${new URLSearchParams(params)}`;
+	// Which list is open in full does not change any list
+	const query = new URLSearchParams(params.query);
+	query.delete('view');
+	const path = `/api/view/metrics?${new URLSearchParams({ ...params, query: query.toString() })}`;
 	const found = kept.get(path);
 	if (found && Date.now() - found.at < 60_000) return found.answer;
 	const share = document.querySelector<HTMLElement>('[data-share-token]')?.dataset.shareToken;

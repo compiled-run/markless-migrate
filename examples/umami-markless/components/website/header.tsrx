@@ -1,7 +1,7 @@
 import { computed, state } from '@markless/core';
 import { lucide } from '@markless/ui';
 import type { HeaderView } from '../../server/pages/overview.ts';
-import { api } from '../../lib/api.ts';
+import { everyMinute } from '../../lib/online.ts';
 import { t } from '../../lib/i18n.ts';
 import { button } from '../../lib/ui.ts';
 
@@ -10,12 +10,7 @@ export function WebsiteHeader({ header, actions = true, linked = true }: { heade
 	let now = state<number | null>(null);
 	const active = computed(() => now ?? header.active);
 	const words = computed(() => `${active} ${t('label.online')}`);
-	<div class="border-b border-edge py-6 mb-6 grid cols" style="--cols:1fr;--cols-md:1fr 1fr" attach={() => {
-		const timer = setInterval(async () => {
-			if (!document.hidden) now = (await api.get(`/websites/${header.id}/active`))?.visitors ?? 0;
-		}, 60000);
-		return () => clearInterval(timer);
-	}}>
+	<div class="border-b border-edge py-6 mb-6 grid cols" style="--cols:1fr;--cols-md:1fr 1fr" attach={everyMinute(header.id)} onNow={(event: CustomEvent<number>) => (now = event.detail)}>
 		<div class="flex flex-col gap-2">
 			<div class="flex flex-row items-center gap-3">
 				@if (header.icon) {
@@ -31,7 +26,7 @@ export function WebsiteHeader({ header, actions = true, linked = true }: { heade
 		<div class="flex flex-row justify-end items-center">
 			<div class="flex flex-row flex-wrap items-center gap-6">
 				@if (active > 0) {
-					<a href={actions ? header.live : undefined} class="text-sm font-medium">{words}</a>
+					<a href={actions ? header.live : undefined} class="online flex flex-row items-center gap-2 text-sm font-medium">{words}</a>
 				}
 				@if (actions) {
 					<a href={header.edit} class={button()}><span class="flex flex-row items-center gap-2"><lucide.squarepen class="w-4 h-4" />{t('label.edit')}</span></a>

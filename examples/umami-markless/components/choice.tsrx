@@ -3,7 +3,7 @@ import { lucide, select } from '@markless/ui';
 import { popup, selectTrigger } from '../lib/ui.ts';
 
 export type Choice = { readonly value: string; readonly label: string; readonly divider?: boolean };
-const OPTION = 'choice flex items-center justify-between gap-3 text-sm py-2 px-3 min-w-[120px] cursor-pointer outline-none rounded text-fg focus:bg-interactive';
+export const OPTION = 'choice flex items-center justify-between gap-3 text-sm py-2 px-3 min-w-[120px] cursor-pointer outline-none rounded text-fg focus:bg-interactive';
 const LABEL = 'flex items-center gap-2 text-sm leading-none font-semibold select-none mb-2';
 
 /** The kit's Select: one of a few. `text` is what the button says when it is not simply the chosen option. */

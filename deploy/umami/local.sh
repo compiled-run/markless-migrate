@@ -31,7 +31,7 @@ start() { # name port database directory command...
 
 case ${1:-} in
   old) start "old${3:-}" "${OLD_PORT:-47540}" "${2:-umami}" "$old/.next/standalone" node server.js ;;
-  new) start "new${3:-}" "${NEW_PORT:-47550}" "${2:-umami}" "$here/examples/umami-markless" env TZ=UTC node .output/server/index.mjs ;;
+  new) start "new${3:-}" "${NEW_PORT:-47550}" "${2:-umami}" "$here/examples/umami-markless" env TZ=UTC node "${UMAMI_OUTPUT:-.output}/server/index.mjs" ;;
   stop)
     pid=$(cat "$data/$2.pid")
     kill "$pid"

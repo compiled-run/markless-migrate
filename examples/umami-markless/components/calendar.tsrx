@@ -1,6 +1,6 @@
 import { computed, state } from '@markless/core';
 import { lucide } from '@markless/ui';
-import { addMonths, isoToday, monthsOf, stepDays, weekdays } from '../lib/calendar.ts';
+import { addMonths, monthsOf, stepDays, weekdays } from '../lib/calendar.ts';
 import { locale } from '../lib/i18n.ts';
 import { button } from '../lib/ui.ts';
 
@@ -8,13 +8,13 @@ const NAV = button('quiet', 'icon-xs', 'size-7 p-0 select-none');
 const DAY = 'day items-center justify-center whitespace-nowrap shrink-0 cursor-pointer transition-all outline-none disabled:pointer-events-none disabled:opacity-50 bg-transparent hover:bg-interactive relative isolate z-10 flex aspect-square w-full rounded border-0 font-normal leading-none text-sm focus-visible:ring-[3px] focus-visible:ring-focus-ring/50';
 
 /** A month to pick a day from, or two to pick the first and last day of a range from. */
-export function Calendar({ from, to, range, min, max, onChange }: { from: string; to: string; range: boolean; min: string; max: string; onChange: (days: { from: string; to: string }) => void }) @{
+export function Calendar({ from, to, range, today, min, max, onChange }: { today: string; from: string; to: string; range: boolean; min: string; max: string; onChange: (days: { from: string; to: string }) => void }) @{
 	const language = locale();
-	const start = computed(() => (range ? addMonths((to || from) < isoToday() ? to || from : isoToday(), -1) : addMonths(from || isoToday(), 0)));
+	const start = computed(() => (range ? addMonths((to || from) < today ? to || from : today, -1) : addMonths(from || today, 0)));
 	let at = state({ first: start, range });
 	const first = computed(() => (at.range === range ? at.first : start));
 	const turn = (months: number) => (at = { first: addMonths(first, months), range });
-	const months = computed(() => monthsOf({ first, count: range ? 2 : 1, from, to, min, max, locale: language, range }));
+	const months = computed(() => monthsOf({ today, first, count: range ? 2 : 1, from, to, min, max, locale: language, range }));
 	const pick = (iso: string) => {
 		if (!range) onChange({ from: iso, to: iso });
 		else if (!from || to) onChange({ from: iso, to: '' });

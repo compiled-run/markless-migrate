@@ -14,9 +14,9 @@ import { Toasts } from './toasts.tsrx';
 import { UserMenu } from './user-menu.tsrx';
 
 /** The frame around every signed-in page: the side menu, the bar on top, the page. */
-export function Shell({ shell, children }: { shell: ShellView; children?: Children }) @{
+export function Shell({ shell, search = '', children }: { shell: ShellView; search?: string; children?: Children }) @{
 	const side = sidebar();
-	<div class="h-screen grid cols rows" style="--cols:1fr;--cols-lg:auto 1fr;--rows:auto 1fr;--rows-lg:1fr" data-team={shell.teamId} attach={rememberTeam}>
+	<div class="h-screen grid cols rows" style="--cols:1fr;--cols-lg:auto 1fr;--rows:auto 1fr;--rows-lg:1fr" data-team={shell.teamId} data-search={search} attach={rememberTeam}>
 		<div class="p-3 flex lg:hidden flex-row items-center gap-[var(--zen-gap)]">
 			<div class="bg-surface-sunken rounded-[var(--zen-radius)] grid" style="grid-template-columns:auto 1fr;flex-grow:1">
 				<modal.root>

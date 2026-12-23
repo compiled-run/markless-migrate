@@ -20,9 +20,7 @@ export function ChartNotes({ chart, websiteId, readonly }: { chart: ChartView; w
 			<button type="button" class={button('quiet')} onClick={() => show('')}><span class="flex flex-row items-center gap-2"><lucide.messagesquaretext class="w-4 h-4" />{t('label.notes')}</span></button>
 		</TrafficChart>
 		<Dialog title={t('label.notes')} quiet width="800px" open={open} onChange={(next) => (open = next)}>
-			@if (open) {
-				<Notes websiteId={websiteId} span={span} readonly={readonly} onClose={() => (open = false)} />
-			}
+			<Notes open={open} websiteId={websiteId} span={span} readonly={readonly} onClose={() => (open = false)} />
 		</Dialog>
 	</div>
 }

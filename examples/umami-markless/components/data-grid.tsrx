@@ -21,10 +21,10 @@ export function SearchField({ value, autofocus = false }: { value: string; autof
 }
 
 /** A search field a component answers itself. */
-export function SearchInput({ value, onInput }: { value: string; onInput: (text: string) => void }) @{
+export function SearchInput({ value, placeholder = '', onInput }: { value: string; placeholder?: string; onInput: (text: string) => void }) @{
 	<div role="search" class={fieldBox}>
 		<div class="flex h-auto shrink-0 cursor-text select-none items-center justify-center gap-2 text-sm font-medium text-fg-muted order-first ps-3 py-0"><lucide.search class="w-4 h-4 text-fg-muted" /></div>
-		<input type="search" value={value} aria-label={t('label.search')} class={SEARCH} onInput={(event: InputEvent) => onInput((event.currentTarget as HTMLInputElement).value)} />
+		<input type="search" value={value} placeholder={placeholder} aria-label={t('label.search')} class={SEARCH} onInput={(event: InputEvent) => onInput((event.currentTarget as HTMLInputElement).value)} />
 		<div class="order-last pe-2 flex items-center" hidden={!value}><button type="button" aria-label="Clear" class={button('quiet', 'icon-xs')} onClick={() => onInput('')}><lucide.x class="w-4 h-4" /></button></div>
 	</div>
 }

@@ -13,9 +13,10 @@ export function withParams(params: Params): string {
 	return location.pathname + (text ? `?${text}` : '');
 }
 
-export function go(params: Params, replace = false): void {
+/** Done when the page shows the new address. */
+export async function go(params: Params, replace = false): Promise<void> {
 	const to = withParams(params);
-	if (to !== location.pathname + location.search) void navigate(to as never, { replace });
+	if (to !== location.pathname + location.search) await navigate(to as never, { replace });
 }
 
 let typedAt = 0;
@@ -23,12 +24,12 @@ let typedAt = 0;
 /** A search field's text goes to the address with every key; one stretch of typing is one step for Back. */
 export function searchFor(text: string): void {
 	const now = Date.now();
-	go({ search: text, page: text ? 1 : undefined }, now - typedAt < 1000);
+	void go({ search: text, page: text ? 1 : undefined }, now - typedAt < 1000);
 	typedAt = now;
 }
 
 export function sortBy(key: string, first: 'asc' | 'desc'): void {
 	const query = new URLSearchParams(location.search);
 	const descending = query.get('orderBy') === key ? query.get('sortDescending') !== 'true' : first === 'desc';
-	go({ orderBy: key, sortDescending: descending ? 'true' : undefined, page: 1 });
+	void go({ orderBy: key, sortDescending: descending ? 'true' : undefined, page: 1 });
 }

@@ -185,7 +185,7 @@ export const PANELS = [
 
 export async function loadHeader(websiteId: string, base: string, shareToken?: string) {
 	const [site, active] = await Promise.all([ask(websiteRoute, { websiteId }, {}, shareToken), askMaybe(activeRoute, { websiteId }, {}, shareToken)]);
-	return { id: websiteId, name: site.name as string, icon: favicon(site.domain), href: base, edit: `${base}/settings`, active: (active?.visitors ?? 0) as number, live: `${base}/realtime` };
+	return { id: websiteId, name: site.name as string, domain: (site.domain ?? '') as string, icon: favicon(site.domain), href: base, edit: `${base}/settings`, active: (active?.visitors ?? 0) as number, live: `${base}/realtime` };
 }
 export type HeaderView = Awaited<ReturnType<typeof loadHeader>>;
 

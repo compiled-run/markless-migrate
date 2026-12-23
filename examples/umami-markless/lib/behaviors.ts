@@ -29,7 +29,11 @@ export function scrollMenu(button: HTMLElement, direction: 1 | -1): void {
 	view?.scrollBy({ top: direction * view.clientHeight * 0.75, behavior: still ? 'auto' : 'smooth' });
 }
 
-/** `autofocus` in a dialog whose content came after it opened: the browser only honours it for what is there at first. */
-export function focusFirst(field: HTMLInputElement | HTMLTextAreaElement): void {
-	if (field.autofocus && field.closest('[role=dialog]')) requestAnimationFrame(() => field.focus());
-}
+/** When a dialog opens, or a form in one is shown, the cursor goes to its first field (`[autofocus]`, or `field`). */
+export const focusWhen = (open: boolean, field = '[autofocus]') => (element: HTMLElement) => {
+	const update = (now: boolean) => {
+		if (now) requestAnimationFrame(() => element.querySelector<HTMLElement>(field)?.focus());
+	};
+	update(open);
+	return { update };
+};

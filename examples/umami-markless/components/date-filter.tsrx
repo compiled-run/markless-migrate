@@ -1,29 +1,35 @@
 import { computed, state } from '@markless/core';
-import { lucide } from '@markless/ui';
+import { lucide, select } from '@markless/ui';
 import type { DateControl } from '../server/dates.ts';
 import { go } from '../lib/address.ts';
-import { lastDay } from '../lib/calendar.ts';
+import { isoToday, lastDay } from '../lib/calendar.ts';
 import { rangeOfDays } from '../lib/dates.ts';
 import { t } from '../lib/i18n.ts';
-import { button } from '../lib/ui.ts';
+import { button, popup, selectTrigger } from '../lib/ui.ts';
 import { Calendar } from './calendar.tsrx';
-import { Choose } from './choice.tsrx';
+import { Choose, OPTION } from './choice.tsrx';
 import { Dialog } from './dialog.tsrx';
 import { ToggleGroup } from './toggle-group.tsrx';
 
 const FIRST = '2000-01-01';
 
-/** The range a page is about: a step back and forward, the list of ranges, a calendar for any other. */
+/**
+ * The range a page is about: a step back and forward, the list of ranges, a calendar for any other.
+ * The list is the kit's select written out, not <Choose>: a select inside a component of one's own does not follow a
+ * value that comes from another component's state (umami-LOG.md, finding 25).
+ */
 export function DateFilter({ date, compare }: { date: DateControl; compare: boolean }) @{
 	let picking = state(false);
+	let days = state({ mode: 'range', from: date.from, to: date.to, today: date.today });
 	let asked = state({ value: '', over: '' });
 	const current = computed(() => `${date.selected} ${date.text}`);
 	const waiting = computed(() => asked.value !== '' && asked.over === current);
-	const value = computed(() => (picking ? 'custom' : waiting ? asked.value : date.selected));
+	const value = computed(() => (picking ? 'picking' : waiting ? asked.value : date.selected));
 	const text = computed(() => (waiting ? (date.options.find((one) => one.value === asked.value)?.label ?? '') : date.text));
 	const icon = computed(() => (!waiting && date.calendar ? 'calendar' : ''));
 	const choose = (next: string) => {
 		if (next === 'custom') {
+			days = { mode: date.from === date.to ? 'day' : 'range', from: date.from, to: date.to, today: isoToday() };
 			picking = true;
 			return;
 		}
@@ -31,12 +37,38 @@ export function DateFilter({ date, compare }: { date: DateControl; compare: bool
 		if (next === 'all') go({ date: date.all, offset: undefined, page: 1 });
 		else go({ date: next, offset: undefined, unit: undefined, page: 1 });
 	};
-	<div><div class="flex flex-row flex-wrap gap-[var(--zen-gap)]">
+	<div attach={() => {
+		const forget = () => (asked = { value: '', over: '' });
+		window.addEventListener('popstate', forget);
+		return () => window.removeEventListener('popstate', forget);
+	}}><div class="flex flex-row flex-wrap gap-[var(--zen-gap)]">
 		<div class="flex flex-row gap-1" hidden={!date.arrows}>
 			<button type="button" class={button('outline')} aria-label={t('label.previous')} onClick={() => go({ offset: date.offset - 1 })}><lucide.chevronleft class="w-4 h-4" /></button>
 			<button type="button" class={button('outline')} aria-label={t('label.next')} disabled={date.last} onClick={() => go({ offset: date.offset + 1 })}><lucide.chevronright class="w-4 h-4" /></button>
 		</div>
-		<div class="min-w-[140px] date-choice"><Choose value={value} text={text} options={date.options} onChange={choose} name={t('label.date-range')} icon={icon} /></div>
+		<div class="min-w-[140px] date-choice">
+			<select.root value={value} onChange={choose} class="choose">
+				<select.trigger class={selectTrigger} aria-label={t('label.date-range')}>
+					<span class="flex flex-row items-center gap-3 truncate text-start">
+						<span class="inline-flex items-center justify-center shrink-0" hidden={icon !== 'calendar'}><lucide.calendar class="w-4 h-4" /></span>
+						<span class="truncate">{text}</span>
+					</span>
+					<lucide.chevrondown class="w-4 h-4 text-fg-muted" />
+				</select.trigger>
+				<select.content class={popup}>
+					<div class="grid gap-1 p-1">
+						@for (const one of date.options; key one.value) {
+							<div class={one.divider ? 'border-t border-edge-muted pt-1' : ''} role="presentation">
+								<select.item value={one.value} class={OPTION}>
+									<select.itemlabel>{one.label}</select.itemlabel>
+									<select.itemindicator class="mark"><lucide.check class="w-4 h-4" /></select.itemindicator>
+								</select.item>
+							</div>
+						}
+					</div>
+				</select.content>
+			</select.root>
+		</div>
 		@if (compare && !date.isAllTime) {
 			<div class="flex flex-row items-center gap-[var(--zen-gap)]">
 				<span class="text-sm font-bold">VS</span>
@@ -45,33 +77,28 @@ export function DateFilter({ date, compare }: { date: DateControl; compare: bool
 		}
 	</div>
 		<Dialog title={t('label.custom-range')} quiet width="auto" open={picking} onChange={(next) => (picking = next)}>
-			@if (picking) {
-				<RangeForm from={date.from} to={date.to} onClose={() => (picking = false)} onPick={(value: string) => {
-					picking = false;
-					go({ date: value, offset: undefined, unit: undefined, page: 1 });
-				}} />
-			}
+			<RangeForm days={days} onDays={(next: Days) => (days = next)} onClose={() => (picking = false)} onPick={(value: string) => {
+				picking = false;
+				go({ date: value, offset: undefined, unit: undefined, page: 1 });
+			}} />
 		</Dialog>
 	</div>
 }
 
-export function RangeForm({ from, to, onPick, onClose }: { from: string; to: string; onPick: (range: string) => void; onClose: () => void }) @{
-	let mode = state(from === to ? 'day' : 'range');
-	let start = state(from);
-	let end = state(to);
+export type Days = { readonly mode: string; readonly from: string; readonly to: string; readonly today: string };
+
+export function RangeForm({ days, onDays, onPick, onClose }: { days: Days; onDays: (days: Days) => void; onPick: (range: string) => void; onClose: () => void }) @{
+	const range = computed(() => days.mode === 'range');
 	<div class="flex flex-col gap-[var(--zen-gap)]">
 		<div class="flex flex-row justify-center">
-			<ToggleGroup value={mode} onChange={(next: string) => (mode = next)} items={[{ id: 'day', label: t('label.single-day') }, { id: 'range', label: t('label.date-range') }]} />
+			<ToggleGroup value={days.mode} onChange={(next: string) => onDays({ ...days, mode: next })} items={[{ id: 'day', label: t('label.single-day') }, { id: 'range', label: t('label.date-range') }]} />
 		</div>
 		<div class="flex flex-col">
-			<Calendar range={mode === 'range'} from={start} to={mode === 'range' ? end : ''} min={FIRST} max={lastDay()} onChange={(days: { from: string; to: string }) => {
-				start = days.from;
-				end = days.to;
-			}} />
+			<Calendar range={range} from={days.from} to={range ? days.to : ''} today={days.today} min={FIRST} max={lastDay()} onChange={(next: { from: string; to: string }) => onDays({ ...days, ...next })} />
 		</div>
 		<div class="flex flex-row justify-end gap-[var(--zen-gap)]">
 			<button type="button" class={button()} onClick={() => onClose()}>{t('label.cancel')}</button>
-			<button type="button" class={button('primary')} disabled={!start} onClick={() => onPick(rangeOfDays(start, mode === 'day' ? start : end || start))}>{t('label.apply')}</button>
+			<button type="button" class={button('primary')} disabled={!days.from} onClick={() => onPick(rangeOfDays(days.from, range ? days.to || days.from : days.from))}>{t('label.apply')}</button>
 		</div>
 	</div>
 }

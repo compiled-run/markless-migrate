@@ -57,10 +57,12 @@ export const trafficChart = (first: ChartView, firstHidden: string) => (canvas: 
 	const markers: Plugin = {
 		id: 'markers',
 		afterLayout(chart) {
-			const bars = chart.getDatasetMeta(0)?.data ?? [];
 			const { left, right, bottom } = chart.chartArea;
 			const at = [...new Set(view.marks.map((mark) => mark.at))];
-			tell(at.flatMap((i) => (bars[i] && bars[i].x >= left && bars[i].x <= right ? [{ at: i, x: Math.round(bars[i].x), y: bottom }] : [])));
+			tell(at.flatMap((i) => {
+				const x = Math.round(chart.scales.x!.getPixelForValue(+new Date(view.times[i]!)));
+				return x >= left && x <= right ? [{ at: i, x, y: bottom }] : [];
+			}));
 		},
 	};
 	const chart = new Chart(canvas, {
@@ -109,11 +111,14 @@ export const trafficChart = (first: ChartView, firstHidden: string) => (canvas: 
 	document.addEventListener('umami:theme', redraw);
 	return {
 		update(next: ChartView, nextHidden: string) {
+			// Bars that only move along with the minute do not slide
+			const moved = next.unit === 'minute' && next.times[0] !== view.times[0];
 			view = next;
 			hidden = nextHidden;
 			showTip(null);
 			chart.data = data() as never;
-			redraw();
+			chart.options.scales = scales();
+			chart.update(moved ? 'none' : undefined);
 		},
 		cleanup() {
 			document.removeEventListener('umami:theme', redraw);

@@ -1,41 +1,42 @@
 import { computed, state } from '@markless/core';
 import { lucide } from '@markless/ui';
-import type { Note } from '../../server/pages/notes.ts';
+import type { NotesAnswer } from '../../server/pages/notes.ts';
 import { go } from '../../lib/address.ts';
 import { api } from '../../lib/api.ts';
+import { focusWhen } from '../../lib/behaviors.ts';
+import { isoToday } from '../../lib/calendar.ts';
 import { t } from '../../lib/i18n.ts';
 import { loadNotes } from '../../lib/notes.ts';
 import { button, cell, headCell } from '../../lib/ui.ts';
 import { Confirm } from '../confirm.tsrx';
 import { Spinner } from '../loading.tsrx';
 import { ToggleGroup } from '../toggle-group.tsrx';
-import { NoteForm } from './note-form.tsrx';
+import { type Draft, NoteForm } from './note-form.tsrx';
 
 const TITLE = 'font-semibold tracking-tight text-xl';
-const NEW: Note = { id: '', text: '', date: '', day: '', opens: '' };
+const NONE: NotesAnswer = { rows: [], records: '', pages: '', last: true };
 
 /** The notes of the page's range (or of one bar, `span`), each a way to its day; and adding, changing, deleting them. */
-export function Notes({ websiteId, span, readonly, onClose }: { websiteId: string; span: string; readonly: boolean; onClose: () => void }) @{
-	let edited = state<Note | null>(null);
+export function Notes({ websiteId, open, span, readonly, onClose }: { websiteId: string; open: boolean; span: string; readonly: boolean; onClose: () => void }) @{
+	let draft = state<Draft>({ open: false, id: '', text: '', day: '' });
 	let removing = state('');
 	let which = state('range');
 	let page = state(1);
 	let turn = state(0);
-	const answer = computed(async ({ signal }) => loadNotes({ website: websiteId, page: String(page), turn: String(turn), ...(which === 'all' ? { all: '1' } : span ? { span } : {}) }, signal));
+	const answer = computed(async ({ signal }) => (open ? await loadNotes({ website: websiteId, page: String(page), turn: String(turn), ...(which === 'all' ? { all: '1' } : span ? { span } : {}) }, signal) : NONE));
 	<div class="flex flex-col gap-[var(--zen-gap)]" style="flex-grow:1">
-		@if (edited) {
-			<div class="flex flex-col gap-[var(--zen-gap)]">
+			<div class="flex flex-col gap-[var(--zen-gap)]" hidden={!draft.open} attach={focusWhen(draft.open, 'textarea')}>
 				<h2 class={TITLE}>{t('label.notes')}</h2>
-				<NoteForm websiteId={websiteId} note={edited} onSaved={() => {
+				<NoteForm draft={draft} onDraft={(next: Draft) => (draft = next)} onSave={async (saved: { date: string; note: string }) => {
+					await api.post(`/websites/${websiteId}/annotations${draft.id ? `/${draft.id}` : ''}`, { ...saved, allDay: true });
 					turn++;
-					edited = null;
-				}} onClose={() => (edited = null)} />
+					draft = { ...draft, open: false };
+				}} />
 			</div>
-		} @else {
-			<div class="flex flex-col gap-[var(--zen-gap)]" style="flex-grow:1">
+			<div class="flex flex-col gap-[var(--zen-gap)]" style="flex-grow:1" hidden={draft.open}>
 				<div class="flex flex-row justify-between items-center">
 					<h2 class={TITLE}>{t('label.notes')}</h2>
-					<button type="button" class={button('primary')} hidden={readonly} onClick={() => (edited = NEW)}><lucide.plus class="w-4 h-4" />{t('label.add-note')}</button>
+					<button type="button" class={button('primary')} hidden={readonly} onClick={() => (draft = { open: true, id: '', text: '', day: isoToday() })}><lucide.plus class="w-4 h-4" />{t('label.add-note')}</button>
 				</div>
 				<ToggleGroup value={which} items={[{ id: 'range', label: `${t('label.current')} ${t('label.date-range')}` }, { id: 'all', label: `${t('label.all')} ${t('label.notes')}` }]} onChange={(next: string) => {
 					which = next;
@@ -57,7 +58,7 @@ export function Notes({ websiteId, span, readonly, onClose }: { websiteId: strin
 									}}>{note.date}</button></div>
 									<div role="cell" class={cell}><span style="white-space:pre-wrap">{note.text}</span></div>
 									<div role="cell" class={cell} style="justify-content:flex-end">
-										<button type="button" class={button('quiet')} aria-label={t('label.edit')} hidden={readonly} onClick={() => (edited = note)}><lucide.squarepen class="w-4 h-4" /></button>
+										<button type="button" class={button('quiet')} aria-label={t('label.edit')} hidden={readonly} onClick={() => (draft = { open: true, id: note.id, text: note.text, day: note.day })}><lucide.squarepen class="w-4 h-4" /></button>
 										<button type="button" class={button('quiet')} aria-label={t('label.delete')} hidden={readonly} onClick={() => (removing = note.id)}><lucide.trash class="w-4 h-4" /></button>
 									</div>
 								</div>
@@ -82,7 +83,6 @@ export function Notes({ websiteId, span, readonly, onClose }: { websiteId: strin
 				}
 				<div class="flex flex-row justify-end" style="margin-top:auto"><button type="button" class={button()} onClick={() => onClose()}>{t('label.close')}</button></div>
 			</div>
-		}
 		<Confirm open={removing !== ''} title={t('label.confirm')} message={t('message.confirm-delete', { target: t('label.note') })} label={t('label.delete')} onClose={() => (removing = '')} onConfirm={async () => {
 			await api.remove(`/websites/${websiteId}/annotations/${removing}`);
 			turn++;

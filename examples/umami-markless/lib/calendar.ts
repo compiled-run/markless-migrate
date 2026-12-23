@@ -24,8 +24,7 @@ export function addMonths(iso: string, months: number): string {
 export const weekdays = (locale: string) =>
 	Array.from({ length: 7 }, (_, i) => ({ key: i, short: new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2023, 0, 1 + i))).slice(0, 2) }));
 
-export function monthsOf({ first, count, from, to, min, max, locale, range }: { first: string; count: number; from: string; to: string; min: string; max: string; locale: string; range: boolean }): Month[] {
-	const today = isoToday();
+export function monthsOf({ today, first, count, from, to, min, max, locale, range }: { today: string; first: string; count: number; from: string; to: string; min: string; max: string; locale: string; range: boolean }): Month[] {
 	const long = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' });
 	const title = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 	const look = (iso: string): Day['look'] => {

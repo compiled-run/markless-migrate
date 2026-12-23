@@ -28,12 +28,14 @@ export function TeamMenu({ name, teamId, team, teams }: Props) @{
 			</menu.item>
 			<div role="separator" class="block h-px bg-edge-muted my-2 -mx-2"></div>
 			<div class="text-sm font-bold px-2 py-1.5">{t('label.teams')}</div>
-			@for (const one of teams; key one.id) {
-				<menu.item value={one.id} class={menuItem} onClick={() => void navigate(`/teams/${one.id}/websites`)}>
-					<span class="flex flex-row items-center gap-[var(--zen-gap)]"><lucide.users class="w-4 h-4" /><span class="text-nowrap">{one.name}</span></span>
-					<span hidden={!one.current}><lucide.check class="w-4 h-4" /></span>
-				</menu.item>
-			}
+			<div role="presentation">
+				@for (const one of teams; key one.id) {
+					<menu.item value={one.id} class={menuItem} onClick={() => void navigate(`/teams/${one.id}/websites`)}>
+						<span class="flex flex-row items-center gap-[var(--zen-gap)]"><lucide.users class="w-4 h-4" /><span class="text-nowrap">{one.name}</span></span>
+						<span hidden={!one.current}><lucide.check class="w-4 h-4" /></span>
+					</menu.item>
+				}
+			</div>
 			<div role="separator" class="block h-px bg-edge-muted my-2 -mx-2"></div>
 			<menu.item value="manage" class={menuItem} onClick={() => void navigate('/settings/teams')}>
 				<span class="text-sm">Manage teams</span>

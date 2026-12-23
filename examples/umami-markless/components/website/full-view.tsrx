@@ -1,6 +1,6 @@
 import { computed, state } from '@markless/core';
 import { lucide, modal } from '@markless/ui';
-import type { FullRow } from '../../server/pages/metrics.ts';
+import type { MetricsAnswer } from '../../server/pages/metrics.ts';
 import { go } from '../../lib/address.ts';
 import { saveCsv } from '../../lib/csv.ts';
 import { t } from '../../lib/i18n.ts';
@@ -15,6 +15,7 @@ import { ViewIcon } from './view-icon.tsrx';
 
 const BOX = `${dialog} full-view`;
 const PAGE = 20;
+const NONE: MetricsAnswer = { type: '', rows: [], full: [], sheet: [] };
 const NAV = 'rounded-[var(--zen-radius)] px-3 py-2 hover:bg-surface-sunken flex flex-row items-center gap-2 text-sm bg-transparent border-0 text-start text-fg cursor-pointer';
 
 /** Every value of one kind with all its numbers, over the page it belongs to (`?view=`). */
@@ -35,9 +36,7 @@ export function FullView({ view, websiteId, path, search, without }: { view: str
 		<modal.root open={open} onChange={(next: boolean) => next || show('')}>
 			<modal.backdrop class="dialog-back">
 				<modal.content class={BOX} aria-label={viewTitle(type)}>
-					@if (open) {
-						<FullList type={type} websiteId={websiteId} path={path} search={search} without={without} onShow={show} />
-					}
+					<FullList type={type} websiteId={websiteId} path={path} search={search} without={without} onShow={show} />
 				</modal.content>
 			</modal.backdrop>
 		</modal.root>
@@ -49,7 +48,7 @@ function FullList({ type, websiteId, path, search, without, onShow }: { type: st
 	let turned = state({ page: 1, of: '' });
 	const find = computed(() => (typed.of === type ? typed.text : ''));
 	const page = computed(() => (turned.of === `${type} ${find}` ? turned.page : 1));
-	const answer = computed(async ({ signal }) => loadRows({ website: websiteId, type, path, query: withoutView(search), find: canFind(type) ? find : '', full: '1' }, signal));
+	const answer = computed(async ({ signal }) => (type === '' ? NONE : await loadRows({ website: websiteId, type, path, query: search, find: canFind(type) ? find : '', full: '1' }, signal)));
 	const rows = computed(() => answer.full.slice((page - 1) * PAGE, page * PAGE));
 	const count = computed(() => answer.full.length);
 	const pages = computed(() => Math.ceil(count / PAGE));
@@ -75,7 +74,7 @@ function FullList({ type, websiteId, path, search, without, onShow }: { type: st
 			<div class="pb-3 flex flex-row items-center">
 				<div class="w-full max-w-md"><SearchInput value={find} onInput={(text: string) => (typed = { text, of: type })} /></div>
 				<div class="flex flex-row justify-end gap-[var(--zen-gap)]" style="flex-grow:1">
-					<button type="button" class={button('quiet')} title={t('label.download')} aria-label={t('label.download')} onClick={async () => saveCsv(`${type}.csv`, (await loadRows({ website: websiteId, type, path, query: withoutView(search), find: canFind(type) ? find : '', full: '1' })).sheet)}><lucide.download class="w-4 h-4" /></button>
+					<button type="button" class={button('quiet')} title={t('label.download')} aria-label={t('label.download')} onClick={async () => saveCsv(`${type}.csv`, (await loadRows({ website: websiteId, type, path, query: search, find: canFind(type) ? find : '', full: '1' })).sheet)}><lucide.download class="w-4 h-4" /></button>
 					<button type="button" class={button('quiet')} aria-label={t('label.close')} onClick={() => onShow('')}><lucide.x class="w-4 h-4" /></button>
 				</div>
 			</div>
@@ -96,9 +95,8 @@ function FullList({ type, websiteId, path, search, without, onShow }: { type: st
 										<div role="cell" class={cell} style="justify-content:flex-end">{text}</div>
 									}
 								</div>
-							} @empty {
-								<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px">{t('message.no-data-available')}</div>
 							}
+							<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px" hidden={count > 0}>{t('message.no-data-available')}</div>
 						</div>
 					</div>
 				} @pending {
@@ -121,11 +119,4 @@ function FullList({ type, websiteId, path, search, without, onShow }: { type: st
 			}
 		</div>
 	</div>
-}
-
-/** The list does not depend on which list is open. */
-function withoutView(search: string): string {
-	const query = new URLSearchParams(search);
-	query.delete('view');
-	return query.toString();
 }
