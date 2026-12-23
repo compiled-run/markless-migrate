@@ -564,6 +564,44 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 | The phone menu's logo was a second copy of the file, fetched when the menu opened, and showed 190 ms after it on a slow network | it is the header's file (`page-scripts/docs-header.ts`); a `<template>` takes fixed addresses only, so the script sets it |
 | Typing a version on /releases changed nothing: `SupportedVersions.vue` had never been ported | it answers as the original does, for 14 versions tried on both (`page-scripts/releases.ts`) |
 
+### The check (2026-12-22 and 23)
+
+`check.yml` compared the files of the Cloudflare build with the pinned original in Chromium, Firefox and WebKit: [the full run](https://github.com/compiled-run/markless-migrate/actions/runs/51203757428) on build `72c70e94`. The build now deployed, `144218d3`, differs in the phone menu's logo and in what focus on the search button fetches; [a shorter run](https://github.com/compiled-run/markless-migrate/actions/runs/51218542694) covers it on eight routes.
+
+- "All 116 routes and 70 redirects and old addresses of vite.dev moved."
+- "44 of the 116 routes pass every check in Chromium: every Markdown and text file. None of the 72 HTML pages does."
+
+Firefox and WebKit repeat the behaviour part only: 52 of 116 routes pass in Firefox, 51 of the 114 done in WebKit. 43 pass everything in all three.
+
+An HTML page fails when one row of the hundreds it is compared on is red. No row about text, headings or search-engine tags is red on any of them, and pixels differ on 3: `/`, `/acknowledgements` (one width of the check, 1024 px, 262,261 pixels; the same comparison repeated by hand gives 20) and `/blog/announcing-vite6`. What is red, and why:
+
+| Red | Where | Why |
+| --- | --- | --- |
+| JavaScript downloaded is over the original's | 72 pages | The checker leaves out what the original fetches ahead with `<link rel="prefetch">`, and counts what the port fetches ahead. Counting both, the port downloads less (Numbers). What runs is 24 kB on a guide page |
+| An animation of the original is missing | 69 pages | The original's stylesheet comes after its first paint, so its links fade from the browser's blue to their colour. The port's first paint has the colour |
+| A second press, or Back, "before the page has arrived" | 60 pages | The port's page has arrived already: it was fetched when its link came into view. The checker then finds the second link gone, or the page shown sooner. Where it has not arrived, Back leaves the page (finding 6) |
+| In WebKit, a request the original makes is not made | 48 pages | It is the original fetching a page ahead when its link scrolls into view; the port had it |
+| The banner's picture: not loaded on a phone, `loading="lazy"` | 21 pages | On purpose: a phone never shows the picture, and this saves it 360 kB. Loading it early on a desktop slowed the first paint |
+| `.html` addresses answer 307, not 308 | 18 addresses | Cloudflare's own redirect, to the same page. The live vite.dev answers them with 200; the 308 is the checker's local server |
+| "Loading search index..." is shown for a moment | 8 pages | The search box opens before its 139 kB index is there, as in the original, which has it sooner on the checker's local network |
+| Search "changes the banner", the keys of the "Resources" menu, "Copy code" with Space | `/`, and through its shared header 71 pages | Done by hand on both sides, each key and press ends the same |
+| "Copy code" tapped on an iPhone | `/guide/`, one more | The checker's tap fell on a button under the sticky bar. All 8 buttons answer a tap in WebKit on both sides |
+| Feature pictures of another size; 1,444 pixels | `/` | On purpose: they are served at the size they are shown |
+| The last link of the page has another box, or none on a phone; a `section` with other margins | `/` | The box takes its size once its lazy picture loads. The margins belong to a hidden element the checker paired with its neighbour |
+| The YouTube player's look, 1.6 % of its pixels; its picture loads with the page | `/blog/announcing-vite6` | The port shows a picture until the player is asked for. The picture could load later; not changed |
+| The clock's digits | `/live` | It counts seconds, so two visits differ |
+| Pictures of two people do not load | `/`, `/team` | They do not load on the original either |
+| `markless-route-announcer` and `data-markless-paths` are in the page after a navigation | 9 pages | Markless's own: the element tells a screen reader which page came |
+
+Slower than the original, and left so:
+
+- The homepage's "Resources" button, pressed before the header's code is there, reports itself open after 2.82 s on slow 4G, where the original's does after 2.24 s (3G: 4.86 s and 3.63 s; 256 kbit/s: 15.05 s and 10.84 s). The menu itself opens under the pointer from the stylesheet, on both, with no code; Enter on the keyboard has to wait.
+- On a 256 kbit/s network `/blog/announcing-vite6` is first painted after 8.17 s in WebKit, where the original is after 6.79 s: the port's stylesheet, 48.5 kB, comes before the first paint.
+- On a processor 4x slower, the homepage's "Plugins" link shows its page after 445 ms, where the original does after 360 ms.
+- `/`, reached from another page on a phone, shows its footer in another place for 5 frames; `/guide/assets`, reached from `/config/shared-options.html`, does so for 1.
+
+**The feel stage** ran on the deployed build in Chromium ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51218546916), 8 routes): 40 findings. 14 are pages that arrive before Back is pressed. In 4 a second tap on "Menu" lands on a link of the sidebar, as it does on the original. In 3 the first tap waits for two of Markless's files (finding 8). In 8 Back builds the page again or fetches it, where the original keeps it. 11 are smaller: fonts asked for after the press, a permalink's zero-width space drawn first, and a page that lands up to one round trip later.
+
 ### Numbers (2026-12-23, build `144218d3`)
 
 Taken from the Cloudflare address beside https://vite.dev itself, by the same script on the same GitHub runner, in turns: `node deploy/live-numbers.mjs https://vite.dev https://mm-vite-dev-new.long-wildflower-ecf7.workers.dev <route> <out.json> --runs 9` ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51213143749), 01:08 to 01:14 UTC). Medians of 9 visits, of 3 for JavaScript. The paints and the menu are a phone's, with a 4x slower processor and 1.6 Mbit/s; the JavaScript is a desktop visit's, until 3 s after load, from the site's own address.
