@@ -290,7 +290,11 @@ function selectTab(tab: HTMLElement): void {
 	} else selectInContainer(container, value);
 	// Panels of the same group above it changed height too; the pressed tab stays where it was on the screen.
 	const moved = tab.getBoundingClientRect().top - top;
-	if (moved) window.scrollBy({ left: 0, top: moved });
+	if (moved) {
+		const from = window.scrollY;
+		window.scrollBy({ left: 0, top: moved });
+		tabScroll = window.scrollY !== from;
+	}
 	const key = queryKey(info);
 	if (key) {
 		const url = new URL(window.location.href);
@@ -800,8 +804,11 @@ function toggleWordWrap(button: HTMLElement): void {
 let lastScrollY = 0;
 // useHideableNavbar shows the navbar on a location change; the scroll a navigation restores is not the visitor's.
 let navigationScroll = false;
+// Nor is the one that keeps a pressed tab in its place (useScrollPositionBlocker): the next scroll event is its own.
+let tabScroll = false;
 // Scroll effects of the old theme: the hideable navbar, the sidebar's announcement-bar margin and back-to-top.
 function onScroll(): void {
+	if (tabScroll) return void (tabScroll = false);
 	const y = window.scrollY;
 	const navbar = document.querySelector(`nav.${cls('Navbar/Layout', 'navbarHideable')}`) as HTMLElement | null;
 	const hidden = cls('Navbar/Layout', 'navbarHidden');
