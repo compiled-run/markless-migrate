@@ -299,6 +299,8 @@ export interface ProbeControl {
 	readonly kind: string;
 	readonly classes: readonly string[];
 	readonly region: string;
+	/** The value a button without a name submits, which says what it does (`delete-connection`). */
+	readonly sends?: string;
 	/** What it says it opens (its aria-haspopup), when it says. */
 	readonly popup?: string;
 	/** Its widget's print (installProbe's `print`), when asked for. */
@@ -358,7 +360,7 @@ export function probeControls({ notify, mark, found = {}, prints }: { readonly n
 		const popup = (e.getAttribute('aria-haspopup') ?? '').toLowerCase();
 		// Right to left is its own kind: a library flips placement, arrows and outside clicks there, and a port can get that one wrong alone.
 		const dir = e.closest('[dir]')?.getAttribute('dir') === 'rtl' ? '|rtl' : '';
-		out.push({ role, name: label, nth, kind: `${region}|${slot ?? `${e.localName}[${role}]`}${dir}`, classes, region, ...(popup && popup !== 'false' ? { popup } : {}) });
+		out.push({ role, name: label, nth, kind: `${region}|${slot ?? `${e.localName}[${role}]`}${dir}`, classes, region, ...(!label && e.localName === 'button' && e.getAttribute('value') ? { sends: e.getAttribute('value')! } : {}), ...(popup && popup !== 'false' ? { popup } : {}) });
 	};
 	if (mark !== undefined) for (const o of document.querySelectorAll('[data-markless-migrate-probe]')) o.removeAttribute('data-markless-migrate-probe');
 	// A right-click target says so only through its handler: React's and Vue's props, or the element's own property.

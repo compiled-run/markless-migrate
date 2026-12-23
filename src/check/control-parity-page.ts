@@ -174,6 +174,7 @@ export function installParity(): void {
 					role,
 					name: nameOf(el),
 					layout: Boolean(el.closest(LAYOUT)),
+					...(!nameOf(el) && el.localName === 'button' && el.getAttribute('value') ? { sends: el.getAttribute('value')! } : {}),
 					leaves,
 					disabled: el.matches(':disabled, [aria-disabled=true]'),
 					popup: el.hasAttribute('aria-haspopup') || el.hasAttribute('aria-expanded') || role === 'combobox',

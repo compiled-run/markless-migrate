@@ -10,7 +10,7 @@ import type { Failure, Viewport } from './types.ts';
 import { clickOnce } from './click.ts';
 import { armStateReader, compareStates, readState, type StateReading } from './state-probe.ts';
 import { compareRuns, controlKey, describeControl, describeOp, handedOver, itemId, journeyPrefixes, judgeProbes, lines, notifiers, prefixFor, type BorrowedProbe, type Op, type ProbeClass, type ProbeItem, type ProbeResult, type ProbesRow, type Reading, type Run, type Sequence } from './probes-compare.ts';
-import { DESTRUCTIVE } from './destructive.ts';
+import { DESTRUCTIVE, isDestructive } from './destructive.ts';
 import { armFlashes, PAINTED, readFlashes } from './flashes.ts';
 
 const key = (k: string): Op => ({ op: 'key', key: k });
@@ -359,7 +359,7 @@ export function kindsOf(found: readonly ProbeControl[]): { readonly control: Pro
 	return found.flatMap((control) =>
 		(control.classes as ProbeClass[]).map((cls) => {
 			const kind = `${cls}|${control.kind}`;
-			if (DESTRUCTIVE.test(control.name)) return { control, cls, kind, first: false, held: true as const };
+			if (isDestructive(control)) return { control, cls, kind, first: false, held: true as const };
 			const seen = kinds.get(kind) ?? 0;
 			kinds.set(kind, seen + 1);
 			return { control, cls, kind, first: seen < SAMPLES };
@@ -577,7 +577,7 @@ async function discover(side: Side, origin: string, route: string, controls: rea
 	const page = side.page;
 	const out: Record<string, string[]> = {};
 	const names = new Set<string>();
-	const candidates = controls.filter((c) => c.role === 'button' && !c.classes.some((k) => k === 'popup' || k === 'toggle' || k === 'repeat') && !LAYOUT.has(c.region) && !DESTRUCTIVE.test(c.name) && !names.has(c.name) && names.add(c.name)).slice(0, DISCOVER_MAX);
+	const candidates = controls.filter((c) => c.role === 'button' && !c.classes.some((k) => k === 'popup' || k === 'toggle' || k === 'repeat') && !LAYOUT.has(c.region) && !isDestructive(c) && !names.has(c.name) && names.add(c.name)).slice(0, DISCOVER_MAX);
 	if (!candidates.length) return out;
 	const fresh = async () => {
 		await loadPage(page, new URL(route, origin).href);

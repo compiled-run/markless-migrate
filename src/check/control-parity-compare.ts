@@ -1,6 +1,6 @@
 // Control parity, judged from what control-parity.ts read of each control on the original and the port: nothing here opens a page.
 import { PNG } from 'pngjs';
-import { DESTRUCTIVE } from './destructive.ts';
+import { isDestructive } from './destructive.ts';
 import type { Failure, Shot } from './types.ts';
 
 /** One visible control of a page, as the page lists it (control-parity-page.ts). */
@@ -9,6 +9,8 @@ export interface ParityControl {
 	readonly role: string;
 	readonly name: string;
 	readonly layout: boolean;
+	/** The value a button without a name submits, which says what it does (`delete-connection`). */
+	readonly sends?: string;
 	readonly leaves: boolean;
 	readonly disabled: boolean;
 	readonly popup: boolean;
@@ -254,13 +256,13 @@ export function steadyPoints(a: readonly GridPoint[], b: readonly GridPoint[]): 
 
 /** The controls control parity uses: those the original shows at the first width on both loads, that neither leave nor are disabled. */
 export function usedControls(first: WidthRead, usesOnly: boolean): ParityControl[] {
-	return candidates(first, usesOnly).filter((c) => !DESTRUCTIVE.test(c.name));
+	return candidates(first, usesOnly).filter((c) => !isDestructive(c));
 }
 
 const candidates = (first: WidthRead, usesOnly: boolean) => (usesOnly ? first.a.list : stableControls(first.a.list, first.b!.list)).filter((c) => !c.leaves && !c.disabled);
 
 /** The controls left unused because they end the session or delete: a use of one would end the session every later stage of the role signs in with. */
-export const heldControls = (first: WidthRead, usesOnly: boolean): string[] => candidates(first, usesOnly).filter((c) => DESTRUCTIVE.test(c.name)).map((c) => c.key);
+export const heldControls = (first: WidthRead, usesOnly: boolean): string[] => candidates(first, usesOnly).filter((c) => isDestructive(c)).map((c) => c.key);
 
 const hitOff = (o: Use, p: Use) => {
 	const off = (o.hits ?? []).map((h, i) => (h !== p.hits?.[i] ? `${['centre', 'left quarter', 'right quarter', 'top quarter', 'bottom quarter'][i]}: ${p.hits?.[i] ?? 'nothing'}` : '')).filter(Boolean);

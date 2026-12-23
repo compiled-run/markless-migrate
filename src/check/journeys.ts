@@ -17,7 +17,7 @@ import { availableParallelism } from 'node:os';
 import { STRUCTURE_ENGINE, type Structure } from './structure.ts';
 import { closedBy, describeStep, describeTarget, near, SECTION } from './journeys-compare.ts';
 import { compositeWidgets, controlPattern, focusEntry, MAX_PATTERN_WIDGETS, outsidePoint, PATTERN_BUDGET_MS, PATTERN_SAMPLES, patternJourneys, TOOLTIP_PROBES, TOOLTIP_WAIT_MS, typeaheadLetter, unsafeChoice, widgetState, type PatternKey, type PatternWidget } from './patterns.ts';
-import { DESTRUCTIVE } from './destructive.ts';
+import { DESTRUCTIVE, isDestructive } from './destructive.ts';
 import { armFlashes, readFlashes, type Flashes } from './flashes.ts';
 import { countWrites, writesInPage, writesSoFar } from './writes.ts';
 import { together } from './together.ts';
@@ -374,7 +374,7 @@ async function candidates(page: Page, origin: string): Promise<Candidate[]> {
 					continue;
 				}
 			}
-			add(DESTRUCTIVE.test(name) ? { ...base, destructive: true } : base);
+			add(isDestructive({ name, sends: info.sends }) ? { ...base, destructive: true } : base);
 		}
 	}
 	const summaries = await page.locator('summary').all();
@@ -413,6 +413,7 @@ function describeElement(el: Element) {
 	return {
 		href: el.getAttribute('href') ?? undefined,
 		type: (el.getAttribute('type') ?? '').toLowerCase(),
+		sends: el.localName === 'button' ? (el.getAttribute('value') ?? undefined) : undefined,
 		options: el instanceof HTMLSelectElement ? [...el.options].map((o) => o.value) : [],
 		region: main ? 'main' : landmark ? (landmark.getAttribute('role') ?? landmark.tagName.toLowerCase()) : '',
 		table: Boolean(el.closest('table, [role="table"], [role="grid"], [role="treegrid"]')),
