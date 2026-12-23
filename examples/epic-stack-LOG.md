@@ -388,6 +388,8 @@ All commands from the repository root unless a `cd` says otherwise.
 | 71 | 16:22-17:07 | `/reset-password`, with iPhone taps (45 min, much of it waiting for the machine): signed in **green**; signed out, where both apps show `/login`, red | - | The page itself has nothing left. On `/login`: the passkey button (difference 2), difference 6 (two findings, recorded; Back to "the page the route redirected to" is that same sign-in page), and the callback sent as a POST, which this build still had and b2adfc2b does not. |
 | - | 17:25 | the loop is paused on the owner's word: the machine is needed elsewhere | - | `/settings/profile` was only queued. To do when it goes on: `/login@anon`, `/verify`, `/forgot-password@anon` again; `/settings/profile` and its three pages, edit, new, `/users?search=kody`, `/users`, `/onboarding@anon`, `/about`, `/does-not-exist`; then Postgres. |
 | - | 17:30-18:00 | fast hands, by hand on SQLite: presses 80 ms apart, answers 100 ms late | - | From what the feel worker's check looks at (`check/feel`); its findings are not on this machine. **One real fault: letters typed in the search box while results are on their way are lost** (type "ko", then "dy" as the results load: the original has "kody", the port "ko"). It is Markless's: limitation 13. The same on both: theme twice, two notes, clearing the search, opening the menu and pressing Escape or an item. Two differences to propose: 15 and 16. |
+| - | 18:50 | go on, on a Markless build that has the fixes | - | Markless v0.25.0 plus the fixes of limitations 5, 6, 7, 8, 9, 10 and 13 (branches named there; none released), put over the port's installed packages by `deploy/epic-stack/markless-fixes.sh <checkout>`. The port's `package.json` stays on 0.25.0, and `npm ci` goes back to it. **From here on every result is for this build, not for published 0.25.0.** Of the open Markless drafts #1815 to #1825 none has limitation 9, 10 or 13; #1819 is limitation 5's. |
+| - | 19:20-20:45 | the first version of two Markless fixes was wrong | - | Markless's commit hook does not run its browser suite; run whole on the combined build, it found that the handle fix broke callbacks spread onto an element and rows in a component's children (two more places number elements), and that the condition fix refused a `@switch` calling a function of the body, which v0.25.0 accepts. Both corrected (second commit on each branch) and each branch run through the whole browser suite again. Still red there, and as often on plain v0.25.0: `entry-mark-busy`, `pending-immediate`, `save-busy`, `quiet-refresh`, `chained-async-sync-hop-csr`. No route was checked on the faulty build. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -524,7 +526,8 @@ same (proposed difference 10).
    `field`: the button in `Panel` that reads it does nothing and the error is thrown. Passing the `Panel` as the `Pair`'s children, as
    first written here, is not needed for it. Cause: a component's handlers are numbered over the whole file and its
    elements over the component they stand in, and a name shared by several is settled by comparing the two numbers.
-   Fix: `fix/handle-scope-numbering` (one numbering for both), with browser tests; by hand the repro works in all five forms.
+   Fix: `fix/handle-scope-numbering` (c29b5550f and 1b010a7ba, take both; no PR, not released): one numbering for both; five tests fail before it and pass after,
+   and by hand the repro works in all five forms.
    The port's handle was renamed (`editor`), which avoids it.
 10. **A condition that does not switch, without a message**: in the note editor's image row,
    `@if (preview) {...} @else if (picture) {...} @else {...}`, with `preview` a state and `picture` a constant of the component's body,
@@ -532,7 +535,7 @@ same (proposed difference 10).
    condition of the chain. Neutral repro: a component with `let preview = state('')`, `const picture = id ? 'x' + id : ''` and that
    chain; with `id` itself in its place it switches. A two-way `@if (preview && picture)` stays as well, while the text
    `{preview + picture}` follows. Cause: text works a body constant out again from its definition, a condition did not, and was then
-   left with nothing to follow. Fix: `fix/branch-condition-body-const`: conditions do as text does, and a value that cannot be worked out
+   left with nothing to follow. Fix: `fix/branch-condition-body-const` (5acf0dae4 and f5a151603, take both; no PR, not released): conditions do as text does, and a value that cannot be worked out
    again (a `let` that is changed, say) is a build error that names it. The port nests its conditions, which works.
 11. **What arrives with a page cannot slide in by a CSS transition**: in the first three frames after a swap the router cancels every
    CSS transition that starts (`withoutTransitions`, so kept parts do not morph), those of parts that are new as well: a toast
@@ -548,9 +551,9 @@ aboard"), where the published version answers 500; toasts close by themselves af
 by their Close button.
 13. **What is typed in a field while the next page is on its way is lost** when both pages have the field: the router keeps the field and
    puts the server's value in it (`resetControl`), and the server had not seen those letters. With a search that runs as it is typed
-   anyone who types on meets it. Not worked around in the port. Fix written: `fix/swap-keeps-typing`: a field edited after the
+   anyone who types on meets it. Not worked around in the port. Fix: `fix/swap-keeps-typing` (8e0a9ad85, no PR, not released): a field edited after the
    navigation was asked for keeps what it holds, and its caret; one edited before still shows the server's value, as Markless means
-   it. With a browser test. Not run yet.
+   it. A browser test fails before it and passes after.
 
 ## markless-migrate problems found
 
