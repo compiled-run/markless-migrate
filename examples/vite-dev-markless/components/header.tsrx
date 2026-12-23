@@ -389,8 +389,8 @@ export default function Header() @{
 						<a data-v-5773249e="" href="/">
 							@if (mobileOpen) {
 								<>
-									<img data-v-5773249e="" class="h-4 block dark:hidden" src="/vite-dark.svg" alt="Vite" />
-									<img data-v-5773249e="" class="h-4 hidden dark:block" src="/vite-light.svg" alt="Vite" />
+									<img data-v-5773249e="" class="h-4 block dark:hidden" src={logosViteDark} alt="Vite" />
+									<img data-v-5773249e="" class="h-4 hidden dark:block" src={logosViteLight} alt="Vite" />
 								</>;
 							}
 						</a>

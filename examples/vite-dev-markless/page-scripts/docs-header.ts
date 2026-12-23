@@ -52,7 +52,11 @@ function openMenu(): void {
 	button.setAttribute('aria-expanded', 'true');
 	hamburger = [...button.children];
 	for (const icon of hamburger) icon.remove();
-	template.before(template.content.cloneNode(true));
+	const content = template.content.cloneNode(true) as DocumentFragment;
+	// A template holds only fixed addresses, so its logos take the header's built ones, which are here already.
+	const logos = root.querySelectorAll<HTMLImageElement>('img[alt="Vite"]');
+	content.querySelectorAll<HTMLImageElement>('img[alt="Vite"]').forEach((logo, i) => logos[i] && (logo.src = logos[i].getAttribute('src')!));
+	template.before(content);
 	lockBodyScroll();
 	document.dispatchEvent(new CustomEvent('docs:mobilemenu'));
 	requestAnimationFrame(() => {
