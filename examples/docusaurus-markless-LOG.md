@@ -548,42 +548,42 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 | The not-found page's own address was one the build had asked for | it is `/404.html`, as in the original |
 | Cloudflare sent `/docs/api/plugins/@docusaurus/...` on to `%40docusaurus`, one more trip and another address in the bar | a rule in `_redirects` with status 200 answers it in place (`deploy/static-port.mjs`) |
 
-### Numbers (2026-12-23, build `7c8e51e3`)
+### Numbers (2026-12-23, build `9171db10`)
 
-Taken from the Cloudflare address beside https://docusaurus.io itself, by the same script on the same GitHub runner, in turns: `node deploy/live-numbers.mjs https://docusaurus.io https://mm-docusaurus-new.long-wildflower-ecf7.workers.dev <route> <out.json> --runs 9` ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51224070987), 02:14 to 02:15 UTC). Medians of 9 visits, of 3 for JavaScript. The paints and the menu are a phone's, with a 4x slower processor and 1.6 Mbit/s; the JavaScript is a desktop visit's, until 3 s after load, from the site's own address.
+Taken from the Cloudflare address beside https://docusaurus.io itself, by the same script on the same GitHub runner, in turns: `node deploy/live-numbers.mjs https://docusaurus.io https://mm-docusaurus-new.long-wildflower-ecf7.workers.dev <route> <out.json> --runs 9` ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51233096279), 03:17 to 03:17 UTC). Medians of 9 visits, of 3 for JavaScript. The paints and the menu are a phone's, with a 4x slower processor and 1.6 Mbit/s; the JavaScript is a desktop visit's, until 3 s after load, from the site's own address.
 
 | Page | | docusaurus.io | The port |
 | --- | --- | --- | --- |
-| `/` | JavaScript run at load | 1,078.3 kB | 119.0 kB |
-| | JavaScript downloaded | 701.5 kB | 252.7 kB |
-| | first text or picture, slow phone | 1,420 ms | 764 ms |
-| | largest text or picture | 1,420 ms | 772 ms |
-| | page loaded | 3,896 ms | 1,587 ms |
+| `/` | JavaScript run at load | 1,078.8 kB | 119.1 kB |
+| | JavaScript downloaded | 701.9 kB | 252.7 kB |
+| | first text or picture, slow phone | 1,416 ms | 756 ms |
+| | largest text or picture | 1,416 ms | 772 ms |
+| | page loaded | 3,915 ms | 1,585 ms |
 | | menu tapped as soon as it shows | never answered, 9 of 9 | 60 ms |
-| | menu tapped on a settled page | 49 ms | 50 ms |
-| `/docs` | JavaScript run at load | 1,211.7 kB | 119.8 kB |
-| | JavaScript downloaded | 766.4 kB | 273.0 kB |
-| | first text or picture | 1,424 ms | 784 ms |
-| | largest text or picture | 1,424 ms | 796 ms |
-| | page loaded | 4,083 ms | 1,543 ms |
-| | menu tapped as soon as it shows | never answered, 9 of 9 | 37 ms |
-| | menu tapped on a settled page | 51 ms | 51 ms |
+| | menu tapped on a settled page | 48 ms | 50 ms |
+| `/docs` | JavaScript run at load | 1,211.8 kB | 123.8 kB |
+| | JavaScript downloaded | 766.3 kB | 273.1 kB |
+| | first text or picture | 1,428 ms | 760 ms |
+| | largest text or picture | 1,428 ms | 840 ms |
+| | page loaded | 4,191 ms | 1,530 ms |
+| | menu tapped as soon as it shows | never answered, 9 of 9 | 46 ms |
+| | menu tapped on a settled page | 60 ms | 52 ms |
 | `/docs/installation` | JavaScript run at load | 1,210.4 kB | 119.4 kB |
-| | JavaScript downloaded | 942.1 kB | 275.9 kB |
-| | first text or picture | 1,264 ms | 748 ms |
-| | largest text or picture | 1,264 ms | 820 ms |
-| | page loaded | 4,006 ms | 1,057 ms |
-| | menu tapped as soon as it shows | never answered, 9 of 9 | 47 ms |
-| | menu tapped on a settled page | 56 ms | 52 ms |
+| | JavaScript downloaded | 941.9 kB | 275.9 kB |
+| | first text or picture | 1,220 ms | 744 ms |
+| | largest text or picture | 1,220 ms | 764 ms |
+| | page loaded | 3,887 ms | 1,032 ms |
+| | menu tapped as soon as it shows | never answered, 9 of 9 | 38 ms |
+| | menu tapped on a settled page | 51 ms | 51 ms |
 
 "Never answered" is no open menu within 8 s of the tap: the tap comes before Docusaurus's code does, and is not kept. docusaurus.io also fetches 184 kB from Google Tag Manager, its analytics, which the port does not carry. It is not in the table's JavaScript, but it does take part in the original's times; the original without it was not measured.
 
-On a settled homepage the port answers the menu 1 ms later than docusaurus.io.
+On a settled homepage the port answers the menu 2 ms later than docusaurus.io.
 
 To quote:
 
-- "At load the Markless port of docusaurus.io's homepage runs 119 kB of JavaScript, where docusaurus.io runs 1,078 kB."
-- "The homepage downloads 253 kB of JavaScript, where docusaurus.io downloads 701 kB."
+- "At load the Markless port of docusaurus.io's homepage runs 119 kB of JavaScript, where docusaurus.io runs 1,079 kB."
+- "The homepage downloads 253 kB of JavaScript, where docusaurus.io downloads 702 kB."
 - "On a slow phone the port's homepage shows its first content in 0.76 s, where docusaurus.io takes 1.42 s."
 - "A menu button tapped as soon as it shows on a slow phone opens in 60 ms; on docusaurus.io all nine such taps were lost."
 
