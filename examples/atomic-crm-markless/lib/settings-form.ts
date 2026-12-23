@@ -10,8 +10,6 @@ export const toSlug = (label: string): string =>
 		.replace(/[^a-z0-9]+/g, '-')
 		.replace(/^-|-$/g, '');
 
-export const ROWS = Array.from({ length: 20 }, (_, i) => i);
-
 export interface Item {
 	value: string;
 	label: string;
@@ -20,8 +18,8 @@ export interface Item {
 
 /** The rows of the list `name` shown in the form, in order. */
 export function readItems(form: HTMLFormElement, name: string, withColor = false): Item[] {
-	const count = form.querySelectorAll(`[data-list="${name}"] > li:not([hidden])`).length;
-	return ROWS.slice(0, count).map((i) => {
+	const count = form.querySelectorAll(`[data-list="${name}"] > li`).length;
+	return Array.from({ length: count }, (_, i) => {
 		const label = field(form, `${name}.${i}.label`);
 		const item: Item = { value: field(form, `${name}.${i}.value`) || toSlug(label), label };
 		if (withColor) item.color = field(form, `${name}.${i}.color`);
