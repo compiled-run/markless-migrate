@@ -421,6 +421,8 @@ All commands from the repository root unless a `cd` says otherwise.
 | 96 | 08:14-08:40 | Postgres: `/users/kody/notes/new`, with iPhone taps (25 min, both roles), the port built anew with iteration 93's fixes: signed in **green** with difference 6 as recorded; signed out red | - | Signed out: only the passkey. |
 | 97 | 08:40-09:04 | Postgres: `/users/kody/notes`, with iPhone taps (24 min): **green** with difference 6 as recorded, both roles | - | - |
 | 98 | 09:04-09:27 | Postgres: `/users/kody/notes/d27a197e`, with iPhone taps (23 min): **green** with difference 6 as recorded, both roles | - | - |
+| 99 | 09:27-09:51 | Postgres: `/users?search=kody`, with iPhone taps (24 min): **green**, both roles | - | - |
+| 100 | 09:51-10:09 | Postgres: `/users`, with iPhone taps (19 min): signed out **green**; signed in red, one finding | - | "coffee" typed key by key: "layout shift 0.064" on the port, "nothing moves" on the original. By hand both do the same on every try (6 of the original, 24 of the port on both databases): one shift of 0.107, the same boxes, when the list gives way to "No users found". Chrome leaves out shifts within 500 ms of a key, and the results come right about there (400 ms of waiting plus the answer): over the line in 1 of 6 on the original, 4 of 8 on the port. A fault of the check: it compares only what falls outside. Fix on its own branch, `fix/shift-beside-the-input-window` in markless-migrate (tests to run after this round). Nothing to fix in the port. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
