@@ -27,6 +27,9 @@ const element = <T extends HTMLElement>(html: string) => {
 	return t.content.firstElementChild as T;
 };
 
+/** Before a toast goes in: its close button would fade over from no colour. */
+const colour = (ol: HTMLElement) => (ol.dataset.sonnerTheme = document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+
 function list(): HTMLOListElement {
 	const section = host()!;
 	const there = section.querySelector('ol');
@@ -42,6 +45,7 @@ function list(): HTMLOListElement {
 	ol.addEventListener('mouseenter', () => spread(true));
 	ol.addEventListener('mousemove', () => spread(true));
 	ol.addEventListener('mouseleave', () => !holding && spread(false));
+	colour(ol);
 	section.append(ol);
 	stack = ol;
 	return ol;
@@ -51,7 +55,7 @@ function list(): HTMLOListElement {
 function draw() {
 	const ol = host()?.querySelector('ol');
 	if (!ol) return;
-	ol.dataset.sonnerTheme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+	colour(ol);
 	const staying = shown.filter((s) => !s.removed);
 	ol.style.setProperty('--front-toast-height', `${staying[0]?.height ?? 0}px`);
 	let above = 0;
@@ -153,6 +157,11 @@ function show(toast: Toast) {
 	s.height = li.getBoundingClientRect().height;
 	li.style.height = '';
 	draw();
+	// The style sheet turns its transitions off for a visitor who asks for less motion; an animation has to be left out here.
+	if (matchMedia('(prefers-reduced-motion)').matches) {
+		li.dataset.mounted = 'true';
+		return;
+	}
 	requestAnimationFrame(() => {
 		// The way in of sonner's own style sheet, played as an animation: the router calls off every CSS transition that starts
 		// in the first frames of a page, which is when a page's toast arrives.
