@@ -1,6 +1,6 @@
 // /deals: acrm/deals/DealList.tsx (desktop): the list toolbar, the search and account manager filters, then the
 // board (DealListContent.tsx: one column per stage, cards in index order) or, with no deal and no filter, DealEmpty.
-// The board follows its address: a filter navigates and the server renders the columns (LOG M11). A card opens
+// The board follows its address: a filter navigates and the server draws the columns. A card opens
 // the deal's dialog. The pages for /deals/create and /deals/:id/show draw their dialog over this board.
 import { computed, state } from '@markless/core';
 import { InBrowser } from '../in-browser.tsrx';

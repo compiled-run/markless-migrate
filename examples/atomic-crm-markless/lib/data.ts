@@ -3,7 +3,7 @@
 // `q` searched with ILIKE over the same columns, `asc,desc.nullslast` sorts. The query string it builds is the one the
 // original sends to /rest/v1, sent to the port's /api/rest. On the server (a page's first render) the same query runs
 // in-process with the page request's session; in the browser it is a fetch.
-import { boardSearch, forgetLists } from './list-memory.ts';
+import { forgetLists } from './list-memory.ts';
 import { loading } from './loading.ts';
 
 export type Row = Record<string, any>;
@@ -139,11 +139,6 @@ export async function update<T = Row>(resource: string, id: number | string, dat
 	return body[0] as T;
 }
 
-export async function updateMany(resource: string, ids: readonly (number | string)[], data: Row): Promise<Row[]> {
-	const { body } = await request(`/api/rest/${resource}?id=in.(${ids.join(',')})`, { method: 'PATCH', body: JSON.stringify(data), headers: { prefer: 'return=representation' } });
-	return body;
-}
-
 export async function remove(resource: string, id: number | string): Promise<Row> {
 	const { body } = await request(`/api/rest/${resource}?id=eq.${id}`, { method: 'DELETE', headers: { prefer: 'return=representation' } });
 	return body[0];
@@ -210,17 +205,6 @@ export interface Identity {
 	readonly disabled: boolean;
 	readonly user_id: string;
 	readonly secondary_emails?: string[];
-}
-
-/** Whether the page is drawn as the original's mobile admin (see server/client.ts `mobile`). */
-/** The deals board as it was left, behind an open deal (lib/list-memory.ts). */
-export async function boardAddress(): Promise<string> {
-	return boardSearch(import.meta.env.SSR ? (await import('../server/client.ts')).cookies() : document.cookie);
-}
-
-export async function isMobile(): Promise<boolean> {
-	if (import.meta.env.SSR) return (await import('../server/client.ts')).mobile();
-	return innerWidth < 768;
 }
 
 /** The signed-in sale, or null. */

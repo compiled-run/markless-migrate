@@ -37,5 +37,3 @@ export function formatRelativeDate(value: string): string {
 
 /** ra-core DateField with showTime: toLocaleString. */
 export const dateTime = (value: string) => wall(value).toLocaleString('en-US');
-/** ra-core DateField: toLocaleDateString. */
-export const dateOnly = (value: string) => wall(value).toLocaleDateString('en-US');

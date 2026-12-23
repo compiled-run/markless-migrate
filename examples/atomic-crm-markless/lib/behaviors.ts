@@ -4,11 +4,6 @@ import { navigate } from '@markless/router';
 
 export { placePopup, touched } from './popups.ts';
 
-/** Moves focus into a popup when it opens (Base UI focuses the popup itself). */
-export const focusOnOpen = (el: HTMLElement) => {
-	el.focus({ preventScroll: true });
-};
-
 /** InfinitePagination: sends `loadmore` each time the element comes into view (the list then grows). */
 export const loadMore = (el: HTMLElement) => {
 	if (!el.dataset.more) return {};

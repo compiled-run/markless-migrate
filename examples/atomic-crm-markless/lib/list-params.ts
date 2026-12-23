@@ -1,6 +1,5 @@
 // ra-core's list parameters, kept in the address as ra-core keeps them (`?filter={...}&order=DESC&page=1&perPage=25&sort=last_seen`).
-// A change navigates to the new address, so the server renders the list for it (the port's lists are rendered on the
-// server: Markless cannot add rows a browser fetch brings, see the LOG, M11).
+// A change navigates to the new address, so the server loads and draws the list for it.
 import { holdPopups } from './popups.ts';
 import { navigate } from '@markless/router';
 import { holdFocus, holdTyped } from './focus.ts';

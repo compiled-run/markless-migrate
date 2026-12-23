@@ -245,4 +245,3 @@ export function ddl(dialect: Dialect): string {
 	return out.join('\n');
 }
 
-export const columnType = (table: TableName, column: string): ColumnType | undefined => (TABLES[table] as Table)[column]?.type;

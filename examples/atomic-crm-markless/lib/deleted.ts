@@ -38,9 +38,11 @@ export function deleted(resource: string, ids: readonly number[], options: { mes
 			}
 			if (options.list === location.pathname) await readAgain();
 		},
-		undo: () => {
+		undo: async () => {
 			release();
 			options.undo?.();
+			// What was loaded in between was loaded without it.
+			if (!options.list) await readAgain();
 		},
 	});
 }

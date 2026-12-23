@@ -14,7 +14,6 @@ const endOfWeek = () => startOfDay(7 - wall().getDay()) - 1;
 
 export const isDone = (t: Row) => t.done_date != null;
 export const isRecentlyDone = (t: Row) => t.done_date != null && new Date(t.done_date).getTime() > Date.now() - 5 * 60 * 1000;
-export const isBeforeFriday = () => wall().getDay() < 5;
 
 export interface TaskGroup {
 	readonly key: 'overdue' | 'today' | 'tomorrow' | 'this_week' | 'later';
