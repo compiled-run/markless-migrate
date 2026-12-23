@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { getComponentDefinition } from '@/app/(main)/boards/boardComponentRegistry';
+import { typesOf } from '../../lib/board-parts';
 import {
   BOARD_COMPONENT_COMPATIBILITY_MATRIX,
   getSupportedBoardComponentEntityTypes,
@@ -81,10 +81,7 @@ test('isBoardComponentSupported leaves other components available for all board 
 });
 
 test('metrics table limits pixel and link boards to overview-page metric types', () => {
-  const definition = getComponentDefinition('MetricsTable');
-  const options = definition?.configFields?.find(
-    field => field.name === 'type',
-  )?.optionsByEntityType;
+  const options = { pixel: typesOf('MetricsTable', 'pixel'), link: typesOf('MetricsTable', 'link') };
 
   expect(options?.pixel?.map(option => option.value)).toEqual([
     'referrer',

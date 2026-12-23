@@ -60,11 +60,16 @@ async function deleteWebsiteDependentData(tx: any, websiteId: string) {
   }
 
   await tx.$executeRawUnsafe(
-    `
+    isSqlite()
+      ? `
       delete from event_data
-      where website_event_id in (
-        select event_id from website_event where website_id = ${isSqlite() ? '?' : '$1::uuid'}
-      )
+      where website_event_id in (select event_id from website_event where website_id = ?)
+    `
+      : `
+      delete from event_data
+      using website_event
+      where event_data.website_event_id = website_event.event_id
+        and website_event.website_id = $1
     `,
     websiteId,
   );

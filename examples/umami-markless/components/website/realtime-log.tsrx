@@ -19,7 +19,9 @@ export function RealtimeLog({ log }: { log: readonly LogRow[] }) @{
 		const words = find.toLowerCase();
 		return log.filter((row) => (kind === 'all' || row.kind === kind) && row.find.includes(words));
 	});
-	const shown = computed(() => rows.slice(first, first + DRAWN));
+	// The rows are keyed by their place in the window, so they stay and take new words. Keyed by event, every row that
+	// left would be held until the page is left: Markless keeps a removed row whose inside has a list (LOG 52).
+	const shown = computed(() => rows.slice(first, first + DRAWN).map((row, place) => ({ ...row, place })));
 	const room = computed(() => `height:${rows.length * HEIGHT}px;padding-top:${first * HEIGHT}px`);
 	<div class="flex flex-col gap-3">
 		<h2 class="font-semibold tracking-tight text-base">{t('label.activity')}</h2>
@@ -36,7 +38,7 @@ export function RealtimeLog({ log }: { log: readonly LogRow[] }) @{
 				const session = (event.target as HTMLElement).closest<HTMLElement>('[data-session]')?.dataset.session;
 				if (session) go({ session }, true);
 			}}><div role="list" class="log-room" style={room}>
-				@for (const row of shown; key row.key) {
+				@for (const row of shown; key row.place) {
 					<div role="listitem" class="log-row flex flex-row items-center gap-[var(--zen-gap)]">
 						<div class="flex flex-row" style="min-width:30px">
 							<button type="button" class="relative bg-transparent border-0 p-0 cursor-pointer" aria-label={t('label.session')} data-session={row.session}>
