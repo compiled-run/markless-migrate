@@ -549,6 +549,7 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 | Choosing a tab hid the top bar when the page moved to keep the tab in place | the bar stays |
 | The debug pages' JSON trees | A tree reached by a link from another debug page did not open or close: the router keeps the tree's element, and the port took it for one already set up. It is now set up again when it gets new data. |
 | "Toggle word wrap" in closed details | A page reached by a link had no such button on long code lines inside a closed `<details>`; the original has one there, because it measures the code before it closes them. The port now measures them too. On a fresh load neither site has the button. |
+| A sidebar section closed by a link into another one | Its links could still be reached with Tab, unseen: the page changed as the closing began, and the last step, which takes them out, never came. It now comes in any case |
 | Two tab groups that read the same name in the address (/docs/markdown-features/tabs) | Choosing a tab in one left the other as it was, unless both had the same `groupId`. The other now follows, as in the original |
 | `?docusaurus-theme=dark` in the address, as in the two frames of /blog/releases/2.4 | The page turned light again as soon as the port's script ran. The address's choice now holds until the reader makes one |
 | The blog's feeds: the script of the colour button was in the text of two posts | The importer leaves it out of the feeds, as the original's have none |

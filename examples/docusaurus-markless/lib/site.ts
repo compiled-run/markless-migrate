@@ -337,6 +337,13 @@ function collapseStyle(el: HTMLElement, collapsed: boolean): void {
 // the state the element has then, whichever toggle started it.
 type Collapsing = { collapsed: boolean; frame?: number; done?: () => void; running?: boolean; from?: number; start?: number; duration?: number };
 const collapsibles = new WeakMap<HTMLElement, Collapsing>();
+function endCollapsing(el: HTMLElement, state: Collapsing): void {
+	state.running = false;
+	collapseStyle(el, state.collapsed);
+	const end = state.done;
+	state.done = undefined;
+	end?.();
+}
 function animateCollapsible(el: HTMLElement, collapsed: boolean, done?: () => void): void {
 	let state = collapsibles.get(el);
 	if (!state) {
@@ -344,12 +351,7 @@ function animateCollapsible(el: HTMLElement, collapsed: boolean, done?: () => vo
 		state = created;
 		collapsibles.set(el, created);
 		el.addEventListener('transitionend', (event) => {
-			if (event.propertyName !== 'height' || event.target !== el) return;
-			created.running = false;
-			collapseStyle(el, created.collapsed);
-			const end = created.done;
-			created.done = undefined;
-			end?.();
+			if (event.propertyName === 'height' && event.target === el) endCollapsing(el, created);
 		});
 	}
 	const current = state;
@@ -365,6 +367,9 @@ function animateCollapsible(el: HTMLElement, collapsed: boolean, done?: () => vo
 		el.style.transition = `height ${current.duration}ms ease-in-out`;
 		el.style.height = `${height}px`;
 		current.running = true;
+		// A navigation that moves the sidebar as the transition starts leaves it without a transitionend.
+		const start = current.start;
+		setTimeout(() => current.running && current.start === start && endCollapsing(el, current), current.duration + 100);
 	};
 	current.frame = requestAnimationFrame(() => {
 		current.frame = undefined;
