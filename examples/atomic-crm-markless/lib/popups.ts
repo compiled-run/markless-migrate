@@ -270,6 +270,10 @@ export function focusSoon(selector: string): void {
 	requestAnimationFrame(look);
 }
 
+/** What the tab key goes to in an element, in order. */
+const tabbable = (within: HTMLElement): HTMLElement[] =>
+	[...within.querySelectorAll<HTMLElement>('a[href], button, input:not([type="hidden"]), textarea, select, [tabindex]')].filter((el) => el.tabIndex >= 0 && !el.matches(':disabled, [data-type="inside"]') && el.getClientRects().length > 0 && el.checkVisibility({ visibilityProperty: true }));
+
 /** A dialog takes the focus as it opens, its first control, unless its own code has put it somewhere in it by then. */
 function focusInside(portal: HTMLElement, first?: HTMLElement | null): void {
 	let frames = 4;
@@ -456,6 +460,10 @@ export const popups = (_el: HTMLElement) => {
 	// The dialog the focus is in has it itself when the control that had it goes (Floating UI's focus manager).
 	let inside: HTMLElement | null = null;
 	const follow = (event: FocusEvent) => {
+		// The kit's guards stand before and after a dialog and hand the focus on: from before it to its end, from after it to its start.
+		const guard = event.target as HTMLElement;
+		const guarded = guard.matches('span[data-type="inside"]') && guard.closest(PORTAL)?.querySelector<HTMLElement>(MODAL);
+		if (guarded && isOpen(guarded)) return tabbable(guarded).at(guard.compareDocumentPosition(guarded) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 0)?.focus();
 		inside = (event.target as Element).closest<HTMLElement>(MODAL);
 	};
 	document.addEventListener('focusin', follow);
@@ -499,9 +507,55 @@ export const popups = (_el: HTMLElement) => {
 	const escape = (event: KeyboardEvent) => {
 		if (event.key !== 'Escape' || event.defaultPrevented) return;
 		const dialog = [LIGHT, MODAL].flatMap((kind) => [...document.querySelectorAll<HTMLElement>(kind)].filter(isOpen).slice(-1))[0];
-		if (dialog && !dialog.contains(event.target as Node) && !(event.target as Element).closest?.(PORTAL)) dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+		const within = (event.target as Element).closest?.(PORTAL);
+		if (dialog && !dialog.contains(event.target as Node) && (!within || within === dialog.closest(PORTAL))) dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
 	};
 	document.addEventListener('keydown', escape);
+	// Tab leaves a menu, a list or a picker for what follows its trigger, and closes it; back, it goes to the trigger, and only a
+	// picker stays open (Base UI's focus manager).
+	const tab = (event: KeyboardEvent) => {
+		if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+		const from = event.target as HTMLElement;
+		const popup = from.closest<HTMLElement>(LIGHT);
+		const dialog = popup ? undefined : [...document.querySelectorAll<HTMLElement>(MODAL)].filter(isOpen).at(-1);
+		if (dialog) {
+			// It goes round in a dialog, the page behind is out of reach.
+			const own = tabbable(dialog);
+			const inside = dialog.contains(from);
+			// Opened by a finger, a drawer leaves the focus on the page, and the key goes on from there.
+			if (!own.length || (!inside && from !== document.body) || (inside && from !== dialog && from !== own.at(event.shiftKey ? 0 : -1)) || (from === dialog && !event.shiftKey)) return;
+			event.preventDefault();
+			own.at(event.shiftKey ? -1 : 0)!.focus();
+			return;
+		}
+		const portal = popup?.closest<HTMLElement>(PORTAL);
+		const trigger = portal && triggers.get(portal);
+		if (!popup || !portal || !trigger?.isConnected || !isOpen(popup)) return;
+		const picker = popup.matches('[data-slot="popover-content"]');
+		if (picker) {
+			const own = tabbable(popup);
+			const at = own.indexOf(event.target as HTMLElement);
+			if (own.length && (event.shiftKey ? at > 0 : at >= 0 && at < own.length - 1)) return;
+		}
+		event.preventDefault();
+		if (event.shiftKey) trigger.focus();
+		else {
+			const around = trigger.closest<HTMLElement>(MODAL);
+			const all = tabbable(around ?? document.body).filter((el) => (around ? el.closest(MODAL) === around : !el.closest(PORTAL)));
+			(all[all.indexOf(trigger) + 1] ?? (around ? all[0] : trigger))?.focus();
+		}
+		if (event.shiftKey && picker) portal.setAttribute('data-left', '');
+		else popup.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+	};
+	document.addEventListener('keydown', tab);
+	// Left so inside a dialog, Escape is for the picker alone.
+	const between = (event: KeyboardEvent) => {
+		const left = event.key === 'Escape' && [...document.querySelectorAll<HTMLElement>(`${PORTAL}[data-left]`)].find((portal) => triggers.get(portal) === event.target);
+		if (!left || !(event.target as Element).closest(MODAL)) return;
+		event.stopPropagation();
+		left.querySelector(LIGHT)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+	};
+	addEventListener('keydown', between, true);
 	const outside = (event: PointerEvent) => {
 		finger = event.pointerType === 'touch';
 		for (const popover of document.querySelectorAll('[data-slot="popover-content"]')) {
@@ -534,6 +588,8 @@ export const popups = (_el: HTMLElement) => {
 	return () => {
 		observer.disconnect();
 		document.removeEventListener('keydown', escape);
+		document.removeEventListener('keydown', tab);
+		removeEventListener('keydown', between, true);
 		document.removeEventListener('focusin', follow);
 		document.removeEventListener('pointerdown', outside, true);
 		document.removeEventListener('click', besideDrawer);

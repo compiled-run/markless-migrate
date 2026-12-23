@@ -1,6 +1,6 @@
 // Base UI's keyboard for menus and selects, for every one on the page (behaviour on the layouts' root). A trigger
 // pressed with Enter, Space or ArrowDown opens with its first item focused (a select: its chosen one), ArrowUp with the
-// last; inside, the arrows go round, Home and End jump, letters find an item, Enter and Space choose it. Opening
+// last; inside, the arrows go round (in a select they end), Home and End jump, letters find an item, Enter and Space choose it. Opening
 // and closing stay with each menu's own handlers, the focus going back to the trigger with lib/popups.ts.
 const TRIGGER = '[data-slot="dropdown-menu-trigger"], [data-slot="select-trigger"]';
 const POPUP = '[data-slot="dropdown-menu-content"], [data-slot="select-content"]';
@@ -59,8 +59,11 @@ export const menuKeys = (_el: HTMLElement) => {
 		if (!popup) return;
 		const items = itemsOf(popup);
 		const at = items.indexOf(target.closest<HTMLElement>(ITEM)!);
+		const list = popup.matches('[data-slot="select-content"]');
 		const go = (i: number) => {
 			event.preventDefault();
+			// A menu goes round, a list ends.
+			if (list && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) i = Math.max(0, Math.min(i, items.length - 1));
 			items[(i + items.length) % items.length]?.focus();
 		};
 		if (event.key === 'ArrowDown') go(at + 1);
@@ -76,7 +79,10 @@ export const menuKeys = (_el: HTMLElement) => {
 			clear = setTimeout(() => (typed = ''), 750);
 			const from = typed.length > 1 ? at : at + 1;
 			const order = items.map((_, i) => items[(Math.max(from, 0) + i) % items.length]!);
-			order.find((i) => (i.textContent ?? '').trim().toLowerCase().startsWith(typed))?.focus();
+			const found = order.find((i) => (i.textContent ?? '').trim().toLowerCase().startsWith(typed));
+			// Letters that find nothing are forgotten: the next one begins anew.
+			if (found) found.focus();
+			else typed = '';
 		}
 	};
 	// Base UI's highlight: on the item with the focus, which the pointer brings with it.

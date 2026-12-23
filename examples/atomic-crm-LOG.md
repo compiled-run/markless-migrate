@@ -695,6 +695,18 @@ browser's data saver.
   28 the same.
 - After signing out the port asked for the pages behind the sign-in again. It no longer does.
 
+### The keyboard in menus, selects and pickers (2026-12-23, from check 28's `/companies/52/show`)
+
+Each key compared, in eight popups, with the original (`tools/popup-keys.mjs`, 24 series). What was other:
+
+- **Tab in an open menu** left it open; in the header's two menus the focus then stood on a hidden element, and Escape did nothing any more. Now, as in
+  the original, Tab closes the popup and goes to what follows its trigger, Shift and Tab to the trigger; a picker with a search field stays open then, and
+  Escape closes it alone, not the dialog it stands in.
+- In a select the arrows went round; they now end at the first and the last option. In a menu they go round, as before.
+- Letters that find no item were kept, so that the next letter found nothing either.
+- **Tab went out of every open dialog** into the page behind it. It now goes round in the dialog, both ways (`tools/dialog-keys.mjs`: 13 dialogs and
+  drawers, 30 presses each). No check had said so.
+
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
 `tools/feel.mjs --steps` (and `--phone`) records, frame by frame, each time the text, the number of elements or the height of what
@@ -861,6 +873,7 @@ have no rate limit (GoTrue's has).
 | 33 | 2026-12-22 19:20, both databases, notes with Markdown, tasks and Back from the feel check, saves without a second reading | as iteration 32, and saved tasks 76, going back 10. On Postgres the deals' company filter failed once in the round and passed three times alone: a list opened while the page is on its way is closed when it lands (older than this, to be mended) | run 28 (admin) has judged no signed-in page yet | |
 | 34 | 2026-12-22 21:09, both databases, what is typed or open while a page comes | as iteration 33, and `tools/typing.mjs` 17 and `tools/open-while.mjs` 10 on SQLite. On Postgres, with another project keeping the machine busy, `typing.mjs` failed in 3 of its 9 searches: the letters typed at the moment the results land go before the ones there (`nabelan` for `annabel`). Before this change letters were lost in every such search; to be mended next | run 28 stopped by hand: the port had moved on. It judged `/companies/52/show` 33 (129 before) and `/profile` 239 | |
 | 35 | 2026-12-23 00:50, both databases, the full feel list, the preview's commits merged, selects over their triggers | specs 15 passed, 3 skipped by the specs, both databases; scenarios 9 of 9; features 15, popups 47 (by their words), board filters 14, dragging 74, deletions 11, exports 7, rows 9, choices 17, forms 47, moves 108, saved forms 16, saved tasks 76, going back 10 and 30, reopening 6, typing 17, open while a page comes 10, quick presses 22, answers 18, lists of options 28. The last changes (the selects' place, a company's account managers, signing out) were run with the first eight and choices, forms, saved forms, answers and options, not with all. Page changes 44 to 48 ms after a pause, 46 to 47 ms at once (before 43 to 48, 47 to 49); a deal's dialog complete 20 to 34 ms, a contact's page 27 to 35 ms; `asks.mjs` 130 requests with the pages asked for ahead, none for data a page came with | run 28 stopped, see iteration 34 | |
+| 36 | 2026-12-23 01:35, both databases, the keyboard in menus, selects, pickers and dialogs | as iteration 35 but for the last part: choices 17, forms 47, saved forms 16, typing 17, open while a page comes 10, quick presses 22, keys in popups 24. The round in dialogs (`dialog-keys.mjs` 13) and the tabs' two attributes came after and were run on a trial build with SQLite, with forms, choices, quick presses and keys in popups | no page check | |
 
 ## Accepted differences
 
