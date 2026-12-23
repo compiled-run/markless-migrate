@@ -538,6 +538,50 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 | --- | --- |
 | Built on 0.25.0 as it was, 476 pages threw `SyntaxError: Unexpected string` at load: the inline script that opens the phone menu early was served in quotes (finding 2) | the importer writes `&` in a script's text as `\u0026`; all 13,220 inline scripts of the build parse |
 | A press on a link waited for its page to be fetched; Docusaurus fetches the page of every link in view | `router({ prefetch: { viewport: 'all' } })` does the same |
+| Opening search moved the page 8 px sideways: the scrollbar was measured after it was hidden | it is measured first, and its width kept free (`lib/docsearch.ts`) |
+| A link to the page it is on did nothing (finding 8) | it goes to the top and drops the address's `#hash` |
+| "Expand sidebar" answered a click only | any key pressed on it opens the sidebar, as in the original |
+| Choosing a tab moved the page when a group of the same name above it changed height (146 px on /docs/blog) | the pressed tab stays where it is |
+| A playing video kept its button's name and its place in the Tab order | both go to the player, as in the original |
+| The not-found page's own address was one the build had asked for | it is `/404.html`, as in the original |
+| Cloudflare sent `/docs/api/plugins/@docusaurus/...` on to `%40docusaurus`, one more trip and another address in the bar | a rule in `_redirects` with status 200 answers it in place (`deploy/static-port.mjs`) |
+
+### Numbers (2026-12-23, build `daec9a50`)
+
+Taken from the Cloudflare address beside https://docusaurus.io itself, by the same script on the same GitHub runner, in turns: `node deploy/live-numbers.mjs https://docusaurus.io https://mm-docusaurus-new.long-wildflower-ecf7.workers.dev <route> <out.json> --runs 9` ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51218500199), 01:40 UTC). Medians of 9 visits, of 3 for JavaScript. The paints and the menu are a phone's, with a 4x slower processor and 1.6 Mbit/s; the JavaScript is a desktop visit's, until 3 s after load, from the site's own address.
+
+| Page | | docusaurus.io | The port |
+| --- | --- | --- | --- |
+| `/` | JavaScript run at load | 1,078.3 kB | 119.0 kB |
+| | JavaScript downloaded | 701.5 kB | 252.8 kB |
+| | first text or picture, slow phone | 1,400 ms | 760 ms |
+| | largest text or picture | 1,400 ms | 760 ms |
+| | page loaded | 3,865 ms | 1,586 ms |
+| | menu tapped as soon as it shows | never answered, 9 of 9 | 57 ms |
+| | menu tapped on a settled page | 49 ms | 49 ms |
+| `/docs` | JavaScript run at load | 1,211.7 kB | 119.8 kB |
+| | JavaScript downloaded | 766.4 kB | 273.0 kB |
+| | first text or picture | 1,456 ms | 776 ms |
+| | largest text or picture | 1,456 ms | 864 ms |
+| | page loaded | 4,264 ms | 1,550 ms |
+| | menu tapped as soon as it shows | never answered, 9 of 9 | 46 ms |
+| | menu tapped on a settled page | 58 ms | 52 ms |
+| `/docs/installation` | JavaScript run at load | 1,210.3 kB | 123.4 kB |
+| | JavaScript downloaded | 942.2 kB | 275.9 kB |
+| | first text or picture | 1,280 ms | 752 ms |
+| | largest text or picture | 1,280 ms | 824 ms |
+| | page loaded | 4,020 ms | 1,058 ms |
+| | menu tapped as soon as it shows | never answered, 9 of 9 | 50 ms |
+| | menu tapped on a settled page | 59 ms | 52 ms |
+
+"Never answered" is no open menu within 8 s of the tap: the tap comes before Docusaurus's code does, and is not kept. docusaurus.io also fetches 184 kB from Google Tag Manager, its analytics, which the port does not carry. That is not in the table, so the port gains nothing from it; without it the original's early menu taps might fare differently, which was not measured.
+
+To quote:
+
+- "At load the Markless port of docusaurus.io's homepage runs 119 kB of JavaScript, where docusaurus.io runs 1,078 kB."
+- "The homepage downloads 253 kB of JavaScript, where docusaurus.io downloads 701 kB."
+- "On a slow phone the port's homepage shows its first content in 0.76 s, where docusaurus.io takes 1.40 s."
+- "A menu button tapped as soon as it shows on a slow phone opens in 57 ms; on docusaurus.io all nine such taps were lost."
 
 ### Markless 0.25.0 findings
 
@@ -567,6 +611,14 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
    ```
 
    and a press on a link, `mine` is `<p class="note">Note</p>`, the new page's own paragraph. `marklessrouterrendered` comes after it, and no event comes before, so a script cannot take its element out in time.
+
+8. **A link to the page it is on does nothing.** On a tall page at `/same`,
+
+   ```tsx
+   <a href="/same">This page</a>
+   ```
+
+   pressed at the page's foot leaves it scrolled there, and at `/same#top` the address keeps its `#top`; a browser alone, and an app router, goes to the top. The port's `followToTop` (`lib/site.ts`) does it.
 
 ### To take down on Vercel once the docs point here
 

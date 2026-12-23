@@ -564,6 +564,43 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 | The phone menu's logo was a second copy of the file, fetched when the menu opened, and showed 190 ms after it on a slow network | it is the header's file (`page-scripts/docs-header.ts`); a `<template>` takes fixed addresses only, so the script sets it |
 | Typing a version on /releases changed nothing: `SupportedVersions.vue` had never been ported | it answers as the original does, for 14 versions tried on both (`page-scripts/releases.ts`) |
 
+### Numbers (2026-12-23, build `144218d3`)
+
+Taken from the Cloudflare address beside https://vite.dev itself, by the same script on the same GitHub runner, in turns: `node deploy/live-numbers.mjs https://vite.dev https://mm-vite-dev-new.long-wildflower-ecf7.workers.dev <route> <out.json> --runs 9` ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51213143749), 01:08 to 01:14 UTC). Medians of 9 visits, of 3 for JavaScript. The paints and the menu are a phone's, with a 4x slower processor and 1.6 Mbit/s; the JavaScript is a desktop visit's, until 3 s after load, from the site's own address.
+
+| Page | | vite.dev | The port |
+| --- | --- | --- | --- |
+| `/` | JavaScript run at load | 231.6 kB | 85.9 kB |
+| | JavaScript downloaded | 172.7 kB | 157.7 kB |
+| | first text or picture, slow phone | 1,576 ms | 924 ms |
+| | largest text or picture | 2,028 ms | 2,028 ms |
+| | page loaded | 7,578 ms | 4,292 ms |
+| | menu tapped as soon as it shows | 63 ms | 49 ms |
+| | menu tapped on a settled page | 71 ms | 64 ms |
+| `/guide/` | JavaScript run at load | 159.4 kB | 24.4 kB |
+| | JavaScript downloaded | 327.1 kB | 170.6 kB |
+| | first text or picture | 1,248 ms | 892 ms |
+| | largest text or picture | 1,248 ms | 904 ms |
+| | page loaded | 3,411 ms | 2,912 ms |
+| | menu tapped as soon as it shows | 53 ms | 40 ms |
+| | menu tapped on a settled page | 58 ms | 46 ms |
+| `/guide/features` | JavaScript run at load | 247.3 kB | 24.4 kB |
+| | JavaScript downloaded | 288.7 kB | 165.2 kB |
+| | first text or picture | 1,308 ms | 940 ms |
+| | largest text or picture | 1,308 ms | 940 ms |
+| | page loaded | 3,280 ms | 2,883 ms |
+| | menu tapped as soon as it shows | 61 ms | 51 ms |
+| | menu tapped on a settled page | 69 ms | 56 ms |
+
+The homepage's largest picture comes no sooner than on vite.dev. The guide pages also fetch 10.9 kB from other sites, on both sides.
+
+To quote:
+
+- "On a guide page the Markless port of vite.dev runs 24 kB of JavaScript at load, where vite.dev runs 159 kB."
+- "The guide's first page downloads 171 kB of JavaScript, where vite.dev downloads 327 kB."
+- "On a slow phone the port's homepage shows its first content in 0.92 s, where vite.dev takes 1.58 s."
+- "The first press on the homepage's menu button is answered in 49 ms on a slow phone, where vite.dev takes 63 ms."
+
 ### Markless 0.25.0 findings
 
 1. **A new app does not install with npm.** `npm create markless@0.25.0` ends in `ERESOLVE`: the starter asks for `typescript` 7.1.1-rc, and Vite+ 1.3.0 takes `^7.0.0`, which leaves a release candidate out. This port was installed with `npm install --legacy-peer-deps`; `npm ci` from its lockfile runs without a flag (seen on GitHub's runner).
@@ -593,6 +630,16 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 
    and a press on a link, `mine` is `<p class="note">Note</p>`, the new page's own paragraph. `marklessrouterrendered` comes after it, and no event comes before, so a script cannot take its element out in time.
 8. **The first tap on a link fetches two of Markless's own files, though the page behind it is already here.** On `/`, `/team` and the blog, the page's fragment has been fetched ahead, but `build/chunk-DU_f3l2E.js` and `build/chunk-iaqrZWcH.js` (4 and 6 kB) are asked for when the finger comes down, and the page waits for them: one round trip, 210 to 270 ms where 300 ms are added to each request. Later taps do not wait. Two small apps, with a stateful button on the page and with one in a part both pages share, do not show it, so there is no small example.
+
+9. **A link to the page it is on does nothing.** On a tall page at `/same`,
+
+   ```tsx
+   <a href="/same">This page</a>
+   ```
+
+   pressed at the page's foot leaves it scrolled there, and at `/same#top` the address keeps its `#top`; a browser alone, and an app router, goes to the top. The port's own click handler already did it.
+
+`vp lint` says `EARLY_SEARCH_SCRIPT` in `document.tsrx` is imported and never used. It is used, inside a `<script>`; the linter does not see it there.
 
 ### To take down on Vercel once the docs point here
 
