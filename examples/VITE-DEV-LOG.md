@@ -561,6 +561,7 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 | The aside's 18 sponsor pictures were made anew on each page | they are the same elements from page to page, as Vue keeps them (`page-scripts/docs.ts`) |
 | The search field showed once the 139 kB index had been read | it shows at once and the index follows, as VitePress's does |
 | Focus on the search button fetched the index | only a pointer on it, a touch or a held shortcut key does |
+| The phone menu's logo was a second copy of the file, fetched when the menu opened, and showed 190 ms after it on a slow network | it is the header's file (`page-scripts/docs-header.ts`); a `<template>` takes fixed addresses only, so the script sets it |
 | Typing a version on /releases changed nothing: `SupportedVersions.vue` had never been ported | it answers as the original does, for 14 versions tried on both (`page-scripts/releases.ts`) |
 
 ### Markless 0.25.0 findings
@@ -591,6 +592,7 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
    ```
 
    and a press on a link, `mine` is `<p class="note">Note</p>`, the new page's own paragraph. `marklessrouterrendered` comes after it, and no event comes before, so a script cannot take its element out in time.
+8. **The first tap on a link fetches two of Markless's own files, though the page behind it is already here.** On `/`, `/team` and the blog, the page's fragment has been fetched ahead, but `build/chunk-DU_f3l2E.js` and `build/chunk-iaqrZWcH.js` (4 and 6 kB) are asked for when the finger comes down, and the page waits for them: one round trip, 210 to 270 ms where 300 ms are added to each request. Later taps do not wait. Two small apps, with a stateful button on the page and with one in a part both pages share, do not show it, so there is no small example.
 
 ### To take down on Vercel once the docs point here
 
