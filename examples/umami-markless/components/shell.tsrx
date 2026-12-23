@@ -2,7 +2,7 @@ import { computed, state, type Children } from '@markless/core';
 import { navigate } from '@markless/router';
 import { lucide, modal } from '@markless/ui';
 import type { ShellView } from '../server/shell.ts';
-import { rememberTeam, scrollHints, scrollMenu } from '../lib/behaviors.ts';
+import { giveFocusBack, rememberTeam, scrollHints, scrollMenu } from '../lib/behaviors.ts';
 import { t } from '../lib/i18n.ts';
 import { sidebar } from '../lib/sidebar.tsrx';
 import { button } from '../lib/ui.ts';
@@ -68,7 +68,7 @@ export function Shell({ shell, search = '', children }: { shell: ShellView; sear
 				<div class="pt-2 flex flex-row" style="flex-shrink:0;width:100%"><UserMenu test="button-profile" name={shell.name} isAdmin={shell.isAdmin} locale={shell.locale} /></div>
 			</div>
 		</div>
-		<div class="min-h-0 relative overflow-x-hidden flex flex-col" data-page-scroll>
+		<div class="min-h-0 relative overflow-x-hidden flex flex-col" data-page-scroll attach={giveFocusBack}>
 			<div class="bg-surface-raised px-3 py-2 pr-5 sticky flex flex-row justify-start items-center" style="width:100%;top:0;z-index:100">
 				<div class="flex flex-row items-center">
 					<TeamMenu name={shell.name} teamId={shell.teamId} team={shell.team} teams={shell.teams} />

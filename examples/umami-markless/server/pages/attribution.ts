@@ -54,9 +54,7 @@ export async function loadAttribution(
 	{ shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {},
 ) {
 	const section = sectionOf(websiteId, `${home}/attribution`, search, shareToken);
-	const [controls] = await Promise.all([
-		loadControls(websiteId, section.query, section.dates, { canFilter, shareToken }),
-	]);
+	const controls = await loadControls(websiteId, section.query, section.dates, { canFilter, shareToken });
 	return { site: { id: websiteId, href: home }, controls };
 }
 export type AttributionView = Awaited<ReturnType<typeof loadAttribution>>;

@@ -7,6 +7,18 @@ export function rememberTeam(element: HTMLElement): void {
 	else removeItem('umami.last-team');
 }
 
+/** A list or a panel closed by a press on nothing gives the focus back to its button; the kit does so on Escape only. */
+export function giveFocusBack(root: HTMLElement): () => void {
+	const closed = ({ target }: Event) =>
+		requestAnimationFrame(() => {
+			if (document.activeElement && document.activeElement !== document.body) return;
+			const { id } = target as HTMLElement;
+			document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+		});
+	root.addEventListener('dismiss', closed, true);
+	return () => root.removeEventListener('dismiss', closed, true);
+}
+
 /** Shows the fade and the arrow at an edge the menu can still be scrolled to. */
 export function scrollHints(box: HTMLElement): () => void {
 	const view = box.querySelector<HTMLElement>('[data-scroll-view]')!;

@@ -28,7 +28,7 @@ export function SearchSelect({ kind, value, text, name, onChange }: { kind: Kind
 					shown = choicesOf(kind, words);
 				}} />
 			</div>
-			<div role="listbox" class="p-1 overflow-y-auto" style="max-height:440px" onClick={(event: MouseEvent) => {
+			<div role="listbox" aria-label={name} class="p-1 overflow-y-auto" style="max-height:440px" onClick={(event: MouseEvent) => {
 				const id = (event.target as HTMLElement).closest<HTMLElement>('[role=option]')?.dataset.id;
 				if (!id) return;
 				open = false;

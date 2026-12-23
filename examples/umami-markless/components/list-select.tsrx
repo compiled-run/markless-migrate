@@ -26,7 +26,7 @@ export function ListSelect({ label, value, options, width, onChange }: { label: 
 					<lucide.search class="w-4 h-4 text-fg-muted ms-3" />
 					<input type="search" value={words} class="h-9 w-full px-3 py-1 text-sm bg-transparent outline-none" placeholder={t('label.search')} aria-label={t('label.search')} onInput={(event: InputEvent) => (words = (event.currentTarget as HTMLInputElement).value)} />
 				</div>
-				<div role="listbox" class="p-1 overflow-y-auto" style="max-height:440px" onClick={(event: MouseEvent) => {
+				<div role="listbox" aria-label={label} class="p-1 overflow-y-auto" style="max-height:440px" onClick={(event: MouseEvent) => {
 					const id = (event.target as HTMLElement).closest<HTMLElement>('[role=option]')?.dataset.id;
 					if (!id) return;
 					open = false;

@@ -1,6 +1,7 @@
 import type { Children } from '@markless/core';
 import { lucide, modal } from '@markless/ui';
 import type { ShareView } from '../../server/share.ts';
+import { giveFocusBack } from '../../lib/behaviors.ts';
 import { shareTheme } from '../../lib/share.ts';
 import { button } from '../../lib/ui.ts';
 import { PageBody } from '../page.tsrx';
@@ -22,7 +23,7 @@ export function ShareFrame({ share, children }: { share: ShareView; children?: C
 			</modal.root>
 		</div>
 		<div class="hidden lg:flex flex-col mr-2 share-side"><ShareNav share={share} drawer={false} /></div>
-		<PageBody>{children}</PageBody>
+		<div class="contents" attach={giveFocusBack}><PageBody>{children}</PageBody></div>
 		<Toasts />
 	</div>
 }

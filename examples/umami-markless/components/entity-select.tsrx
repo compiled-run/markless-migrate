@@ -52,7 +52,7 @@ export function EntitySelect({ entity, base }: { entity: Entity; base: string })
 					<lucide.search class="w-4 h-4 text-fg-muted ms-3" />
 					<input el={field} type="search" class="h-9 w-full px-3 py-1 text-sm bg-transparent outline-none" placeholder={t('label.search')} aria-label={t('label.search')} onInput={(event: InputEvent) => search((event.currentTarget as HTMLInputElement).value)} />
 				</div>
-				<div role="listbox" class="p-1 overflow-y-auto" style="max-height:440px">
+				<div role="listbox" aria-label={t('label.select-website')} class="p-1 overflow-y-auto" style="max-height:440px">
 					@for (const one of options; key one.id) {
 						<a role="option" tabindex="-1" class={option} href={`${base}/${one.id}`} onClick={() => (open = false)}>{one.name}</a>
 					}

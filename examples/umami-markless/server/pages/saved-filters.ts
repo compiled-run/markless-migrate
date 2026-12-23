@@ -24,9 +24,7 @@ export type Saved = {
 export async function loadSaved(kind: Kind, websiteId: string, home: string, search: string) {
 	const section = sectionOf(websiteId, `${home}/${kind}s`, search);
 	const { search: find, page, pageSize } = section.query;
-	const [list] = await Promise.all([
-		section.get(segmentsRoute, { type: kind, search: find, page, pageSize }),
-	]);
+	const list = await section.get(segmentsRoute, { type: kind, search: find, page, pageSize });
 	const { locale } = prefs();
 	const textOf = (date: string) => {
 		const { startDate, endDate, isCustom } = datesOf({ date });
