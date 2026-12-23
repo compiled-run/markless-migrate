@@ -1466,9 +1466,9 @@ function loadPlainPage(event: MouseEvent): void {
 function followToTop(event: MouseEvent): void {
 	if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 	const link = closest(event, 'a[href]');
-	if (!(link instanceof HTMLAnchorElement) || (link.target && link.target !== '_self') || link.hasAttribute('download') || link.getAttribute('role') === 'button') return;
-	// A category's own link opens and closes it instead.
-	if (link.matches('li.theme-doc-sidebar-item-category > .menu__list-item-collapsible > a.menu__link--sublist')) return;
+	if (!(link instanceof HTMLAnchorElement) || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+	// A sidebar category's link, and a menu's in the phone drawer, open and close it instead.
+	if (link.matches('a.menu__link--sublist')) return;
 	const url = new URL(link.href);
 	if (link.href.includes('#') || url.origin !== location.origin || !samePath(url.pathname, location.pathname) || url.search !== location.search) return;
 	event.preventDefault();
