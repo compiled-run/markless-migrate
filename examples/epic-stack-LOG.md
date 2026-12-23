@@ -419,6 +419,8 @@ All commands from the repository root unless a `cd` says otherwise.
 | 94 | 07:42-07:48 | Postgres: `/onboarding/github`, signed out, with iPhone taps (5 min): **green** | - | The page published Markless answers with 500 (limitation 5). |
 | 95 | 07:48-08:14 | Postgres: `/users/kody/notes/d27a197e/edit`, with iPhone taps (27 min, both roles): signed in **green** with difference 6 as recorded; signed out red | - | Signed out: only the passkey. |
 | 96 | 08:14-08:40 | Postgres: `/users/kody/notes/new`, with iPhone taps (25 min, both roles), the port built anew with iteration 93's fixes: signed in **green** with difference 6 as recorded; signed out red | - | Signed out: only the passkey. |
+| 97 | 08:40-09:04 | Postgres: `/users/kody/notes`, with iPhone taps (24 min): **green** with difference 6 as recorded, both roles | - | - |
+| 98 | 09:04-09:27 | Postgres: `/users/kody/notes/d27a197e`, with iPhone taps (23 min): **green** with difference 6 as recorded, both roles | - | - |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
