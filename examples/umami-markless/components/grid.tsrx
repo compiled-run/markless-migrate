@@ -4,7 +4,7 @@ import { lucide } from '@markless/ui';
 import type { GridView } from '../server/grid.ts';
 import { openRowMenu, stepMenu } from '../lib/row-menu.ts';
 import { t } from '../lib/i18n.ts';
-import { button, cell, headCell, menuItem, menuPopup } from '../lib/ui.ts';
+import { headCell, menuItem, menuPopup } from '../lib/ui.ts';
 import { CardsButton, Pager, SearchField, SortLabel } from './data-grid.tsrx';
 
 const HEAD = `${headCell} head-cell`;
@@ -50,26 +50,26 @@ export function Grid({ grid, onAction, bare = false, children }: { grid: GridVie
 					@for (const row of grid.rows; key row.key) {
 						<tr role="row" class="grid-row border-b border-edge-muted min-h-10">
 							@for (const item of row.cells; key item.key) {
-								<td role="cell" class={cell} data-label={item.label} data-end={item.end ? '' : undefined}>
-									<div class="min-w-0 flex flex-row items-center gap-[var(--zen-gap)]" style="max-width:100%">
-										<span class="flex flex-row items-center gap-2 shrink-0 text-sm text-nowrap" hidden={!item.lead}><span class="inline-flex" hidden={item.glyph !== 'event'}><svg viewBox="0 0 682.667 682.667" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4"><defs><clipPath clipPathUnits="userSpaceOnUse" id="lightning"><path d="M0 512h512V0H0Z"></path></clipPath></defs><g clip-path="url(#lightning)" transform="matrix(1.33333 0 0 -1.33333 0 682.667)"><path d="M0 0h137.962L69.319-155.807h140.419L.242-482l55.349 222.794h-155.853z" style="fill:none;stroke:currentColor;stroke-width:30;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:none;stroke-opacity:1" transform="translate(201.262 496.994)"></path></g></svg></span><span class="inline-flex" hidden={item.glyph !== 'view'}><lucide.eye class="w-4 h-4" /></span>{item.lead}</span>
+								<td role="cell" class="cell" data-label={item.label} data-end={item.end ? '' : undefined}>
+									<div class="cell-line-up">
+										<span class="cell-lead" hidden={!item.lead}><span class="glyph" data-icon={item.glyph}></span>{item.lead}</span>
 										<a href={item.face ? item.href : undefined} class="shrink-0" hidden={!item.face}><img src={item.face ? `/api/view/avatar/${item.face}` : undefined} alt="Avatar" width="32" height="32" loading="lazy" style="border-radius:100%;width:32px" /></a>
-										<span class="inline-flex shrink-0" hidden={item.glyph !== 'help'}><lucide.circlequestionmark size={16} /></span>
+										<span class="glyph" data-icon="help" hidden={item.glyph !== 'help'}></span>
 										<img src={item.icon || undefined} class={item.icon.includes('/country/') ? '' : 'grid-icon'} alt="" hidden={!item.icon} onError={(event: Event) => ((event.currentTarget as HTMLElement).style.visibility = 'hidden')} />
 										<span class="text-sm truncate grid-text" title={item.title || item.text} data-look={item.look} hidden={!!item.face || !!item.line}><a href={item.href || undefined} target={item.out ? '_blank' : undefined} rel={item.out ? 'noreferrer noopener' : undefined}>{item.text}</a></span>
-										<a href={item.glyph === 'out' ? item.href : undefined} target="_blank" rel="noreferrer noopener" class="shrink-0 text-fg-muted" aria-label={item.text} hidden={item.glyph !== 'out'}><lucide.externallink class="w-4 h-4" /></a>
-										<div style="width:88px;max-width:100%;cursor:default" title={item.title} hidden={!item.line}><svg width="100%" height="24" viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label={item.title} style="display:block"><polyline points={item.line} fill="none" stroke="rgba(38,128,235,0.9)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polyline></svg></div>
-										<button type="button" class={button('quiet')} aria-label={t('label.properties')} data-action="data" data-row={item.data} hidden={!item.data}><lucide.filetext class="w-4 h-4" /></button>
+										<a href={item.glyph === 'out' ? item.href : undefined} target="_blank" rel="noreferrer noopener" class="shrink-0 text-fg-muted" aria-label={item.text} hidden={item.glyph !== 'out'}><span class="glyph" data-icon="out"></span></a>
+										<svg class="cell-line" viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label={item.title} hidden={!item.line}><title>{item.title}</title><polyline points={item.line}></polyline></svg>
+										<button type="button" class="cell-button" aria-label={t('label.properties')} data-action="data" data-row={item.data} hidden={!item.data}><span class="glyph" data-icon="text"></span></button>
 									</div>
 								</td>
 							}
-							<td role="cell" class={cell} data-end="" hidden={!row.edit && !row.remove}>
-								<button type="button" class={button('quiet')} aria-label={t('label.actions')} data-action="menu" data-row={row.key} data-href={row.href} hidden={!row.menu}><lucide.ellipsis class="w-4 h-4" /></button>
+							<td role="cell" class="cell" data-end="" hidden={!row.edit && !row.remove}>
+								<button type="button" class="cell-button" aria-label={t('label.actions')} data-action="menu" data-row={row.key} data-href={row.href} hidden={!row.menu}><span class="glyph" data-icon="more"></span></button>
 								<div class="flex flex-row items-center" hidden={row.menu}>
-									<a class={button('quiet')} title={t('label.design')} aria-label={t('label.design')} href={row.design || undefined} hidden={!row.design}><lucide.layoutdashboard class="w-4 h-4" /></a>
-									<a class={button('quiet')} title={row.edit} aria-label={row.edit} data-test={row.menu ? undefined : 'link-button-edit'} href={row.href || undefined} hidden={!row.edit || !row.href}><lucide.squarepen class="w-4 h-4" /></a>
-									<button type="button" class={button('quiet')} title={row.edit} aria-label={row.edit} data-action="edit" data-row={row.key} hidden={!row.edit || !!row.href}><lucide.squarepen class="w-4 h-4" /></button>
-									<button type="button" class={button('quiet')} title={row.remove} aria-label={row.remove} data-action="delete" data-row={row.key} hidden={!row.remove}><lucide.trash class="w-4 h-4" /></button>
+									<a class="cell-button" title={t('label.design')} aria-label={t('label.design')} href={row.design || undefined} hidden={!row.design}><span class="glyph" data-icon="design"></span></a>
+									<a class="cell-button" title={row.edit} aria-label={row.edit} data-test={row.menu ? undefined : 'link-button-edit'} href={row.href || undefined} hidden={!row.edit || !row.href}><span class="glyph" data-icon="edit"></span></a>
+									<button type="button" class="cell-button" title={row.edit} aria-label={row.edit} data-action="edit" data-row={row.key} hidden={!row.edit || !!row.href}><span class="glyph" data-icon="edit"></span></button>
+									<button type="button" class="cell-button" title={row.remove} aria-label={row.remove} data-action="delete" data-row={row.key} hidden={!row.remove}><span class="glyph" data-icon="remove"></span></button>
 								</div>
 							</td>
 						</tr>

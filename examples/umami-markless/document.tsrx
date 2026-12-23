@@ -1,6 +1,6 @@
 import type { Children } from '@markless/core';
 import { Html } from '@markless/router';
-import './styles/zen.css';
+import './src/generated/zen.css';
 import './styles/inter.css';
 import './styles/app.css';
 import { BOOT } from './lib/boot.ts';

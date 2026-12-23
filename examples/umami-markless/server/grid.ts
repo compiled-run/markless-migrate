@@ -118,7 +118,7 @@ export function gridOf(
 						data: '',
 						title: '',
 						...rest,
-						...(date && when(date)),
+						...(date && { ...when(date), look: rest.look ?? 'whole' }),
 					};
 				}),
 			};

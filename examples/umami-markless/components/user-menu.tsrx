@@ -2,12 +2,16 @@ import { navigate } from '@markless/router';
 import { lucide, menu } from '@markless/ui';
 import { t } from '../lib/i18n.ts';
 import { LANGUAGES } from '../lib/languages.ts';
+import { intoLanguages, stepMenu } from '../lib/row-menu.ts';
 import { setLocale, setTheme } from '../lib/preferences.ts';
 import { button, menuItem, menuPopup } from '../lib/ui.ts';
 
 const SUB = `${menuPopup} submenu`;
 
-/** The visitor's own menu at the foot of the side menu: settings, language, theme, admin, sign out. */
+/**
+ * The visitor's own menu at the foot of the side menu: settings, language, theme, admin, sign out.
+ * The languages are plain buttons: as items of the kit's menu they made up 400 of the 550 KB each page wakes with (LOG 49).
+ */
 export function UserMenu({ name, isAdmin, locale, test }: { test?: string; name: string; isAdmin: boolean; locale: string }) @{
 	<menu.root delay={100} style="width:100%">
 		<menu.trigger data-test={test} class={button('zero')} style="display:flex;padding:0;width:100%;flex-grow:1;justify-content:flex-start">
@@ -22,15 +26,18 @@ export function UserMenu({ name, isAdmin, locale, test }: { test?: string; name:
 			<menu.item value="settings" class={menuItem} onClick={() => void navigate('/settings/preferences')}>
 				<span class="flex flex-row items-center gap-[var(--zen-gap)]"><lucide.settings class="w-4 h-4" />{t('label.settings')}</span>
 			</menu.item>
-			<menu.item value="language" class={menuItem} submenu>
+			<menu.item value="language" class={menuItem} submenu onKeydown={(event: KeyboardEvent) => intoLanguages(event)}>
 				<span class="flex flex-row items-center gap-[var(--zen-gap)]"><lucide.globe class="w-4 h-4" />{t('label.language')}</span>
 				<lucide.chevronright class="w-4 h-4" />
 				<menu.itemcontent class={SUB} style="max-height:300px">
-					@for (const language of LANGUAGES; key language.id) {
-						<menu.item value={language.id} class={menuItem} onClick={() => setLocale(language.id)}>
-							<span class="text-sm" lang={language.id}>{language.label}</span>
-						</menu.item>
-					}
+					<div class="contents" onKeydown={(event: KeyboardEvent) => stepMenu(event)} onClick={(event: MouseEvent) => {
+						const chosen = (event.target as HTMLElement).closest<HTMLElement>('[data-language]')?.dataset.language;
+						if (chosen) setLocale(chosen);
+					}}>
+						@for (const language of LANGUAGES; key language.id) {
+							<button type="button" role="menuitem" tabindex="-1" class="language text-sm" data-language={language.id} lang={language.id}>{language.label}</button>
+						}
+					</div>
 				</menu.itemcontent>
 			</menu.item>
 			<menu.item value="theme" class={menuItem} submenu>

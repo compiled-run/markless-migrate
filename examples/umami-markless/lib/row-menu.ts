@@ -10,6 +10,13 @@ export function openRowMenu(menu: HTMLElement | undefined, button: HTMLElement):
 	menu.querySelector<HTMLElement>('[role=menuitem]')?.focus();
 }
 
+/** From the menu's language line into the list beside it; the kit opens it but does not know what is in it. */
+export function intoLanguages(event: KeyboardEvent): void {
+	const item = event.currentTarget as HTMLElement;
+	if (event.target !== item || !['ArrowRight', 'Enter', ' '].includes(event.key)) return;
+	setTimeout(() => document.querySelector<HTMLElement>('.submenu:not([hidden]) [data-language]')?.focus(), 60);
+}
+
 export function stepMenu(event: KeyboardEvent): void {
 	if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
 	event.preventDefault();

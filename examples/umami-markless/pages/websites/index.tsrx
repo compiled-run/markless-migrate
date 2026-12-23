@@ -29,8 +29,8 @@ export default function Websites({ params, url }: PageProps<{ teamId?: string }>
 					<div class={card}>
 						<div class="flex flex-col gap-4" style="min-height:300px" data-grid data-cards={view.cards ? '' : undefined}>
 							<div class="flex flex-row flex-wrap items-center gap-[var(--zen-gap)]">
-								<SearchField value={view.search} />
-								<CardsButton />
+								<div class="grid-search"><SearchField value={view.search} /></div>
+								<div class="grid-actions"><CardsButton /></div>
 							</div>
 							<div style="display:grid;grid-template-columns:minmax(0, 1fr);overflow-x:auto" hidden={!!view.empty}>
 								<WebsitesTable rows={view.rows} sorted={view.sorted} canEdit={view.canEdit} />

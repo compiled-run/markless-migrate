@@ -94,6 +94,9 @@ Each was met writing ordinary code. "Repro" says whether a small neutral app sho
 | 46 | `data.map(({ id, name }: { id: string; name: string }) => …)` in a function where `id` is also a `state` fails the build in the emitted code (`MARKLESS_TYPE_STRIP_FAILED`): the parameter is taken for the state. | the port |
 | 47 | A `@try` inside a row that arrives later draws its content twice. | the port |
 | 48 | A type cast in an attribute (`href={view.first as '/websites'}`, needed for typed links) is refused as an expression that cannot be kept current; the cast has to move into a `computed`. | the port |
+| 49 | An item of `@markless/ui`'s menu carries about 14 records and 2 KB of what a page wakes with. The list of 54 languages in the user's menu, once in the side menu and once in the phone's, was 400 of the 550 KB on every page. Plain buttons with one handler replace it. | the port |
+| 50 | A page with several `@try` parts that settle late sends the same state again with each of them: `renderArmAppend` (`packages/web/src/render-to-stream.ts`) leaves out only what the first piece held, not what earlier parts have sent. On the breakdown page a table's 514 KB went five times. | the port, cause read in the source |
+| 51 | Only styles a page can use are worth sending: the document inlines its whole style sheet in every page. The kit's prebuilt sheet (405 KB) is therefore trimmed to 48 KB at build time (`scripts/trim-css.mjs`). | the port |
 
 The callback props of a component take one parameter only (the error says so), and `navigate()` is done before the new
 values show; both cost time but are clear once known.
