@@ -537,10 +537,11 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 | Before | Now |
 | --- | --- |
 | Built on 0.25.0 as it was, 476 pages threw `SyntaxError: Unexpected string` at load: the inline script that opens the phone menu early was served in quotes (finding 2) | the importer writes `&` in a script's text as `\u0026`; all 13,220 inline scripts of the build parse |
+| A press on a link waited for its page to be fetched; Docusaurus fetches the page of every link in view | `router({ prefetch: { viewport: 'all' } })` does the same |
 
 ### Markless 0.25.0 findings
 
-1. **A new app does not install with npm.** `npm create markless@0.25.0` ends in `ERESOLVE`: the starter asks for `typescript` 7.1.1-rc, and Vite+ 1.3.0 takes `^7.0.0`, which leaves a release candidate out. This port was installed with `npm install --legacy-peer-deps`; `npm ci` from its lockfile needs no flag.
+1. **A new app does not install with npm.** `npm create markless@0.25.0` ends in `ERESOLVE`: the starter asks for `typescript` 7.1.1-rc, and Vite+ 1.3.0 takes `^7.0.0`, which leaves a release candidate out. This port was installed with `npm install --legacy-peer-deps`; Its lockfile leaves two peers out, so `npm ci` refused it until `.npmrc` said `legacy-peer-deps=true`.
 2. **A script's text is served with its braces and quotes when it holds an HTML entity.**
 
    ```tsx
@@ -551,3 +552,18 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 3. **`&` in a `<style>` is escaped as in text.** `<style>{"p::after { content: '&amp;' }"}</style>` is served with `&amp;amp;`.
 4. **A page made at build time knows the build machine's address as its own.** With `'/': { prerender: true }`, a page's `url` prop is `http://127.0.0.1:<a random port>/`, written into the page and read by its handlers in the browser: `onClick={() => { shown = url?.origin ?? ''; }}` shows that address to a visitor. It also makes two builds of the same source differ. Neither port reads the origin.
 5. **Valid HTML the types refuse:** `width="100%"` on an `<img>`, `hidden=""`, `xmlns` on an element inside `<foreignObject>`, `name` on SVG shapes, `value` on `<meta>`, every MathML element (`<math>`, `<mi>`), and an event of the app's own (`onLogoFit` for a dispatched `logofit`).
+6. **Back pressed while the next page is on its way leaves the site.** The address changes when the page is shown, not when the link is pressed, so Back goes to the entry before this page. With
+
+   ```tsx
+   <Link href="/next">Next page</Link>
+   ```
+
+   and `/_markless/fragment/next` held for 1.5 s, a click and then `history.back()` 100 ms later ends at the page before the site; an app router that changes the address at once (VitePress's, Docusaurus's) stays on the first page. A plain link behaves as Markless does here.
+7. **An element a page's own script adds is taken over by the next page.** The router fits the new page into the old one's elements by their place, so after
+
+   ```ts
+   const mine = Object.assign(document.createElement('p'), { className: 'mine', textContent: 'kept' });
+   document.querySelector('.card').after(mine);
+   ```
+
+   and a press on a link, `mine` is `<p class="note">Note</p>`, the new page's own paragraph. `marklessrouterrendered` comes after it, and no event comes before, so a script cannot take its element out in time.
