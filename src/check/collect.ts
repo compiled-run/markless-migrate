@@ -57,6 +57,17 @@ export function collectPage({ origin, full, styles = true }: { origin: string; f
 		return map[tag] ?? '';
 	}
 
+	// Text inside an element that is not rendered is in no name: initials kept beside a loaded picture, hidden. (Asked by style,
+	// as checkVisibility() is false for `display: contents` too, whose text shows.)
+	function shownText(el: Element): string {
+		let out = '';
+		for (const child of el.childNodes) {
+			if (child.nodeType === Node.TEXT_NODE) out += child.nodeValue ?? '';
+			else if (child instanceof Element && getComputedStyle(child).display !== 'none') out += shownText(child);
+		}
+		return out;
+	}
+
 	function name(el: Element, r: string): string {
 		const label = el.getAttribute('aria-label');
 		if (label) return clean(label);
@@ -69,7 +80,7 @@ export function collectPage({ origin, full, styles = true }: { origin: string; f
 			const labels = el.labels ? [...el.labels].map((l) => l.textContent ?? '').join(' ') : '';
 			return clean(labels || el.getAttribute('placeholder') || el.getAttribute('title') || '');
 		}
-		if (NAME_FROM_CONTENT.has(r)) return clean(el.textContent ?? '').slice(0, 80);
+		if (NAME_FROM_CONTENT.has(r)) return clean(shownText(el)).slice(0, 80);
 		return clean(el.getAttribute('title') ?? '');
 	}
 
