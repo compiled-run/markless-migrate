@@ -7,6 +7,7 @@ import { dealsChartData, rememberedWidth, type DealsChartData } from './chart.ts
 import { formatRelativeDate } from './dates.ts';
 import { wall } from './zone.ts';
 import { paragraphs, richText } from './markdown.ts';
+import { noteBlocks } from './note-blocks.ts';
 import { readParams } from './list-params.ts';
 
 export const DEAL_DEFAULTS = { sort: 'index', order: 'DESC' as const, perPage: 100 };
@@ -51,10 +52,10 @@ export interface DealColumn {
 }
 
 export async function dealsBoard(search: string) {
-	const cfg = await configuration();
 	const params = readParams(search, DEAL_DEFAULTS);
 	const filter = { ...params.filter, 'archived_at@is': null };
-	const [deals, contacts, archived] = await Promise.all([
+	const [cfg, deals, contacts, archived] = await Promise.all([
+		configuration(),
 		getList('deals', { filter, sort: { field: params.sort, order: params.order }, pagination: { page: 1, perPage: params.perPage } }),
 		getList('contacts', { pagination: { page: 1, perPage: 1 } }),
 		getList('deals', { filter: { 'archived_at@not.is': null }, sort: { field: 'archived_at', order: 'DESC' }, pagination: { page: 1, perPage: 1000 } }),
@@ -145,14 +146,17 @@ function closingDate(value: unknown): { text: string; past: boolean } {
 }
 
 export async function dealView(id: number, meId: number) {
-	const cfg = await configuration();
-	const deal = await getOne('deals', id);
-	const [company, contacts, notes] = await Promise.all([
-		deal.company_id != null ? getOne('companies', deal.company_id).catch(() => null) : Promise.resolve(null),
-		(deal.contact_ids ?? []).length ? getMany('contacts_summary', deal.contact_ids) : Promise.resolve([] as Row[]),
+	const [cfg, deal, notes] = await Promise.all([
+		configuration(),
+		getOne('deals', id),
 		getList('deal_notes', { filter: { deal_id: id }, sort: { field: 'date', order: 'DESC' }, pagination: { page: 1, perPage: 25 } }),
 	]);
-	const sales = await getMany('sales', [...new Set(notes.data.map((n) => n.sales_id).filter((s) => s != null && s !== meId))]);
+	const [company, contacts, sales, blocks] = await Promise.all([
+		deal.company_id != null ? getOne('companies', deal.company_id).catch(() => null) : Promise.resolve(null),
+		(deal.contact_ids ?? []).length ? getMany('contacts_summary', deal.contact_ids) : Promise.resolve([] as Row[]),
+		getMany('sales', [...new Set(notes.data.map((n) => n.sales_id).filter((s) => s != null && s !== meId))]),
+		noteBlocks(notes.data.map((n) => n.text)),
+	]);
 	const saleName = new Map(sales.map((s: Row) => [s.id, `${s.first_name} ${s.last_name}`]));
 	const closing = closingDate(deal.expected_closing_date);
 	return {
@@ -199,8 +203,9 @@ export async function dealView(id: number, meId: number) {
 			dateValue: n.date as string,
 			statuses: [],
 			compact: i === 0 ? '' : String(n.text ?? '').replace(/\s+/g, ' ').trim(),
-			paragraphs: paragraphs(n.text),
-			rich: richText(n.text),
+			paragraphs: blocks(n.text) ? [] : paragraphs(n.text),
+			blocks: blocks(n.text),
+			rich: blocks(n.text) ? '' : richText(n.text),
 		})),
 	};
 }
@@ -218,6 +223,7 @@ export async function dealEditView(id: number) {
 		title: `Deal ${deal.name ?? ''}`,
 		stages: cfg.dealStages,
 		categories: cfg.dealCategories,
+		currency: cfg.currency,
 		hasCompany: Boolean(company),
 		companyId: company ? (company.id as number) : 0,
 		companyName: company ? String(company.name) : '',
@@ -234,7 +240,8 @@ export async function dealEditView(id: number) {
 	};
 }
 
-const sixMonthsAgo = () => new Date(new Date().setMonth(new Date().getMonth() - 6)).toISOString();
+/** To the minute, so that a page asking ahead asks the same (lib/ahead.ts). */
+const sixMonthsAgo = () => new Date(new Date(new Date().setMonth(new Date().getMonth() - 6)).setSeconds(0, 0)).toISOString();
 
 /** The dashboard's chart (dashboard/DealsChart.tsx): the last six months' deals, the stages' labels and the currency. */
 export async function dealsChart(): Promise<DealsChartData> {

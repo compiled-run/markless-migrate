@@ -60,7 +60,7 @@ function alignOver(target: HTMLElement, el: HTMLElement, popup: HTMLElement): bo
 	// Inside a dialog `fixed` counts from the dialog: `p` says where that is.
 	const p = el.getBoundingClientRect();
 	const value = target.querySelector('[data-slot="select-value"]')?.getBoundingClientRect();
-	const text = (popup.querySelector('[role="option"][aria-selected="true"]') ?? popup.querySelector('[role="option"]'))?.querySelector('span')?.getBoundingClientRect();
+	const text = (popup.querySelector('[role="option"][aria-selected="true"]') ?? popup.querySelector('[role="option"]'))?.firstElementChild?.getBoundingClientRect();
 	const left = value && text ? p.left + value.left - text.left : t.left;
 	const offset = value && text ? text.top - p.top + text.height / 2 - (value.top - t.top + value.height / 2) : 0;
 	const ideal = room - t.top + offset + margin;
@@ -227,7 +227,8 @@ export function holdPopups(): () => void {
 			const fill = () => {
 				const field = [...document.querySelectorAll<HTMLInputElement>(search)].find((el) => el.closest(PORTAL) && el.getClientRects().length > 0);
 				if (!field) return void (frames-- && requestAnimationFrame(fill));
-				if (field.value) return;
+				// (lib/focus.ts may have put it back, but it is still to be searched for.)
+				if (field.value && field.value !== typed) return;
 				field.value = typed!;
 				field.dispatchEvent(new Event('input', { bubbles: true }));
 			};
@@ -320,6 +321,8 @@ export const popups = (_el: HTMLElement) => {
 		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
 		if (!parts.length) return remove(portal);
 		portal.style.setProperty('pointer-events', 'none');
+		// Opened again while it fades, the new one is looked for by the same ids: they are not this one's any more.
+		if (!portal.hasAttribute('data-taken')) for (const el of portal.querySelectorAll('[id]')) el.removeAttribute('id');
 		// It was placed from the element that held it; now it is from the body.
 		for (const el of portal.isConnected && !portal.hasAttribute('data-taken') ? [] : portal.querySelectorAll<HTMLElement>('[role="presentation"]')) {
 			const spot = spots.get(el);
@@ -353,6 +356,14 @@ export const popups = (_el: HTMLElement) => {
 	takeAway = (portal) => {
 		if (leavers.has(portal)) return;
 		portal.setAttribute('data-taken', '');
+		// A hidden copy keeps its place until the next page. Markless finds the parts of a page it has yet to wake by counting
+		// its nodes, and a page put in place a moment ago, its dialog closed at once, threw at every press ("Resume locator ...").
+		const place = portal.cloneNode(true) as HTMLElement;
+		// To everything else it is no dialog.
+		for (const el of [place, ...place.querySelectorAll('*')]) for (const name of ['role', 'id', 'data-open', 'data-base-ui-portal']) el.removeAttribute(name);
+		place.hidden = true;
+		place.style.display = 'none';
+		portal.after(place);
 		leave(portal);
 		playExit(portal);
 		settlePage();
@@ -390,7 +401,10 @@ export const popups = (_el: HTMLElement) => {
 		for (const [place, portal] of places) {
 			if (place.isConnected) continue;
 			places.delete(place);
+			const control = since?.get(portal);
 			leave(portal);
+			// Gone with the part of the page it was in, not closed: still to be opened again.
+			if (control && !removed.has(place)) since?.set(portal, control);
 			if (removed.has(place)) playExit(portal);
 			else remove(portal);
 		}
@@ -494,9 +508,20 @@ export const popups = (_el: HTMLElement) => {
 			const portal = popover.closest(PORTAL);
 			if (!portal || !isOpen(popover) || portal.contains(event.target as Node) || triggers.get(portal)?.contains(event.target as Node)) continue;
 			portal.querySelector<HTMLElement>(':scope > [role="presentation"]')?.click();
+			// The press itself then takes the focus off the trigger; where it gives it to nothing else, the trigger has it (Base UI).
+			const opener = openers.get(portal);
+			const back = () => {
+				if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+			};
+			document.addEventListener('click', back, { once: true });
 		}
 	};
 	document.addEventListener('pointerdown', outside, true);
+	// Beside a drawer that is still on its way up is what holds it, not the dimmed page: pressed there, it goes back down.
+	const besideDrawer = ({ target }: MouseEvent) => {
+		if (target instanceof Element && target.matches('[data-slot="drawer-viewport"]') && isOpen(target)) target.querySelector('[data-slot="drawer-popup"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+	};
+	document.addEventListener('click', besideDrawer);
 	// A page that comes with its dialog open (a deal's address): the page behind is hidden, the focus goes in.
 	const open = [...document.querySelectorAll<HTMLElement>(PORTAL)].filter((portal) => portal.querySelector(MODAL) && portal.getClientRects().length + (portal.querySelector(MODAL)?.getClientRects().length ?? 0)).at(-1);
 	if (open) {
@@ -511,6 +536,7 @@ export const popups = (_el: HTMLElement) => {
 		document.removeEventListener('keydown', escape);
 		document.removeEventListener('focusin', follow);
 		document.removeEventListener('pointerdown', outside, true);
+		document.removeEventListener('click', besideDrawer);
 		document.body.style.overflow = '';
 		for (const el of hidden) el.removeAttribute('aria-hidden');
 		hidden = [];

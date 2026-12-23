@@ -2,11 +2,11 @@
 // and the activity_log rows' attached records.
 import type { Db, Param, Row } from './db.ts';
 import { AuthError, endSessions, inviteUser, saleOfUser, setUserEmail, type Sale } from './auth.ts';
-import { getById, list, shapeRow } from './rest.ts';
+import { getById, likeSql, list, shapeRow } from './rest.ts';
 import { RESOURCES } from './resources.ts';
 import { textRank } from './rank.ts';
 import { queryWords } from './search.ts';
-import { updateRows } from './write.ts';
+import { categoriesOf, prepareUpdate, rowsById, type Prepared } from './write.ts';
 
 // ---------- activity_log ----------
 
@@ -23,10 +23,22 @@ export async function activityLog(db: Db, search: URLSearchParams | string, coun
 	const params = new URLSearchParams(search);
 	params.set('select', 'id,type,date,company_id,sales_id,ref_id');
 	const page = await list(db, 'activity_log', params, { count });
+	// One read per kind of record, not per row: D1 is asked over the network, and a request may ask it only so often.
+	const wanted = new Map<string, number[]>();
+	for (const row of page.rows) {
+		const [resource] = ACTIVITY_RESOURCE[row.type as string]!;
+		wanted.set(resource, [...(wanted.get(resource) ?? []), row.ref_id as number]);
+	}
+	const records = new Map<string, Row>();
+	const read = async (resource: string, ids: number[]) => {
+		for (const record of await rowsById(db, resource, ids)) records.set(`${resource}.${record.id}`, record);
+	};
+	if (db.together) await Promise.all([...wanted].map(([resource, ids]) => read(resource, ids)));
+	else for (const [resource, ids] of wanted) await read(resource, ids);
 	for (const row of page.rows) {
 		const [resource, key] = ACTIVITY_RESOURCE[row.type as string]!;
 		for (const k of Object.values(ACTIVITY_RESOURCE)) row[k[1]] = null;
-		row[key] = (await getById(db, resource, row.ref_id as number)) ?? null;
+		row[key] = records.get(`${resource}.${row.ref_id}`) ?? null;
 		delete row.ref_id;
 	}
 	return page;
@@ -60,8 +72,8 @@ export async function globalSearch(db: Db, query: string, resources: readonly st
 	const limit = Math.min(maxResults ?? 50, 200);
 	if (!words.length || limit < 1) return [];
 	const want = (r: string) => !resources || resources.includes(r);
-	const match = (col: string) => words.map(() => `${col} like ?`).join(' and ');
-	const likes = words.map((w) => `% ${w}%`);
+	const match = (col: string) => words.map((w) => likeSql(db, col, `% ${w}%`).sql).join(' and ');
+	const likes = words.map((w) => likeSql(db, '', `% ${w}%`).param);
 	/** The ids of the best rows of a table, best first. */
 	const best = async (table: string, date: string, and = ''): Promise<number[]> => {
 		const found = await db.all<{ id: number; search_name: string; search_text: string; at: unknown }>(`select id, search_name, search_text, ${date} as at from ${table} where ${match('search_text')}${and} order by ${date} desc nulls last, id limit ${RANKED}`, likes);
@@ -74,7 +86,7 @@ export async function globalSearch(db: Db, query: string, resources: readonly st
 	/** The rows of those ids, in their order. */
 	const inOrder = async (sql: string, ids: number[]): Promise<Row[]> => {
 		if (!ids.length) return [];
-		const rows = new Map((await db.all<Row>(`${sql} in (${ids.map(() => '?').join(',')})`, ids)).map((row) => [Number(row.id), row]));
+		const rows = new Map((await db.all<Row>(`${sql} in (${ids.join(',')})`)).map((row) => [Number(row.id), row]));
 		return ids.map((id) => rows.get(id)!).filter(Boolean);
 	};
 	const out: SearchRow[] = [];
@@ -92,10 +104,11 @@ export async function globalSearch(db: Db, query: string, resources: readonly st
 		}
 	}
 	if (want('deals')) {
-		const rows = await inOrder('select d.*, (select dc.name from companies dc where dc.id = d.company_id) as company_name from deals d where d.id', await best('deals', 'created_at', ' and archived_at is null'));
-		for (const d of rows) {
-			const cats = await db.all<{ category: string }>('select category from deal_categories where deal_id = ? order by position', [Number(d.id)]);
-			out.push({ resource: 'deals', record_id: Number(d.id), title: d.name as string, subtitle: (d.company_name as string) ?? null, contact_id: null, deal_id: Number(d.id), date: time(d.created_at), content: join(' · ', ...cats.map((c) => c.category), d.description) });
+		const deals = await inOrder('select d.*, (select dc.name from companies dc where dc.id = d.company_id) as company_name from deals d where d.id', await best('deals', 'created_at', ' and archived_at is null'));
+		const categories = await categoriesOf(db, deals.map((d) => Number(d.id)));
+		for (const d of deals) {
+			const cats = categories.get(Number(d.id)) ?? [];
+			out.push({ resource: 'deals', record_id: Number(d.id), title: d.name as string, subtitle: (d.company_name as string) ?? null, contact_id: null, deal_id: Number(d.id), date: time(d.created_at), content: join(' · ', ...cats, d.description) });
 		}
 	}
 	if (want('tasks')) {
@@ -128,18 +141,17 @@ export async function mergeContacts(db: Db, loserId: number, winnerId: number, s
 		const winner = await getById(tx, 'contacts', winnerId);
 		const loser = await getById(tx, 'contacts', loserId);
 		if (!winner || !loser) throw new AuthError(500, 'Failed to merge contacts: no result');
-		await tx.run('update tasks set contact_id = ? where contact_id = ?', [winnerId, loserId]);
-		await tx.run('update contact_notes set contact_id = ? where contact_id = ?', [winnerId, loserId]);
+		const updates: Prepared[] = [];
 		const deals = await tx.all<{ deal_id: number }>('select distinct deal_id from deal_contacts where contact_id = ?', [loserId]);
 		for (const { deal_id } of deals) {
 			const ids = (await tx.all<{ contact_id: number }>('select contact_id from deal_contacts where deal_id = ? order by position', [deal_id])).map((r) => Number(r.contact_id));
 			const next = [...new Set(ids.filter((id) => id !== loserId).concat(winnerId))];
-			await updateRows(tx, 'deals', new URLSearchParams({ id: `eq.${deal_id}` }), { contact_ids: next }, sale);
+			updates.push(await prepareUpdate(tx, 'deals', new URLSearchParams({ id: `eq.${deal_id}` }), { contact_ids: next }, sale));
 		}
 		const w = winner as Record<string, any>;
 		const l = loser as Record<string, any>;
 		const avatar = w.avatar && w.avatar.src ? w.avatar : l.avatar;
-		await updateRows(tx, 'contacts', new URLSearchParams({ id: `eq.${winnerId}` }), {
+		updates.push(await prepareUpdate(tx, 'contacts', new URLSearchParams({ id: `eq.${winnerId}` }), {
 			avatar: avatar ?? null,
 			gender: w.gender ?? l.gender,
 			first_name: w.first_name ?? l.first_name,
@@ -155,7 +167,10 @@ export async function mergeContacts(db: Db, loserId: number, winnerId: number, s
 			last_seen: w.last_seen && l.last_seen ? (w.last_seen > l.last_seen ? w.last_seen : l.last_seen) : (w.last_seen ?? l.last_seen),
 			sales_id: w.sales_id ?? l.sales_id,
 			tags: [...new Set([...(w.tags ?? []), ...(l.tags ?? [])])],
-		}, sale);
+		}, sale));
+		await tx.run('update tasks set contact_id = ? where contact_id = ?', [winnerId, loserId]);
+		await tx.run('update contact_notes set contact_id = ? where contact_id = ?', [winnerId, loserId]);
+		for (const update of updates) await update.write();
 		await tx.run('delete from contact_tags where contact_id = ?', [loserId]);
 		await tx.run('delete from contacts where id = ?', [loserId]);
 		return { success: true, winnerId };
@@ -200,7 +215,7 @@ export async function createSale(db: Db, origin: string, me: Sale, body: Record<
 }
 
 export async function patchSale(db: Db, me: Sale, body: Record<string, any>) {
-	return db.tx(async (tx) => {
+	const id = await db.tx(async (tx) => {
 		const target = await getById(tx, 'sales', Number(body.sales_id));
 		if (!target) throw new FunctionError(404, 'Not Found');
 		const sale = target as unknown as Sale;
@@ -234,8 +249,9 @@ export async function patchSale(db: Db, me: Sale, body: Record<string, any>) {
 			await tx.run('update sales set disabled = ?, administrator = ? where id = ?', [Boolean(body.disabled ?? false), Boolean(body.administrator), sale.id]);
 			if (body.disabled) await endSessions(tx, sale.user_id);
 		}
-		return saleRow(tx, sale.id);
+		return sale.id;
 	});
+	return saleRow(db, id);
 }
 
 export { saleOfUser, shapeRow, RESOURCES };

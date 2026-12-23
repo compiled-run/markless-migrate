@@ -28,6 +28,17 @@ function trade(pressed: Element, all: Element[], isOn: (el: Element) => boolean)
 	if (on && on !== pressed) [pressed.className, on.className] = [on.className, pressed.className];
 }
 
+/** The header's tab of an address looks as the one shown; the call it gives puts it back. */
+export function showTab(header: Element | null, path: string): () => void {
+	const tabs = [...(header?.querySelectorAll(':scope nav a[href]') ?? [])];
+	const on = (a: Element) => a.classList.contains('text-secondary-foreground') && !a.classList.contains('border-transparent');
+	const was = tabs.find(on);
+	const next = tabs.find((a) => a.getAttribute('href') === `/${path.split('/')[1]}`);
+	if (!was || !next || was === next) return () => {};
+	trade(next, tabs, on);
+	return () => trade(was, tabs, on);
+}
+
 /** Asks for a page ahead, as the router does when a link to it gets the focus. */
 export function ahead(href: string): void {
 	const link = document.createElement('a');

@@ -14,7 +14,7 @@ import { configuration } from '../../lib/configuration.ts';
 import { activeSales } from '../../lib/sales.ts';
 import { button, dialog } from '../../lib/ui.ts';
 import { closeDealDialog } from '../../lib/deal-dialogs.ts';
-import { refresh } from '../../lib/refresh.ts';
+import { detached, refresh } from '../../lib/refresh.ts';
 
 const CONTENT = 'lg:max-w-4xl overflow-y-auto max-h-9/10 top-1/20 translate-y-0';
 const TOOLBAR = 'sticky flex pt-4 pb-4 md:pb-0 bottom-0 bg-linear-to-b from-transparent to-card to-10% flex-row justify-end gap-2';
@@ -27,8 +27,9 @@ export function DealCreate({ opening }: { opening: boolean }) @{
 	/** Opened from the board: the title, until the server's form takes this dialog's place. */
 	let empty = state(opening);
 	let saving = state(false);
-	const close = () => closeDealDialog();
-	const save = async (event: SubmitEvent) => {
+	// Nothing pressed after it is heard until a promise a handler returns has settled: this one is let go of.
+	const close = () => void closeDealDialog();
+	const save = (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const missing = dealMissing(form);
@@ -38,14 +39,16 @@ export function DealCreate({ opening }: { opening: boolean }) @{
 			return;
 		}
 		saving = true;
-		try {
-			const deal = await create('deals', { ...dealFromForm(form), sales_id: page.me.id, index: 0 });
-			const others = await getList('deals', { filter: { 'archived_at@is': null }, sort: { field: 'index', order: 'DESC' }, pagination: { page: 1, perPage: 100 } });
-			await Promise.all(others.data.filter((d) => d.stage === deal.stage && d.id !== deal.id).map((d) => update('deals', d.id, { index: d.index + 1 })));
-			void closeDealDialog().then(() => refresh());
-		} finally {
-			saving = false;
-		}
+		detached(async () => {
+			try {
+				const deal = await create('deals', { ...dealFromForm(form), sales_id: page.me.id, index: 0 });
+				const others = await getList('deals', { filter: { 'archived_at@is': null }, sort: { field: 'index', order: 'DESC' }, pagination: { page: 1, perPage: 100 } });
+				await Promise.all(others.data.filter((d) => d.stage === deal.stage && d.id !== deal.id).map((d) => update('deals', d.id, { index: d.index + 1 })));
+				void closeDealDialog().then(() => refresh());
+			} finally {
+				saving = false;
+			}
+		});
 	};
 
 	<div data-base-ui-portal="" data-slot="dialog-portal">

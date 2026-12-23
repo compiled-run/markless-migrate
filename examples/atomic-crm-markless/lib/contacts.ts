@@ -67,15 +67,17 @@ export interface ContactRow {
 }
 
 export async function contactsPage(search: string, meId: number) {
-	const cfg = await configuration();
 	const params: ListParams = readParams(search, CONTACT_DEFAULTS);
-	const [page, tags, sales] = await Promise.all([
+	const [cfg, page, tags, sales] = await Promise.all([
+		configuration(),
 		getList('contacts', { filter: params.filter, sort: { field: params.sort, order: params.order }, pagination: { page: params.page, perPage: params.perPage } }),
 		getList('tags', { pagination: { page: 1, perPage: 10 }, sort: { field: 'name', order: 'ASC' } }),
 		getList('sales', { pagination: { page: 1, perPage: 100 }, sort: { field: 'last_name', order: 'ASC' }, filter: { 'disabled@neq': true } }),
 	]);
-	const companies = await getMany('companies', [...new Set(page.data.map((c) => c.company_id).filter((id) => id != null))]);
-	const contactTags = await getMany('tags', [...new Set(page.data.flatMap((c) => c.tags ?? []))]);
+	const [companies, contactTags] = await Promise.all([
+		getMany('companies', [...new Set(page.data.map((c) => c.company_id).filter((id) => id != null))]),
+		getMany('tags', [...new Set(page.data.flatMap((c) => c.tags ?? []))]),
+	]);
 	const companyName = new Map(companies.map((c) => [c.id, c.name as string]));
 	const tagById = new Map(contactTags.map((tag) => [tag.id, tag]));
 	const rows: ContactRow[] = page.data.map((c: Row) => {

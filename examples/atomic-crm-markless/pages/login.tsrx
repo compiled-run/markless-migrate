@@ -4,7 +4,7 @@ import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { login } from '../lib/data.ts';
 import { Brand } from '../components/brand.tsrx';
-import { notify } from '../lib/notify.ts';
+import { notify, notifyInvalid } from '../lib/notify.ts';
 import { button, formLabel, input } from '../lib/ui.ts';
 import { Toaster } from '../components/toaster.tsrx';
 
@@ -19,7 +19,7 @@ export default function Login() @{
 		const password = (form.elements.namedItem('password') as HTMLInputElement).value;
 		emailError = email ? '' : 'Required';
 		passwordError = password ? '' : 'Required';
-		if (!email || !password) return;
+		if (!email || !password) return void notifyInvalid();
 		loading = true;
 		try {
 			await login(email, password);

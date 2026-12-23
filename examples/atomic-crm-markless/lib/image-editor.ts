@@ -2,6 +2,13 @@
 // Cropper.js here), on the dialog's element. The library is fetched when a dialog opens.
 import type Cropper from 'cropperjs';
 
+/** On a picture that can be changed: the library comes while the page is at rest, so the dialog opens with the picture in it. */
+export const editorSoon = () => {
+	const fetch = () => void import('cropperjs').catch(() => {});
+	const wait = setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(fetch) : fetch()), 800);
+	return () => clearTimeout(wait);
+};
+
 const MAX_AVATAR_SIZE = 256;
 const editors = new WeakMap<Element, { cropper?: Cropper; name: string }>();
 

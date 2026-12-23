@@ -131,7 +131,7 @@ export default function Companies({ url }: PageProps) @{
 						</div>
 					</div>
 					<div class="flex flex-col flex-1 gap-4">
-						<div class="w-full gap-2 grid" style={GRID}>
+						<div class="w-full gap-2 grid" data-list-rows="" style={GRID}>
 							@for (const c of page.list.cards; key c.id) {
 								<a class="no-underline" href={`/companies/${c.id}/show`}>
 									<div data-slot="card" data-size="default" class={CARD}>

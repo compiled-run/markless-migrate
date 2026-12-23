@@ -16,7 +16,9 @@ const step = async (what, act) => {
 	asked = [];
 	await act();
 	await page.waitForTimeout(1800);
-	const data = asked.filter((u) => u.startsWith('/api'));
+	// Not in the page: the rows a picker offers first (lib/first-rows.ts) and the deals the settings are checked against (lib/settings-form.ts).
+	const ahead = /^\/api\/rest\/(?:(?:companies|contacts)_summary\?offset=0&limit=\d+&order=id\.desc|deals\?offset=0&limit=1000$)/;
+	const data = asked.filter((u) => u.startsWith('/api') && !ahead.test(u));
 	all += asked.length;
 	if (data.length) bad++;
 	console.log(`${data.length ? 'FAIL' : 'ok  '} ${what}: ${asked.length} asked${data.length ? `, ${data.length} for data it came with: ${data.map((d) => d.split('?')[0]).join(' ')}` : ''}`);

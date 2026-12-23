@@ -5,10 +5,14 @@
 # port: the build output check (every cached page and fragment a file at its URL, the Workers limits), a version upload with
 # its preview URL, the live check of that preview (the routes given), then the version deployed to 100%. PREVIEW=1 stops
 # before the deploy and prints the preview URL. ALLOW_WORKER="<path> ..." names same-origin paths a page loads that may run the Worker. A Worker's first upload has no live version to protect and deploys at once.
+# A port Worker named with the prefix in deploy/spend-guard/ports.json is guarded (deploy/spend-guard/README.md): the spend check must pass
+# first, its config gets the CPU and rate limits, password gate and noindex, and its name joins the allow-list that enforce takes down.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$DIR/.."
 WRANGLER="${WRANGLER:-npx --yes wrangler@4.156.0}"
+GUARD="$DIR/spend-guard/guard.ts"
+PORT_PREFIX="$(node -p "require('$DIR/spend-guard/ports.json').prefix")"
 COMPATIBILITY_DATE="$(node --input-type=module -e "import { WORKERS_COMPATIBILITY_DATE } from '$ROOT/src/convert/workers.ts'; console.log(WORKERS_COMPATIBILITY_DATE)")"
 
 exists() { $WRANGLER deployments status --name "$1" > /dev/null 2>&1; }
@@ -66,6 +70,11 @@ case "${1:-}" in
 	port)
 		APP="$(cd "$2" && pwd)" NAME="$3"
 		shift 3
+		GUARDED=""
+		if [[ "$NAME" == "$PORT_PREFIX"* ]]; then
+			GUARDED=1
+			node "$GUARD" check || { echo "spend guard: deploy of $NAME refused" >&2; exit 1; }
+		fi
 		CONFIG="$APP/.output/server/wrangler.json"
 		[ -f "$CONFIG" ] || { echo "no $CONFIG: build the app with NITRO_PRESET=cloudflare-module first" >&2; exit 1; }
 		# Vercel serves its analytics scripts itself; elsewhere a page's request for one 404s through the Worker on every view.
@@ -77,6 +86,11 @@ case "${1:-}" in
 		for path in ${ALLOW_WORKER:-}; do ALLOWED+=(--allow-worker "$path"); done
 		(cd "$APP" && node "$ROOT/src/cli.ts" cache output --cloudflare ${ALLOWED[@]+"${ALLOWED[@]}"})
 		configure "$CONFIG" "$NAME"
+		if [ -n "$GUARDED" ]; then
+			node "$GUARD" prepare "$CONFIG"
+			node "$GUARD" register "$CONFIG"
+			echo "spend guard: commit deploy/spend-guard/ports.json so the scheduled enforce run covers $NAME" >&2
+		fi
 		upload "$CONFIG" "$NAME"
 		ROUTES=()
 		for route in "$@"; do ROUTES+=(--route "$route"); done
@@ -86,6 +100,7 @@ case "${1:-}" in
 		;;
 	static)
 		STATIC="$(cd "$2" && pwd)" NAME="$3"
+		[[ "$NAME" != "$PORT_PREFIX"* ]] || { echo "$NAME is a guarded port name: deploy it with 'port'" >&2; exit 1; }
 		WORK="$(mktemp -d)"
 		trap 'rm -rf "$WORK"' EXIT
 		node -e '

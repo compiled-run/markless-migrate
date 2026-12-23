@@ -207,7 +207,7 @@ export function DealsBoard({ search, path }: { search: string; path: string }) @
 				}
 				@if (!page.board.empty) {
 					<div class="w-full" attach={dragDeals}>
-						<div class="flex gap-4">
+						<div class="flex gap-4" data-list-rows="">
 							@for (const column of page.board.columns; key column.stage) {
 								<div class="flex-1 pb-8">
 									<div class="flex flex-col items-center">
@@ -223,13 +223,13 @@ export function DealsBoard({ search, path }: { search: string; path: string }) @
 															<p class="flex-1 text-sm font-medium mb-2">
 																<span hidden={!deal.hasCompany}>{deal.companyName}</span>
 																{deal.line}
-																<span>{deal.title}</span>
+																<span data-card="title">{deal.title}</span>
 															</p>
 															<span style={deal.hasCompany ? 'display: contents;' : 'display: none;'}>
 																<Avatar src={deal.companyLogo} logoOf={deal.companyName} first={deal.companyInitial} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
 															</span>
 														</div>
-														<p class="text-xs text-muted-foreground">
+														<p class="text-xs text-muted-foreground" data-card="line">
 															<span>{deal.amount}</span>
 															{deal.separator}
 															<span>{deal.categories}</span>

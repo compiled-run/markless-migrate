@@ -26,12 +26,14 @@ import { detached, refresh } from '../../../lib/refresh.ts';
 import { placePopup } from '../../../lib/behaviors.ts';
 import { DATE, growNote, NOTE_TEXTAREA, SEP } from '../../../lib/notes-ui.ts';
 import { button, card, cardContent, menu, textarea, input } from '../../../lib/ui.ts';
+import { contactAhead } from '../../../lib/ahead.ts';
 import { listAddress } from '../../../lib/list-memory.ts';
 
 
 export default function ContactShow({ url, params }: PageProps<{ id: string }>) @{
 	const page = computed(async () => {
 		const [me, mobile] = await Promise.all([identity(), isMobile()]);
+		void contactAhead(Number(params.id));
 		const [view, sales] = await Promise.all([contactPage(Number(params.id), me!.id), mobile ? activeSales() : Promise.resolve([])]);
 		return { me: me!, mobile, sales, view };
 	});

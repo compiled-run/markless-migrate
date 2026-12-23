@@ -8,7 +8,7 @@ import { focusSoon } from '../lib/popups.ts';
 import { placePopup } from '../lib/behaviors.ts';
 import { contactChoice, drawChosen, drawMergeOptions, type ContactChoice } from '../lib/contacts-input-render.ts';
 import { getList } from '../lib/data.ts';
-import { firstContacts } from '../lib/first-contacts.ts';
+import { firstRows } from '../lib/first-rows.ts';
 import { button, command, formLabel } from '../lib/ui.ts';
 
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
@@ -25,7 +25,7 @@ export function ContactPicker({ id, name, text }: { id: string; name: string; te
 	};
 	const search = async (q: string) => {
 		picker = { ...picker, open: true, query: q };
-		const found = q ? await getList('contacts_summary', { filter: { q }, sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage: 25 } }) : await firstContacts();
+		const found = q ? await getList('contacts_summary', { filter: { q }, sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage: 25 } }) : await firstRows('contacts_summary');
 		if (q !== picker.query) return;
 		picker = { ...picker, options: found.data.map(contactChoice) };
 	};

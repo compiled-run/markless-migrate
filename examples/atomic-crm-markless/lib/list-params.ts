@@ -4,6 +4,7 @@
 import { holdPopups } from './popups.ts';
 import { navigate } from '@markless/router';
 import { holdFocus, holdTyped } from './focus.ts';
+import { showRows } from './list-ahead.ts';
 import { rememberList } from './list-memory.ts';
 import { loading } from './loading.ts';
 
@@ -62,6 +63,7 @@ export function goTo(path: string, p: ListParams): Promise<void> {
 	const refocus = holdFocus();
 	const retype = holdTyped();
 	const reopen = holdPopups();
+	showRows(path, search);
 	return loading(navigate(`${path}${search}`, { scroll: false })).then(() => {
 		retype();
 		reopen();

@@ -25,7 +25,7 @@ export default function CompanyEdit({ url, params }: PageProps<{ id: string }>) 
 	const page = computed(async () => {
 		const me = (await identity())!;
 		const id = Number(params.id);
-		const [company, sales, view, cfg] = await Promise.all([getOne('companies', id), activeSales(), companyPage(id, me.id, 'none', { field: 'last_name', order: 'ASC' }), configuration()]);
+		const [company, sales, view, cfg] = await Promise.all([getOne('companies', id), activeSales('newest'), companyPage(id, me.id, 'none', { field: 'last_name', order: 'ASC' }), configuration()]);
 		return { me, company, sales, view, sectors: cfg.companySectors };
 	});
 	const save = (event: SubmitEvent) => {

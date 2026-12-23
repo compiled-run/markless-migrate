@@ -10,7 +10,7 @@ import { SaveIcon } from '../icons/save.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { notifyInvalid } from '../../lib/notify.ts';
 import { create, getOne, update } from '../../lib/data.ts';
-import { readAhead } from '../../lib/first-contacts.ts';
+import { readAhead } from '../../lib/first-rows.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { field } from '../../lib/forms.ts';
 

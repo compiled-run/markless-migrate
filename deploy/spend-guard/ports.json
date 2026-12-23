@@ -1,0 +1,10 @@
+{
+	"prefix": "markless-port-",
+	"ports": [
+		{
+			"script": "markless-port-atomic-crm",
+			"d1": [],
+			"hyperdrive": []
+		}
+	]
+}

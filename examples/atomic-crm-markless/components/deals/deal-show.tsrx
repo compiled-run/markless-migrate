@@ -17,7 +17,7 @@ import { dealView } from '../../lib/deals.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
 import { notify, notifyInvalid } from '../../lib/notify.ts';
 import { DATE, growNote, NOTE_TEXTAREA, SEP } from '../../lib/notes-ui.ts';
-import { refresh } from '../../lib/refresh.ts';
+import { detached, refresh } from '../../lib/refresh.ts';
 import { badge, button, dialog, input, separator, textarea } from '../../lib/ui.ts';
 import { closeDealDialog } from '../../lib/deal-dialogs.ts';
 import type { DealCard } from '../../lib/deals.ts';
@@ -84,8 +84,9 @@ export function DealShow({ dealId, card }: { dealId: number; card: DealCard | nu
 	let noteDate = state(toLocalInput(new Date()));
 	let noteMissing = state(false);
 	let saving = state(false);
-	const close = () => closeDealDialog();
-	const addNote = async (event: SubmitEvent) => {
+	// Nothing pressed after it is heard until a promise a handler returns has settled: this one is let go of.
+	const close = () => void closeDealDialog();
+	const addNote = (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
@@ -95,41 +96,45 @@ export function DealShow({ dealId, card }: { dealId: number; card: DealCard | nu
 			return;
 		}
 		saving = true;
-		try {
-			const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
-			await create('deal_notes', { deal_id: dealId, text, date, sales_id: page.me.id, attachments: [] });
-			form.reset();
-			notify('resources.notes.added');
-			await refresh();
-			await update('deals', dealId, {});
-		} finally {
-			saving = false;
-		}
+		detached(async () => {
+			try {
+				const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
+				await create('deal_notes', { deal_id: dealId, text, date, sales_id: page.me.id, attachments: [] });
+				form.reset();
+				notify('resources.notes.added');
+				await refresh();
+				await update('deals', dealId, {});
+			} finally {
+				saving = false;
+			}
+		});
 	};
 	const deleteNote = (noteId: number) => {
 		deleted('deal_notes', [noteId], { message: 'resources.notes.deleted' });
 		void refresh();
 	};
-	const archive = async () => {
-		try {
-			await update('deals', dealId, { archived_at: new Date().toISOString() });
-			await closeDealDialog();
-			notify('resources.deals.archived.success', { type: 'info' });
-		} catch {
-			notify('resources.deals.archived.error', { type: 'error' });
-		}
-	};
-	const unarchive = async () => {
-		try {
-			const deal = page.view.deal;
-			const column = await getList('deals', { filter: { stage: deal.stage }, sort: { field: 'index', order: 'ASC' }, pagination: { page: 1, perPage: 1000 } });
-			await Promise.all(column.data.map((d, i) => update('deals', d.id, { index: d.id === dealId ? 0 : i + 1, archived_at: d.id === dealId ? null : d.archived_at })));
-			await closeDealDialog();
-			notify('resources.deals.unarchived.success', { type: 'info' });
-		} catch {
-			notify('resources.deals.unarchived.error', { type: 'error' });
-		}
-	};
+	const archive = () =>
+		detached(async () => {
+			try {
+				await update('deals', dealId, { archived_at: new Date().toISOString() });
+				notify('resources.deals.archived.success', { type: 'info' });
+				await closeDealDialog();
+			} catch {
+				notify('resources.deals.archived.error', { type: 'error' });
+			}
+		});
+	const unarchive = () =>
+		detached(async () => {
+			try {
+				const deal = page.view.deal;
+				const column = await getList('deals', { filter: { stage: deal.stage }, sort: { field: 'index', order: 'ASC' }, pagination: { page: 1, perPage: 1000 } });
+				await Promise.all(column.data.map((d, i) => update('deals', d.id, { index: d.id === dealId ? 0 : i + 1, archived_at: d.id === dealId ? null : d.archived_at })));
+				notify('resources.deals.unarchived.success', { type: 'info' });
+				await closeDealDialog();
+			} catch {
+				notify('resources.deals.unarchived.error', { type: 'error' });
+			}
+		});
 	const deleteDeal = () => {
 		deleted('deals', [dealId]);
 		void closeDealDialog();
@@ -139,7 +144,9 @@ export function DealShow({ dealId, card }: { dealId: number; card: DealCard | nu
 		<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={close}></div>
 		<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content(CONTENT)} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
 			@if (known) {
-				<DealHeading card={card} />
+				<div style="display: contents;" data-deal={String(dealId)}>
+					<DealHeading card={card} />
+				</div>
 			}
 			@if (!known) {
 				@try {

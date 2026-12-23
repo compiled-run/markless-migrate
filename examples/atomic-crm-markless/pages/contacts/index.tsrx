@@ -192,7 +192,7 @@ export default function Contacts({ url }: PageProps) @{
 						<ContactFilters mobile={false} q={page.list.q} lastSeen={page.list.lastSeen} statuses={page.list.statuses} tags={page.list.tags} withTasks={page.list.withTasks} managers={page.list.managers} admin={page.me.administrator} />
 						<div class="w-full flex flex-col gap-4">
 							<div data-slot="card" data-size="default" class={card('py-0')}>
-								<div class="md:divide-y" onRowselect={onSelect} onSelectionload={(event: Event) => (selected = (event as CustomEvent<number[]>).detail)} attach={restoreSelection}>
+								<div class="md:divide-y" data-list-rows="" onRowselect={onSelect} onSelectionload={(event: Event) => (selected = (event as CustomEvent<number[]>).detail)} attach={restoreSelection}>
 									@for (const row of page.list.rows; key row.id) {
 										<div class="flex flex-row items-center pl-2 pr-4 py-2 hover:bg-muted transition-colors first:rounded-t-xl last:rounded-b-xl">
 											<RowCheckbox id={row.id} />

@@ -3,6 +3,7 @@
 # specs, the scenarios, the features, and the comparisons with the original (which must be up: local.sh db, local.sh old).
 # Each step has a fresh copy of the seed (nothing is deleted: ~/.mm-pg/atomic-crm/run-*.db, databases atomic_crm_run_*), served
 # on :47360 in place of local.sh new. It says only what is wrong, and each step's count.   deploy/atomic-crm/tools/round.sh [sqlite|pg]
+# TOOLS="choices forms" runs only those of the last part.
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
 DATA="$HOME/.mm-pg/atomic-crm"
@@ -39,11 +40,11 @@ for db in ${1:-sqlite pg}; do
 	serve "$db" compared
 	tool popup-places http://127.0.0.1:47360 | tail -3
 	for t in board-filters board-drag deletes exports; do tool "$t" | grep -vE '^(same|identical)'; done
-	for t in rows choices forms board-moves save-edits task-saves back typing open-while; do
+	for t in ${TOOLS:-rows choices forms board-moves save-edits task-saves back back-soon reopen typing open-while presses answers list-options}; do
 		serve "$db" "$t"
 		tool "$t" http://127.0.0.1:47360 > "/tmp/atomic-crm-$t-$db.log" || echo "$t ended with an error"
-		grep -E 'FAIL|WRONG|pageerror|Error:' "/tmp/atomic-crm-$t-$db.log" | cut -c1-240
-		echo "$t: $(grep -c '^ok' "/tmp/atomic-crm-$t-$db.log") ok"
+		grep -E 'FAIL|WRONG|APART|pageerror|Error:' "/tmp/atomic-crm-$t-$db.log" | cut -c1-240
+		echo "$t: $(grep -cE '^(ok|same)|: goes on' "/tmp/atomic-crm-$t-$db.log") ok"
 	done
 done
 serve sqlite dev

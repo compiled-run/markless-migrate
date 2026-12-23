@@ -1,20 +1,19 @@
 // acrm/deals/DealEdit.tsx: the deal's inputs in a dialog over the board, titled "Deal <name>" with its company, Delete
 // and "Back to deal". Saving updates the deal, says "Deal updated" and opens the deal's dialog.
 import { computed, state } from '@markless/core';
-import { navigate } from '@markless/router';
 import { Avatar } from '../avatar.tsrx';
 import { CircleXIcon } from '../icons/circle-x.tsrx';
 import { SaveIcon } from '../icons/save.tsrx';
 import { TrashIcon } from '../icons/trash.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { DealInputs } from './deal-inputs.tsrx';
-import { update } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
 import { dealFromForm, dealMissing } from '../../lib/deal-form.ts';
 import { dealEditView } from '../../lib/deals.ts';
-import { notify, notifyInvalid } from '../../lib/notify.ts';
+import { notifyInvalid } from '../../lib/notify.ts';
+import { detached } from '../../lib/refresh.ts';
 import { button, dialog } from '../../lib/ui.ts';
-import { closeDealDialog } from '../../lib/deal-dialogs.ts';
+import { closeDealDialog, saveDeal } from '../../lib/deal-dialogs.ts';
 
 const CONTENT = 'lg:max-w-4xl overflow-y-auto max-h-9/10 top-1/20 translate-y-0';
 const TOOLBAR = 'sticky flex pt-4 pb-4 md:pb-0 bottom-0 bg-linear-to-b from-transparent to-card to-10% flex-row justify-end gap-2';
@@ -23,8 +22,9 @@ const DELETE = 'h-9 cursor-pointer hover:bg-destructive/10! text-destructive! bo
 export function DealEdit({ dealId }: { dealId: number }) @{
 	const page = computed(async () => ({ view: await dealEditView(dealId) }));
 	let saving = state(false);
-	const close = () => closeDealDialog();
-	const save = async (event: SubmitEvent) => {
+	// Nothing pressed after it is heard until a promise a handler returns has settled: this one is let go of.
+	const close = () => void closeDealDialog();
+	const save = (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const missing = dealMissing(form);
@@ -34,13 +34,7 @@ export function DealEdit({ dealId }: { dealId: number }) @{
 			return;
 		}
 		saving = true;
-		try {
-			await update('deals', page.view.id, dealFromForm(form));
-			notify('resources.deals.updated');
-			await navigate(`/deals/${page.view.id}/show`, { scroll: false });
-		} finally {
-			saving = false;
-		}
+		detached(() => saveDeal(page.view.id, dealFromForm(form), form, page.view.categories, page.view.currency).finally(() => (saving = false)));
 	};
 	const deleteDeal = () => {
 		deleted('deals', [page.view.id]);

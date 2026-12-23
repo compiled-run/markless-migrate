@@ -7,7 +7,7 @@ import { SearchIcon } from '../icons/search.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { focusSoon } from '../../lib/popups.ts';
 import { debounce } from '../../lib/debounce.ts';
-import { DRAWER_POPUP } from '../../lib/drawer.ts';
+import { DRAWER_OVERLAY, DRAWER_POPUP } from '../../lib/drawer.ts';
 import { recentContacts } from '../../lib/recent-contacts.ts';
 import { drawSearch } from '../../lib/search-render.ts';
 import { askSearch, recentGroup, searchResults, type SearchAnswer, type SearchGroup } from '../../lib/search-view.ts';
@@ -66,7 +66,7 @@ function MobileSearchDrawer() @{
 	};
 
 	<div data-base-ui-portal="" data-slot="drawer-portal">
-		<div data-open="" role="presentation" data-slot="drawer-overlay" aria-hidden="true" class="fixed inset-0 z-50 min-h-dvh bg-black/10 select-none supports-backdrop-filter:backdrop-blur-xs" style="z-index: 51;" onClick={close}></div>
+		<div data-open="" role="presentation" data-slot="drawer-overlay" aria-hidden="true" class={DRAWER_OVERLAY} style="z-index: 51;" onClick={close}></div>
 		<div data-open="" role="presentation" data-slot="drawer-viewport" data-modal="true" class="pointer-events-none fixed inset-0 z-50 select-none data-[modal=true]:pointer-events-auto" style="z-index: 51;">
 			<div data-open="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="mobile-search-title" aria-describedby="mobile-search-description" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
 				<div data-drawer-content="" data-slot="drawer-content" class="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text">

@@ -12,7 +12,7 @@ import { placePopup } from '../../lib/behaviors.ts';
 import { checkContact } from '../../lib/contact-form.ts';
 import { update, type Row } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
-import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
+import { DRAWER_CLOSE, DRAWER_OVERLAY, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { listAddress } from '../../lib/list-memory.ts';
 import { notify, notifyInvalid } from '../../lib/notify.ts';
 import { pictureFromForm } from '../../lib/picture.ts';
@@ -59,7 +59,7 @@ function ContactEditDrawer({ sales, meId, contact, companyName, title }: { sales
 	};
 
 	<div data-base-ui-portal="" data-slot="drawer-portal">
-		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" onClick={() => close()}></div>
+		<div data-open="" role="presentation" data-slot="drawer-overlay" aria-hidden="true" class={DRAWER_OVERLAY} onClick={() => close()}></div>
 		<div data-open="" data-nested="" role="presentation" data-slot="drawer-viewport" data-modal="true" class="pointer-events-none fixed inset-0 z-50 select-none data-[modal=true]:pointer-events-auto">
 			<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
 			<div data-open="" data-nested="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="contact-edit-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>

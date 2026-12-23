@@ -16,7 +16,7 @@ const MEMBER = ['anibal.corkery37@hotmail.com', 'atomic-crm-demo'];
 const browser = await launch();
 async function session([email, password]) {
 	const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-	await context.route(/marmelab\.com|gravatar\.com|favicon\.show/, (r) => r.abort());
+	// No context.route here: see browser.mjs (which already refuses every outside host).
 	const page = await context.newPage();
 	const errors = [];
 	page.on('pageerror', (e) => errors.push(e.message));

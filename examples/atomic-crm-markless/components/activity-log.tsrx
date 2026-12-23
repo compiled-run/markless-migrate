@@ -2,12 +2,15 @@
 // "Load more activity". On a company page (`companyId`) the date sits apart at the line's end.
 import { computed, state } from '@markless/core';
 import { Avatar } from './avatar.tsrx';
+import { LoaderIcon } from './icons/loader.tsrx';
 import { InfinitePagination } from './infinite-pagination.tsrx';
 import { activityPage } from '../lib/activity.ts';
 import { separator, skeleton } from '../lib/ui.ts';
 
 export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: number; pageSize: number; companyId?: number; mobile?: boolean }) @{
 	let shown = state(pageSize);
+	/** Asked for by a press. Apart from `shown`, whose own change is drawn only once the lines are there. */
+	let asked = state(pageSize);
 	const page = computed(async () => activityPage(meId, shown, companyId, mobile));
 	const inCompany = companyId !== undefined;
 
@@ -170,16 +173,25 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 			}
 			@if (page.phone) {
 				<div class="flex justify-center" onLoadmore={() => {
-					if (page.total > shown) shown = shown + pageSize;
+					if (page.total <= page.shown || page.shown !== asked) return;
+					asked = page.shown + pageSize;
+					setTimeout(() => (shown = asked));
 				}}>
 					<InfinitePagination more={true} />
 				</div>
 			} @else {
-				@if (page.total > shown) {
+				@if (page.total > page.shown) {
 					<a href="#" class="flex w-full justify-center text-sm underline hover:no-underline" onClick={(event: MouseEvent) => {
 						event.preventDefault();
-						shown = shown + pageSize;
-					}}>Load more activity</a>
+						if (page.shown !== asked) return;
+						asked = page.shown + pageSize;
+						setTimeout(() => (shown = asked));
+					}}>
+						@if (page.shown < asked) {
+							<span class="flex-col items-center justify-center flex"><LoaderIcon cls="animate-spin text-primary size-8" /></span>
+						}
+						{page.shown < asked ? '' : 'Load more activity'}
+					</a>
 				}
 			}
 		</div>

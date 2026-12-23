@@ -1,0 +1,53 @@
+name: Preview Atomic CRM
+
+# A push to preview/atomic-crm puts that commit online behind the spend guard and a password (deploy/atomic-crm/cloudflare.sh).
+on:
+  push:
+    branches: [preview/atomic-crm]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: preview-atomic-crm
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: The hourly shutoff is on main and its last run could read the spend
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/deploy/spend-guard/ports.json?ref=main" --jq .content | base64 -d | grep -q '"markless-port-atomic-crm"'
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/port-spend.yml/runs?branch=main&status=completed&per_page=1" --jq '.workflow_runs[0].conclusion')" = success ]
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: npm ci --no-audit --no-fund
+        working-directory: examples/atomic-crm-markless
+      - name: Rehearse without an account
+        run: RATE=600 deploy/atomic-crm/cloudflare.sh deploy --dry-run
+      - name: Deploy
+        env:
+          SPEND_GUARD_API_TOKEN: ${{ secrets.SPEND_GUARD_API_TOKEN }}
+          SPEND_GUARD_ACCOUNT_ID: ${{ secrets.SPEND_GUARD_ACCOUNT_ID }}
+          PORT_PASSWORD: ${{ secrets.PORT_PASSWORD_ATOMIC_CRM }}
+        run: |
+          set -euo pipefail
+          # This log is public: the address stays out of it.
+          printf '%s\n%s\n' "$PORT_PASSWORD" "$PORT_PASSWORD" | RATE=600 BUILT=1 deploy/atomic-crm/cloudflare.sh deploy 2>&1 | sed -E 's#https://[a-z0-9.-]+\.workers\.dev#<address>#g'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ports
+          path: deploy/spend-guard/ports.json

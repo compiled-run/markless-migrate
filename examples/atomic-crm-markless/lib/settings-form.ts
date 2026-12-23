@@ -1,6 +1,7 @@
 // What the settings form (pages/settings.tsrx, acrm/settings/SettingsPage.tsx) saves: `transformFormValues`, each
 // list item given a value from its label when it has none (`ensureValues`, lib/toSlug.ts), and its checks
 // (`validateItemsInUse`: no duplicate value, no stage or category removed while a deal still uses it).
+import { getList, type Row } from './data.ts';
 import { field } from './forms.ts';
 
 export const toSlug = (label: string): string =>
@@ -41,3 +42,25 @@ export function inUseError(items: Item[], deals: { stage?: string; categories?: 
 	const inUse = [...new Set(deals.flatMap((d) => [d[key]].flat() as string[]).filter((v) => v && !values.has(v)))];
 	return inUse.length ? `Cannot remove ${displayName} that are still used by deals: ${inUse.join(', ')}` : '';
 }
+
+/** The deals, whose stages and categories cannot be taken away. The original has them from the page's start; read again after a write. */
+let deals: Promise<Row[]> | undefined;
+let listening = false;
+export function dealsInUse(): Promise<Row[]> {
+	if (!listening) addEventListener('atomicwrote', () => (deals = undefined));
+	listening = true;
+	deals ??= getList('deals', { pagination: { page: 1, perPage: 1000 } }).then((found) => found.data);
+	deals.catch(() => (deals = undefined));
+	return deals;
+}
+/** On the settings' form. */
+export const dealsAhead = (_form: HTMLElement) => {
+	const wait = setTimeout(() => void dealsInUse().catch(() => {}), 300);
+	return () => clearTimeout(wait);
+};
+
+/** The app's name in the header, before the page is drawn again with it. */
+export const showTitle = (title: string): void => {
+	const shown = document.querySelector('header h1');
+	if (shown) shown.textContent = title;
+};

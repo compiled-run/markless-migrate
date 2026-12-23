@@ -5,7 +5,7 @@ import { state } from '@markless/core';
 import { Avatar } from './avatar.tsrx';
 import { XIcon } from './icons/x.tsrx';
 import { t } from '../lib/i18n.ts';
-import { croppedPicture, imageEditor, type Picture } from '../lib/image-editor.ts';
+import { croppedPicture, editorSoon, imageEditor, type Picture } from '../lib/image-editor.ts';
 import { avatar, avatarImage, button, cn, dialog } from '../lib/ui.ts';
 
 const ROUND = '[data-round="true"] :is(.cropper-crop-box, .cropper-view-box) { border-radius: 50%; }';
@@ -68,7 +68,7 @@ export function ImageEditor({ id, name, src, round, first, second, size, link, l
 		el.dispatchEvent(new CustomEvent('picturechange', { bubbles: true, detail: picture }));
 	};
 
-	<div id={id} style="display: contents;" onEditorclose={() => (open = false)} onEditorsave={change}>
+	<div id={id} style="display: contents;" attach={editorSoon} onEditorclose={() => (open = false)} onEditorsave={change}>
 		<button type="button" aria-label="Change" class={cn(link === 'right' ? `flex flex-row gap-2 ${BUTTON}` : `flex flex-col gap-1 ${BUTTON}`, cls)} onClick={() => (open = true)}>
 			<div class={background ? 'rounded p-4' : 'rounded p-0'} style={`background-color: ${background || 'transparent'};`}>
 				<img hidden={circle} class="object-cover" alt="" src={shown || undefined} style={size} />

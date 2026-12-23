@@ -5,6 +5,7 @@
 import { state } from '@markless/core';
 import { closestHome } from '../lib/popups.ts';
 import { getList, type Row } from '../lib/data.ts';
+import { firstAhead, firstRows } from '../lib/first-rows.ts';
 import { contactPosition } from '../lib/deals.ts';
 import { cancelDebounce, debounce } from '../lib/debounce.ts';
 import { drawChips, drawOptions, type ContactChoice } from '../lib/contacts-input-render.ts';
@@ -29,7 +30,7 @@ export function ContactsInput({ id, name, text, initial }: { id: string; name: s
 	let view = state<{ open: boolean; options: ContactChoice[]; query: string }>({ open: false, options: [], query: '' });
 	const load = async (q: string, open: boolean) => {
 		view = { ...view, open, query: q };
-		const found = await getList('contacts_summary', { filter: q ? { q } : {}, sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage: 25 } });
+		const found = q ? await getList('contacts_summary', { filter: { q }, sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage: 25 } }) : await firstRows('contacts_summary');
 		// An answer to what was asked before, or to a list closed meanwhile, does not open it again.
 		if (q !== view.query) return;
 		const taken = new Set(chosen.map((c) => c.id));
@@ -70,7 +71,7 @@ export function ContactsInput({ id, name, text, initial }: { id: string; name: s
 		chosen = chosen.filter((c) => String(c.id) !== button.dataset.remove);
 	};
 
-	<div data-slot="form-item" class="grid gap-2" role="group" data-contacts-input={id} onContactadd={(event: Event) => add((event as CustomEvent<ContactChoice>).detail)}>
+	<div data-slot="form-item" class="grid gap-2" role="group" data-contacts-input={id} data-first="contacts_summary:25" attach={firstAhead} onContactadd={(event: Event) => add((event as CustomEvent<ContactChoice>).detail)}>
 		<label data-slot="form-label" class={formLabel()} data-error="false" for={`${id}-root`}><span>{text}</span></label>
 		<div tabindex="-1" data-slot="form-control" class="flex size-full flex-col rounded-xl! p-1 text-popover-foreground overflow-visible bg-transparent" id={`${id}-root`} aria-invalid="false" cmdk-root="">
 			<label cmdk-label="" for={`${id}-input`} style={HIDDEN_LABEL}></label>

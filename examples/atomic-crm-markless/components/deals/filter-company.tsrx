@@ -7,6 +7,7 @@ import { SearchIcon } from '../icons/search.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { drawCompanies, type Option } from '../../lib/company-render.ts';
 import { getList } from '../../lib/data.ts';
+import { firstAhead, firstRows } from '../../lib/first-rows.ts';
 import { button, command } from '../../lib/ui.ts';
 import { focusSoon } from '../../lib/popups.ts';
 
@@ -15,10 +16,10 @@ const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
 export function FilterCompany({ selectedName, selectedId }: { selectedName: string; selectedId: number | null }) @{
 	let open = state(false);
 	let query = state('');
-	let view = state<{ options: Option[]; chosen: number | null }>({ options: [], chosen: null });
+	let view = state<{ options: Option[]; chosen: number | null; asked?: boolean }>({ options: [], chosen: null, asked: true });
 	const search = async (q: string) => {
 		query = q;
-		const found = await getList('companies', { filter: q ? { q } : {}, sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage: 25 } });
+		const found = q ? await getList('companies', { filter: { q }, sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage: 25 } }) : await firstRows('companies');
 		const list = found.data.map((c) => ({ id: c.id as number, name: c.name as string }));
 		// The company chosen is offered whatever is typed (ra-core's reference input).
 		if (selectedId !== null && !list.some((o) => o.id === selectedId)) list.unshift({ id: selectedId, name: selectedName });
@@ -32,7 +33,7 @@ export function FilterCompany({ selectedName, selectedId }: { selectedName: stri
 		document.getElementById('deals-filter-company')!.dispatchEvent(new CustomEvent('filterset', { bubbles: true, detail: { key: 'company_id', value: Number(item.dataset.id) === selectedId ? undefined : Number(item.dataset.id) } }));
 	};
 
-	<div data-slot="form-item" class="grid gap-2" role="group">
+	<div data-slot="form-item" class="grid gap-2" role="group" data-first="companies:25" attach={firstAhead}>
 		<div class="relative">
 			<button type="button" tabindex="0" data-slot="form-control" role="combobox" aria-expanded={open ? 'true' : 'false'} aria-label="Company" data-base-ui-click-trigger="" id="deals-filter-company" aria-haspopup="dialog" aria-invalid="false" class={button('outline', 'default', TRIGGER)} onClick={() => {
 				open = !open;

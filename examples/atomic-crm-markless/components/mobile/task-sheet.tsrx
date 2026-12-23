@@ -11,7 +11,7 @@ import { SelectField } from '../select-field.tsrx';
 import { notifyInvalid } from '../../lib/notify.ts';
 import { configurationSoon } from '../../lib/configuration.ts';
 import { create, update } from '../../lib/data.ts';
-import { readAhead } from '../../lib/first-contacts.ts';
+import { readAhead } from '../../lib/first-rows.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
 import { detached, refresh } from '../../lib/refresh.ts';

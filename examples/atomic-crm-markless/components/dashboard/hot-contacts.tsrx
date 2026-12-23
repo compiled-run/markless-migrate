@@ -3,13 +3,14 @@ import { computed } from '@markless/core';
 import { Avatar } from '../avatar.tsrx';
 import { PlusIcon } from '../icons/plus.tsrx';
 import { UsersIcon } from '../icons/users.tsrx';
-import { getList, type Row } from '../../lib/data.ts';
+import { hotContacts } from '../../lib/ahead.ts';
+import type { Row } from '../../lib/data.ts';
 import { button, card } from '../../lib/ui.ts';
 
 const position = (c: Row) => (c.title && c.company_name ? `${c.title} at ${c.company_name}` : c.title || c.company_name || '');
 
 export function HotContacts({ saleId }: { saleId: number }) @{
-	const contacts = computed(async () => getList('contacts', { pagination: { page: 1, perPage: 10 }, sort: { field: 'last_seen', order: 'DESC' }, filter: { status: 'hot', sales_id: saleId } }));
+	const contacts = computed(async () => hotContacts(saleId));
 
 	<div class="flex flex-col gap-2">
 		<div class="flex items-center">

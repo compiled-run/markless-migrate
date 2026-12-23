@@ -12,7 +12,7 @@ import { SelectField } from '../select-field.tsrx';
 import type { Labeled } from '../../lib/config.ts';
 import { update, type Row } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
-import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
+import { DRAWER_CLOSE, DRAWER_OVERLAY, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
 import { notifyInvalid } from '../../lib/notify.ts';
 import { placePopup } from '../../lib/popups.ts';
@@ -54,7 +54,7 @@ export function TaskEditDrawer({ task, taskTypes }: { task: Row; taskTypes: Labe
 	};
 
 	<div data-base-ui-portal="" data-slot="drawer-portal">
-		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" onClick={(event: MouseEvent) => close(event)}></div>
+		<div data-open="" role="presentation" data-slot="drawer-overlay" aria-hidden="true" class={DRAWER_OVERLAY} onClick={(event: MouseEvent) => close(event)}></div>
 		<div data-open="" role="presentation" data-slot="drawer-viewport" data-modal="true" class={VIEWPORT}>
 			<div data-open="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" data-focus-self="" class={DRAWER_POPUP} aria-labelledby="task-edit-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close(event)}>
 				<div data-drawer-content="" data-slot="drawer-content" class={CONTENT}>
@@ -135,7 +135,7 @@ export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: num
 	};
 
 	<div data-base-ui-portal="" data-slot="drawer-portal">
-		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" onClick={(event: MouseEvent) => close(event)}></div>
+		<div data-open="" role="presentation" data-slot="drawer-overlay" aria-hidden="true" class={DRAWER_OVERLAY} onClick={(event: MouseEvent) => close(event)}></div>
 		<div data-open="" role="presentation" data-slot="drawer-viewport" data-modal="true" class={VIEWPORT}>
 			<div data-open="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="note-edit-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close(event)}>
 				<div data-drawer-content="" data-slot="drawer-content" class={CONTENT}>

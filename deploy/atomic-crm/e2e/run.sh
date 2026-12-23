@@ -7,7 +7,7 @@
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OLD="$DIR/../old"
-RUN="$OLD/e2e-port"
+RUN="$OLD/e2e-port${PART:-}"   # PART: a name for a run beside another one
 PIN=06572fa83cfc4b341a8d8830c7a4fcb6bf0a1f52
 SPECS="adminAccountManagerFilter bulkContactTags createContactFromDeal globalSearch onboarding signup userAddingATask"
 rm -rf "$RUN"
@@ -24,4 +24,6 @@ echo "7 specs copied, each byte for byte the pin's"
 cd "$RUN"
 # signup.spec.ts signs up through supabase-js against VITE_SUPABASE_URL: the port answers GoTrue's /auth/v1/signup.
 export VITE_SUPABASE_URL="${PLAYWRIGHT_BASE_URL:-http://127.0.0.1:47360}" VITE_SB_PUBLISHABLE_KEY=port-has-no-key
+# The specs' own requests (fixtures, supabase-js) pass a guarded port's gate as its browser does.
+[ -z "${GATE:-}" ] || export NODE_OPTIONS="--import $DIR/gate.mjs"
 exec "$OLD/node_modules/.bin/playwright" test --config playwright.config.ts --retries=0 "$@"

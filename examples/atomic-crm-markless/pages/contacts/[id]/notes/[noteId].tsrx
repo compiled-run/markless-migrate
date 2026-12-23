@@ -1,6 +1,7 @@
 // /contacts/:id/notes/:noteId: acrm/notes/NoteShowPage.tsx, a route of the mobile admin only: the header (back to the
 // contact, "Note for <contact>"), who wrote the note ("Me" for oneself), its status and date, then its text. The
-// desktop admin has no such route: its NotFound page (admin/not-found.tsx).
+// desktop admin has no such route and shows the contact's form (middleware/request.ts); NotFound (admin/not-found.tsx) is left
+// for a window that has just become wide.
 import { computed, state } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { Layout } from '../../../../components/layout.tsrx';

@@ -6,6 +6,7 @@ import { listMemory } from './list-memory.ts';
 import { markdown } from './markdown.ts';
 import { menuKeys } from './menu-keys.ts';
 import { notify, replayToasts } from './notify.ts';
+import { pagesAhead } from './page-ahead.ts';
 import { popups } from './popups.ts';
 import { refresh } from './refresh.ts';
 import { scrollMemory } from './scroll-memory.ts';
@@ -72,6 +73,7 @@ const serverNotice = () => {
 
 export const layoutRoot = (el: HTMLElement) => {
 	serverNotice();
-	const stops = [sayFailures(), followViewport(), keepFocus(el), atOnce(el), listMemory(el), scrollMemory(el), markdown(el), tooltips(el), menuKeys(el), tabKeys(el), commandKeys(el), popups(el)];
+	const stops = [sayFailures(), followViewport(), keepFocus(el), atOnce(el), listMemory(el), scrollMemory(el), markdown(el), tooltips(el), menuKeys(el), tabKeys(el), commandKeys(el), popups(el), pagesAhead(el)];
+	dispatchEvent(new CustomEvent('atomicawake')); // lib/drawn.ts
 	return () => stops.forEach((stop) => stop());
 };

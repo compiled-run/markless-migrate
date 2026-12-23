@@ -35,48 +35,87 @@ export function holdFocus(): () => void {
 type Field = HTMLInputElement | HTMLTextAreaElement;
 const isText = (el: unknown): el is Field => el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && /^(?:text|search|email|url|tel|number|password)$/.test(el.type));
 
+/** How long a page put in place may still write its own text into its fields, as it wakes. */
+const WAKING = 1000;
+
 /**
  * What is typed while a page is on its way, or was typed and not saved, is not in the page the server sends, which is put over it:
  * the function given back puts it back, called once that page is in place. A field the server itself changed keeps the new text,
- * unless something was typed into it in the meantime.
+ * unless something was typed into it in the meantime. A letter typed in the moment between finds the text and the caret as they
+ * were left, too.
  */
 export function holdTyped(): () => void {
+	const path = location.pathname;
 	const typed = new Set<Field>();
 	/** The field being written in and where its caret is: a field put in its place, or given its text again, has it elsewhere. */
 	let writing: { field: Field; start: number | null; end: number | null } | undefined;
+	const held = new Map<Field, { value: string; was: string }>();
+	const now = (was: Field) => (was.isConnected ? was : was.id ? document.getElementById(was.id) : null);
 	const caret = () => {
 		const el = document.activeElement;
 		// An e-mail or number field has none that can be read.
 		if (isText(el)) writing = { field: el, start: el.selectionStart, end: el.selectionEnd };
 	};
-	caret();
-	const held = new Map<Field, { value: string; was: string }>();
-	for (const el of document.querySelectorAll('input, textarea')) if (isText(el) && el.value !== el.defaultValue) held.set(el, { value: el.value, was: el.defaultValue });
+	/** Being moved by the visitor, not by the page that comes: until the caret is said to have moved, a pointer's until it is let go. */
+	let byHand: 'key' | 'pointer' | undefined;
+	const moved = () => {
+		if (byHand) caret();
+		if (byHand === 'key') byHand = undefined;
+	};
+	const hand = (event: Event) => {
+		// Said a little after it has moved, which may be after the next key.
+		if (byHand === 'key') moved();
+		const { key, ctrlKey, metaKey } = event as KeyboardEvent;
+		byHand = event.type === 'pointerdown' ? 'pointer' : key.length > 1 || ctrlKey || metaKey ? 'key' : undefined;
+	};
+	const letGo = () => setTimeout(() => byHand === 'pointer' && (byHand = undefined), 50);
+	const same = (was: Field, el: unknown) => was === el || now(was) === el;
+	const entry = (el: Field) => [...held.keys()].find((was) => same(was, el));
 	const input = ({ target }: Event) => {
 		if (!isText(target)) return;
+		const was = entry(target);
+		const before = was ? held.get(was)!.was : target.defaultValue;
+		if (was) held.delete(was);
 		typed.add(target);
-		held.set(target, { value: target.value, was: held.get(target)?.was ?? target.defaultValue });
+		held.set(target, { value: target.value, was: before });
 		caret();
 	};
-	// A form emptied by its own code is empty.
-	const reset = ({ target }: Event) => {
-		for (const el of held.keys()) if (el.form === target) held.delete(el);
-	};
-	addEventListener('input', input, true);
-	document.addEventListener('selectionchange', caret);
-	addEventListener('reset', reset, true);
-	return () => {
-		removeEventListener('input', input, true);
-		document.removeEventListener('selectionchange', caret);
-		const now = (was: Field) => (was.isConnected ? was : was.id ? document.getElementById(was.id) : null);
-		removeEventListener('reset', reset, true);
+	const fix = () => {
+		if (location.pathname !== path) return;
+		const at = document.activeElement;
+		if (byHand && isText(at) && (held.get(entry(at)!)?.value ?? at.value) === at.value) moved();
 		for (const [was, { value, was: before }] of held) {
 			const el = now(was);
 			if (!isText(el) || el.value === value || (!typed.has(was) && el.value !== before)) continue;
 			el.value = value;
 		}
 		const el = writing && now(writing.field);
-		if (isText(el) && writing!.start !== null && (el.selectionStart !== writing!.start || el.selectionEnd !== writing!.end)) el.setSelectionRange(writing!.start, writing!.end);
+		if (isText(el) && el === document.activeElement && writing!.start !== null && writing!.end! <= el.value.length && (el.selectionStart !== writing!.start || el.selectionEnd !== writing!.end)) el.setSelectionRange(writing!.start, writing!.end);
+	};
+	const before = ({ target }: Event) => {
+		if (writing && same(writing.field, target)) fix();
+	};
+	// A form emptied by its own code is empty.
+	const reset = ({ target }: Event) => {
+		for (const el of [...held.keys()]) if (el.form === target || (now(el) as Field | null)?.form === target) held.delete(el);
+	};
+	const heard: [string, (event: Event) => void][] = [['input', input], ['beforeinput', before], ['keydown', hand], ['pointerdown', hand], ['pointerup', letGo], ['selectionchange', moved], ['reset', reset]];
+	caret();
+	for (const el of document.querySelectorAll('input, textarea')) if (isText(el) && el.value !== el.defaultValue) held.set(el, { value: el.value, was: el.defaultValue });
+	for (const [type, listen] of heard) document.addEventListener(type, listen, true);
+	return () => {
+		fix();
+		let until = performance.now() + WAKING;
+		// A press may be on what empties a field.
+		document.addEventListener('pointerdown', () => (until = 0), { capture: true, once: true });
+		const look = () => {
+			if (performance.now() < until && location.pathname === path) {
+				fix();
+				return void requestAnimationFrame(look);
+			}
+			for (const [type, listen] of heard) document.removeEventListener(type, listen, true);
+		};
+		requestAnimationFrame(look);
 	};
 }
 

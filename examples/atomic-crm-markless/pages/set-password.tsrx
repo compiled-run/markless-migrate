@@ -6,7 +6,7 @@ import { navigate, type PageProps } from '@markless/router';
 import { AuthLayout } from '../components/auth-layout.tsrx';
 import { setPassword } from '../lib/data.ts';
 import { field } from '../lib/forms.ts';
-import { notify } from '../lib/notify.ts';
+import { notify, notifyInvalid } from '../lib/notify.ts';
 import { button, formLabel, input } from '../lib/ui.ts';
 
 export default function SetPassword({ url }: PageProps) @{
@@ -19,7 +19,7 @@ export default function SetPassword({ url }: PageProps) @{
 		const password = field(form, 'password');
 		const confirm = field(form, 'confirmPassword');
 		error = !password || !confirm ? 'Required' : password !== confirm ? 'Passwords do not match' : '';
-		if (error) return;
+		if (error) return void notifyInvalid();
 		loading = true;
 		try {
 			await setPassword(new URLSearchParams(location.search).get('token') ?? '', password);

@@ -12,6 +12,24 @@ import { send } from './page-memory.ts';
 let running: Promise<void> | undefined;
 let again = false;
 
+/** A link to another page was pressed, and that page is still on its way: the address changes only with it. Drawing the page left
+ * once more would take its place, and one stayed where one was. */
+let leaving: { from: string; at: number } | undefined;
+if (!import.meta.env.SSR) {
+	// There (lib/layout-root.ts): coming back to where it was pressed is another matter.
+	addEventListener('atomicawake', () => {
+		if (leaving?.from !== location.href) leaving = undefined;
+	});
+	addEventListener('click', (event) => {
+		// The router's own changes of page are clicks, too, on a link of its own.
+		if (!event.isTrusted) return;
+		const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href]');
+		if (!link || link.origin !== location.origin || link.pathname === location.pathname || link.target || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		leaving = { from: location.href, at: Date.now() };
+	}, true);
+}
+const isLeaving = () => leaving !== undefined && leaving.from === location.href && Date.now() - leaving.at < 3000;
+
 /** The page is being drawn again, not visited. */
 export const redrawing = (): boolean => running !== undefined;
 
@@ -54,6 +72,7 @@ export function refresh(): Promise<void> {
 		try {
 			while (again) {
 				again = false;
+				if (isLeaving()) return;
 				const shown = location.pathname + location.search + location.hash;
 				const asked = `${location.pathname}${location.search || '?'}&${location.hash}`;
 				const refocus = holdFocus();

@@ -7,7 +7,7 @@ import { XIcon } from './icons/x.tsrx';
 import { ContactPicker } from './contact-picker.tsrx';
 import { SelectField } from './select-field.tsrx';
 import { create, update } from '../lib/data.ts';
-import { readAhead } from '../lib/first-contacts.ts';
+import { readAhead } from '../lib/first-rows.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
 import { focusSoon } from '../lib/popups.ts';
 import { notify, notifyInvalid } from '../lib/notify.ts';

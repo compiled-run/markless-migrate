@@ -15,6 +15,8 @@ export interface StoredPicture {
 export async function storePicture(picture: Picture): Promise<StoredPicture> {
 	const blob = await (await fetch(picture.src)).blob();
 	const stored = await uploadFile(new File([blob], picture.title, { type: blob.type }));
+	// Fetched while the record is saved, so that the page drawn again has it at once.
+	new Image().src = stored.src;
 	return { title: picture.title, ...stored };
 }
 

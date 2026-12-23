@@ -1,0 +1,9 @@
+{
+	"prefix": "markless-port-",
+	"ports": [
+		{ "script": "markless-port-atomic-crm-postgres", "d1": [], "hyperdrive": ["hd-atomic"] },
+		{ "script": "markless-port-atomic-crm-sqlite", "d1": ["d1-atomic"], "hyperdrive": [] },
+		{ "script": "markless-port-epic-stack-postgres", "d1": [], "hyperdrive": ["hd-epic"] },
+		{ "script": "markless-port-epic-stack-sqlite", "d1": ["d1-epic"], "hyperdrive": [] }
+	]
+}

@@ -21,7 +21,7 @@ const FORM_ID = 'company-create';
 export default function CompanyCreate({ url }: PageProps) @{
 	const page = computed(async () => {
 		const me = (await identity())!;
-		const [sales, cfg] = await Promise.all([activeSales(), configuration()]);
+		const [sales, cfg] = await Promise.all([activeSales('newest'), configuration()]);
 		return { me, sales, sectors: cfg.companySectors, company: { sales_id: me.id } };
 	});
 	const save = (event: SubmitEvent) => {

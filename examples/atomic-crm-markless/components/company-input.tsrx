@@ -8,6 +8,7 @@ import { focusSoon } from '../lib/popups.ts';
 import { placePopup } from '../lib/behaviors.ts';
 import { drawCompanies, type Option } from '../lib/company-render.ts';
 import { create, getList } from '../lib/data.ts';
+import { firstAhead, firstRows } from '../lib/first-rows.ts';
 import { button, command, formLabel } from '../lib/ui.ts';
 
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
@@ -21,11 +22,11 @@ export function CompanyInput({ id, name, text, initialId, initialName, required,
 	let label = state(initialName);
 	let query = state('');
 	/** What the list draws; a behaviour follows a state, not an object made of several. */
-	let view = state<{ options: Option[]; chosen: number | null; hint?: boolean }>({ options: [], chosen: null });
+	let view = state<{ options: Option[]; chosen: number | null; hint?: boolean; asked?: boolean }>({ options: [], chosen: null, asked: true });
 	let createText = state('');
 	const search = async (q: string) => {
 		query = q;
-		const found = await getList('companies', { filter: q ? { q } : {}, sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage: size } });
+		const found = q ? await getList('companies', { filter: { q }, sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage: size } }) : await firstRows('companies', size);
 		const list = found.data.map((c) => ({ id: c.id as number, name: c.name as string }));
 		// The company chosen is offered whatever is typed (ra-core's reference input).
 		if (value !== null && !list.some((o) => o.id === value)) list.unshift({ id: value, name: label });
@@ -54,7 +55,7 @@ export function CompanyInput({ id, name, text, initialId, initialName, required,
 		choose({ id: company.id, name: company.name });
 	};
 
-	<div data-slot="form-item" class="grid gap-2" role="group" data-company-input={id} onCompanyset={(event: Event) => {
+	<div data-slot="form-item" class="grid gap-2" role="group" data-company-input={id} data-first={`companies:${perPage ?? 25}`} attach={firstAhead} onCompanyset={(event: Event) => {
 		const d = (event as CustomEvent<Option | null>).detail;
 		value = d ? d.id : null;
 		label = d ? d.name : '';

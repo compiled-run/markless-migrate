@@ -24,9 +24,9 @@ export interface CompanyCardView {
 }
 
 export async function companiesPage(search: string, meId: number) {
-	const cfg = await configuration();
 	const params = readParams(search, COMPANY_DEFAULTS);
-	const [page, sales] = await Promise.all([
+	const [cfg, page, sales] = await Promise.all([
+		configuration(),
 		getList('companies', { filter: params.filter, sort: { field: params.sort, order: params.order }, pagination: { page: params.page, perPage: params.perPage } }),
 		getList('sales', { pagination: { page: 1, perPage: 100 }, sort: { field: 'last_name', order: 'ASC' }, filter: { 'disabled@neq': true } }),
 	]);

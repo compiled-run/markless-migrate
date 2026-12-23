@@ -5,7 +5,7 @@ import { navigate } from '@markless/router';
 import { AuthLayout } from '../components/auth-layout.tsrx';
 import { recoverPassword } from '../lib/data.ts';
 import { field } from '../lib/forms.ts';
-import { notify } from '../lib/notify.ts';
+import { notify, notifyInvalid } from '../lib/notify.ts';
 import { button, formLabel, input } from '../lib/ui.ts';
 
 export default function ForgotPassword() @{
@@ -15,7 +15,7 @@ export default function ForgotPassword() @{
 		event.preventDefault();
 		const email = field(event.target as HTMLFormElement, 'email');
 		error = !email;
-		if (!email) return;
+		if (!email) return void notifyInvalid();
 		loading = true;
 		try {
 			await recoverPassword(email);

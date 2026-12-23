@@ -640,6 +640,61 @@ The original changes its lists under what a visitor is doing. Here the server's 
 
 A range of contacts is ticked with Shift, as in the original.
 
+### From the full feel list (2026-12-22, `~/fleet/reports/feel-atomic-crm.md`, 24 findings on build df6dd0b9 of 11:56)
+
+300 ms added to every request. "Before" is the list's figure for the port, "now" is this build's, by `tools/answers.mjs`, `presses.mjs`, `typing.mjs`,
+`back-soon.mjs`, `reopen.mjs`, `feel.mjs`. The deals' part (3 to 5, 14, 15, 18) came with the preview's commits (`lib/deal-ahead.ts`, `lib/list-ahead.ts`,
+`lib/page-ahead.ts`, `lib/place-kept.ts`), merged here.
+
+| # | Finding | Original | Before | Now |
+| --- | --- | --- | --- | --- |
+| 1 | a contact's status chosen: a spinner | 10 | 2,450 | the field at once; one save and one redraw (`detached`) |
+| 2 | a task ticked; ticked twice | 320 | 1,870 to 2,770 | 317 to 336; a second tick is not lost (`tools/task-saves.mjs`) |
+| 6 | "Edit" on a phone's contact late, in pieces; its background without a fade | 60 to 115 | 655 to 695 | at once, whole; the background fades (`DRAWER_OVERLAY`); a second tap or Escape closes it |
+| 8 | "Load more activity" | 6, whole at 640 | 930 | a spinner at 29, whole at 651: people, deals and companies are read together |
+| 9 | "Postpone to tomorrow" | 320 | 1,245 | 329 to 337, one step |
+| 10, 12 | a company or a user saved | 46, 340 | 630, 940 | the message with the press, the save behind it (`saveEdit`) |
+| 11 | settings saved | 500 | 970, 3 steps | 372: name, message and button in one step; the deals are read before Save is pressed |
+| 13 | letters typed while results load | - | one lost | none; also no longer written before the ones that are there |
+| 16, 17 | a link pressed for the first time; Back at once | 10 to 60 | 330 to 350 | desktop 14 to 28 for contacts and companies in view, phone 32 to 35 for the bar and the links in view, by address the first one too |
+| 19 | a company field | 48 | 321, "No matching item found." first | 27, with its companies (`lib/first-rows.ts`) |
+| 20 | "Change" picture; and saving it | 120 | 335; the picture went for 0.3 s | 31; no picture goes away |
+| 21 | a range ticked with Shift | 4 boxes | 2 | 4 |
+| 22 | signing in, or asking for a password, with an empty field | says so | nothing | says so, each time, and on the page gone to |
+| 23 | a menu pressed five times | open | closed | open. **Opened again while it faded it was not placed at its button nor given the focus**: it was looked for by an id two had |
+| 24 | a phone's Search tapped twice | closed | open | closed: pressed beside a drawer that is on its way up, it goes back down |
+| - | a list closed by a press beside it, on nothing | focus on its button | lost | on its button |
+| - | an empty note sent again | still | jumped 8 px | still |
+| - | `/contacts/319/notes/189` at desktop size, and any longer address of a record | the record | "Not Found" | the record (`pageOf` in `middleware/request.ts`) |
+
+Found on the way, by the preview's own `tools/reopen.mjs` with 15 s of patience instead of 5: 7 of 48 tries stuck, and not from a slow machine.
+A card pressed right after its deal was closed was lost with the page that was going (21 of 48 when done on purpose); it now waits for the board's
+page (`holdPresses` in `lib/deal-dialogs.ts`). And "Save", pressed as the edit form's page came in place, pressed the field beside it, as it was found
+again by its number among the buttons and the page had added some; it is now found by what it says (`lib/drawn.ts`). 0 of 96 since.
+
+The preview's `lib/page-ahead.ts` and `lib/list-ahead.ts` showed nothing ahead on Node, whose server packs the inner answer they cut; mended in
+`middleware/request.ts` (`readable`). A deal's notes are drawn by the server, as a contact's.
+
+Not mended: after Back or Forward to a page shown before, the page is there in 8 to 20 ms, but Markless loads each of its values again, and the header's
+sign turns for 0.95 to 1.85 s (the original's: 0.3 to 1.5 s). Nothing on the page moves by it.
+
+Not mended: the header is still built again by some page changes (2 of 11 at desktop size, from the companies to a company and from the profile to
+the contacts; on a phone the page's own header by all, the bar by some). The router keeps what two pages share; why not here is not known. Nothing
+blinks by it.
+
+What the pages ahead cost: one phone page asks for up to 12 pages behind it, one after another at low priority, each at most once in 28 s; none with the
+browser's data saver.
+
+### Found in the results of check 28 (2026-12-22, `/profile`, build c2489cfd)
+
+- **Eleven selects opened up to 402 px left of their trigger**, on `/profile`, a contact, a company and a deal, since `c2489cfd` of 17:50: their
+  options had been rebuilt as the original's, and the list was laid over its trigger by the tick beside the words, not by the words. `popup-places.mjs`
+  passed it, as the list still touched its trigger; it now compares the words. All 47 popups stand where they should.
+- **A company's account managers** came by last name; the original's field asks for no order and gets the newest first (`activeSales('newest')`).
+- New tool `list-options.mjs`: every select and picker of ten pages and the phone's three drawers, their options, order and place, both sides: 28 of
+  28 the same.
+- After signing out the port asked for the pages behind the sign-in again. It no longer does.
+
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
 `tools/feel.mjs --steps` (and `--phone`) records, frame by frame, each time the text, the number of elements or the height of what
@@ -805,6 +860,7 @@ have no rate limit (GoTrue's has).
 | 32 | 2026-12-22 17:50, both databases, pages in one step, the chart from the server, `/profile`, selects | as iteration 31, rows now 9 and each compared; one failure seen once in five rounds, with other builds running on the machine: a save that failed was said twice (`tools/save-edits.mjs`). 96 slowed-down tries sent one request and said it once each, so it is not explained; one error object is now said once | run 27 (15:21 to 17:40, admin): thrown away, see checker problem 12 | |
 | 33 | 2026-12-22 19:20, both databases, notes with Markdown, tasks and Back from the feel check, saves without a second reading | as iteration 32, and saved tasks 76, going back 10. On Postgres the deals' company filter failed once in the round and passed three times alone: a list opened while the page is on its way is closed when it lands (older than this, to be mended) | run 28 (admin) has judged no signed-in page yet | |
 | 34 | 2026-12-22 21:09, both databases, what is typed or open while a page comes | as iteration 33, and `tools/typing.mjs` 17 and `tools/open-while.mjs` 10 on SQLite. On Postgres, with another project keeping the machine busy, `typing.mjs` failed in 3 of its 9 searches: the letters typed at the moment the results land go before the ones there (`nabelan` for `annabel`). Before this change letters were lost in every such search; to be mended next | run 28 stopped by hand: the port had moved on. It judged `/companies/52/show` 33 (129 before) and `/profile` 239 | |
+| 35 | 2026-12-23 00:50, both databases, the full feel list, the preview's commits merged, selects over their triggers | specs 15 passed, 3 skipped by the specs, both databases; scenarios 9 of 9; features 15, popups 47 (by their words), board filters 14, dragging 74, deletions 11, exports 7, rows 9, choices 17, forms 47, moves 108, saved forms 16, saved tasks 76, going back 10 and 30, reopening 6, typing 17, open while a page comes 10, quick presses 22, answers 18, lists of options 28. The last changes (the selects' place, a company's account managers, signing out) were run with the first eight and choices, forms, saved forms, answers and options, not with all. Page changes 44 to 48 ms after a pause, 46 to 47 ms at once (before 43 to 48, 47 to 49); a deal's dialog complete 20 to 34 ms, a contact's page 27 to 35 ms; `asks.mjs` 130 requests with the pages asked for ahead, none for data a page came with | run 28 stopped, see iteration 34 | |
 
 ## Accepted differences
 
@@ -885,21 +941,22 @@ Markless 0.25.0. Each one names the build or runtime message and what the port d
 | M26 | No build message. At run time `Unknown async symbol c3:c0:c0:c1:symbol:9`, and the popups of the same form stop opening | an `@if` inside an `@if`'s `@else` in a component drawn by an arm that itself renders in the browser (`ImageEditor` in the New Contact drawer) | shown and hidden with `hidden`; to report, no minimal repro yet |
 | M27 | Warning `MARKLESS_TEMPLATE_EXPRESSION_STATIC` for `hidden={slot.i >= emails}` in a row; no message for the handlers: in a row's `onClick`, the component's props (`name`) and state (`count`) were not there, `Cannot set properties of null` | add, remove and move in the contact form and the settings' lists | `lib/rows.ts`: a behaviour on the list shows its first rows; the handlers read the page. Company links and secondary emails, written the same way, worked |
 | M28 | No message. In what the browser draws (an opened dialog, a field in it), a prop made of other values (`id={`${name}-x`}`, `initial={config.type}`) is `undefined`, and a row's own `onClick` does not get its item: a task was saved with the type `"undefined"` (caught before it was committed) | selects, pickers and lists inside dialogs | the prop is copied into `state(...)` at the start of the component; one handler on the list reads the choice from `data-value`. `tools/choices.mjs` chooses in every one and reads what was saved |
-| M29 | No build message. At run time `Unknown async symbol symbol:1`; the content comes without its behaviour | an `@if` around an `attach={f(state)}`, in a component the browser draws, inside a component's children: the merge dialog's summary | that element is hidden, not absent. Repro 3 of `~/.mm-pg/atomic-crm/markless-repro-arms/repro.sh`. **Fix written** for M29 and M36 together (`fix/nested-arm-symbols`), not committed, as M30 |
-| M30 | No message. The handlers of a `@for`'s rows get no item (`undefined undefined`) when something only the render can count (an `@if`, a component, another list) stands before the `@for` inside a component's children. "Nothing here yet" above a list, on any page with a layout, is this shape | the settings' tags: Edit opened an empty dialog | "No tags yet" is hidden, not absent. Repro 1 of the same script. **Fix written** (`fix/projected-list-after-if`), not committed: the commit hook of that repo needs a login at this machine's screen; patch in `~/fleet/notes/patches/` |
-| M31 | Build clean; the server answers 500, `ReferenceError: page is not defined` | an `@if` test that is a bare read with `!`, `?.` or `as` in it (`@if (page.note!.status)`): the phone's note page. (First reported here as a matter of nesting, which it is not.) | the status dot is hidden, not absent. Repro 2 of the same script. **Fix written** (`fix/if-test-optional-chain`), not committed, as M30 |
+| M29 | No build message. At run time `Unknown async symbol symbol:1`; the content comes without its behaviour | an `@if` around an `attach={f(state)}`, in a component the browser draws, inside a component's children: the merge dialog's summary | that element is hidden, not absent. Repro 3 of `~/.mm-pg/atomic-crm/markless-repro-arms/repro.sh`. **Fix written** for M29 and M36 together (`fix/nested-arm-symbols`), draft #1816 |
+| M30 | No message. The handlers of a `@for`'s rows get no item (`undefined undefined`) when something only the render can count (an `@if`, a component, another list) stands before the `@for` inside a component's children. "Nothing here yet" above a list, on any page with a layout, is this shape | the settings' tags: Edit opened an empty dialog | "No tags yet" is hidden, not absent. Repro 1 of the same script. **Fix written** (`fix/projected-list-after-if`), draft #1818 |
+| M31 | Build clean; the server answers 500, `ReferenceError: page is not defined` | an `@if` test that is a bare read with `!`, `?.` or `as` in it (`@if (page.note!.status)`): the phone's note page. (First reported here as a matter of nesting, which it is not.) | the status dot is hidden, not absent. Repro 2 of the same script. **Fix written** (`fix/if-test-optional-chain`), draft #1819 |
 | M32 | No message. A form the browser drew, submitted by a script (`form.requestSubmit()`) before anything in it was clicked, is sent by the browser and the page reloads; a click on Save and Enter in a field work | the Create task dialog, seen by a test only | none; no minimal repro |
-| M33 | No message. A handler that is a function of the `.tsrx` module, passed by its name (`onClick={copy}`), never runs, in a list or not; imported, declared in the component or written as an arrow, it does | the copy button beside a contact's address; Close on the phone's drawers | written as an arrow. `/named-module` of `~/.mm-pg/atomic-crm/markless-repro-arms/repro.sh`. **Fix written** (`fix/module-function-as-handler`), not committed, as M30 |
+| M33 | No message. A handler that is a function of the `.tsrx` module, passed by its name (`onClick={copy}`), never runs, in a list or not; imported, declared in the component or written as an arrow, it does | the copy button beside a contact's address; Close on the phone's drawers | written as an arrow. `/named-module` of `~/.mm-pg/atomic-crm/markless-repro-arms/repro.sh`. **Fix written** (`fix/module-function-as-handler`), draft #1817 |
 | M34 | No portal. A popup an `@if` drew can be carried to the end of `body` by a behaviour if something is left in its place: Markless then takes that away as the `@if` closes, and the behaviour removes the popup (moved without it, it stayed: 47 of 47, 2026-12-22 morning). Two things are lost by the move: the handlers of an arm built from compiled markup, found by their place in the page (4 of 47 popups; an arm holding a component keeps them), and every `@if` inside a carried popup, which never opens | every menu, select, popover and dialog | `lib/popups.ts` (`carry`) puts menus, lists and popovers at the end of `body`, or of the dialog they were opened from, as React's portal does; `components/in-browser.tsrx`, which draws nothing, makes a compiled arm one the browser runs; `closestHome` and `TOLD` go on from a popup to the elements around its component. Dialogs hold `@if`s of their own and are drawn where their component is, the search dialog and the header's menus beside the page (2026-12-22 10:00) |
 | M35 | `MARKLESS_CAPTURE_UNSUPPORTED_VALUE: Cannot capture "open" ...` at the parent's line: a child's own state is looked up in the parent, which has a function of that name | the board (`open`) and its manager filter | the parent's function renamed. Repro `~/.mm-pg/atomic-crm/markless-repro-name-clash/`, in `~/fleet/notes/port-markless-fix-branches.md` |
-| M36 | `Unknown async symbol c1:symbol:2` when pressed: a handler on a button inside an `@if` of a component the browser draws | "Clear value" in the select of the task dialog | heard on the element around it; the kin of M29. Repro `~/.mm-pg/atomic-crm/markless-repro-nested-arm/`, in the same notes. **Fix written** for M29 and M36 together (`fix/nested-arm-symbols`), not committed, as M30 |
-| M37 | No message. An attribute whose value is `undefined` for "not there" (`data-disabled={!dirty ? '' : undefined}`), on an element an `@if` draws in the browser, keeps its value the first time it should go: Save on the profile stayed `data-disabled`, and so unusable, after the first keystroke (seen by `tools/forms.mjs` before it was committed) | six buttons that start disabled in a dialog or an opened form | they have `disabled` only, without `data-disabled` (the same look and behaviour). Repro `~/.mm-pg/atomic-crm/markless-repro-arm-attribute/`. **Fix written** (`~/fleet/notes/patches/markless-first-change-to-undefined.patch`), not committed: that repo's hook needs a login at this Mac's screen |
-| M38 | No message. In a row's `@if` on the component's prop, a handler ran only in the first row: "Move up" and "Move down" in the settings' lists did nothing from the second row on. No minimal repro yet | the settings' lists (`tools/row-moves.mjs`) | one handler on the list itself |
+| M36 | `Unknown async symbol c1:symbol:2` when pressed: a handler on a button inside an `@if` of a component the browser draws | "Clear value" in the select of the task dialog | heard on the element around it; the kin of M29. Repro `~/.mm-pg/atomic-crm/markless-repro-nested-arm/`, in the same notes. **Fix written** for M29 and M36 together (`fix/nested-arm-symbols`), draft #1816 |
+| M37 | No message. An attribute whose value is `undefined` for "not there" (`data-disabled={!dirty ? '' : undefined}`), on an element an `@if` draws in the browser, keeps its value the first time it should go: Save on the profile stayed `data-disabled`, and so unusable, after the first keystroke (seen by `tools/forms.mjs` before it was committed) | six buttons that start disabled in a dialog or an opened form | they have `disabled` only, without `data-disabled` (the same look and behaviour). Repro `~/.mm-pg/atomic-crm/markless-repro-arm-attribute/`. **Fix written** (`fix/first-change-to-nothing`), draft #1815 |
+| M38 | No message. In a row's `@if` on the component's prop, a handler ran only in the first row: "Move up" and "Move down" in the settings' lists did nothing from the second row on. Repro `~/.mm-pg/atomic-crm/markless-repro-row-if-handler/` | the settings' lists (`tools/row-moves.mjs`) | one handler on the list itself. `integration/ready` has mended it but for the first press after a load: draft #1823 |
 | M39 | No message. A handler that returns `navigate()`'s promise (also by an arrow's implicit return; awaited in an `async` one it is fine) shows none of its state changes until the next page is there | closing every dialog that has an address: 113 to 184 ms late, and no fade | let go of the promise (`void navigate(...)`); the deal dialogs take their own element away. Repro `~/.mm-pg/atomic-crm/markless-repro-close-then-navigate/`, in `~/fleet/notes/port-markless-fix-branches.md` |
 | M40 | At run time `Composed arm-scoped branch ... expected its own comment anchor pair inside this arm`, and the content never comes | a dialog drawn in the browser whose `@try` holds a list of components with `@if`s of their own: a deal with its notes | it opens with what the board knows, and the server's page brings the rest. No minimal repro yet |
 | M41 | No message. What a layout's component changed in the browser (its own `state`) is put back to the server's markup by every page change | the header's avatar flashed on each | both forms in the page, shown by the document's own script (`lib/avatars.ts`). Same repro as M39 |
 | M42 | No message. A prop written as an expression that never changes (`behind={path !== '/deals'}`), read by a `computed` that loads data: the browser runs the load again as the page wakes, though the server sent its result | every page of the board, seven requests each | the plain value as the prop, the comparison inside the component. Shown in the port with nothing else changed (`tools/asks.mjs`: 126 requests against 77); repro `~/.mm-pg/atomic-crm/markless-repro-prop-expression/`: it takes a second input to the load and any `attach` beside the component. Fixed in draft #1822 |
-| M43 | `MARKLESS_PRERENDER_BRANCH_MISSING: branch-site:4`, uncaught, though what the visitor sees is right | saving a new tag for the ticked contacts: one handler closed the dialog's `@if` and put back the state a nested `@if` in it tests | the dialog is made as new when it opens, not when it closes. **No minimal repro yet**: the same two lines in a small page do not show it (`~/.mm-pg/atomic-crm/markless-repro-close-and-reset/`) |
+| M43 | `MARKLESS_PRERENDER_BRANCH_MISSING: branch-site:4`, uncaught; in the small example the dialog also stays open | saving a new tag for the ticked contacts: one handler closed the dialog's `@if` and put back the state a nested `@if` in it tests, whose arm holds a component | the dialog is made as new when it opens, not when it closes. Small example `~/.mm-pg/atomic-crm/markless-repro-close-and-reset/`, also on `integration/ready`. Fixed in draft #1836 |
+| M45 | No message. A component opened by an `@if` whose `@try` loads something: the components in that `@try` keep their state from the last time it was open, while the opened component itself starts afresh | the phone's Create, Task: a task begun for a contact, closed, and opened again was offered for the same contact and type (the original: for nobody) | none: the port keeps the wrong start until the fix is released. Small example `~/.mm-pg/atomic-crm/markless-repro-dialog-list/`, also on `integration/ready`. Fixed in draft #1838 |
 | M21 | No message. In the browser the attribute bindings (`hidden`, `aria-expanded`, `placeholder`) of every component passed as `children` to `Layout` stop updating (handlers and behaviours still run): the deal dialog's company popup never opened, so `createContactFromDeal` failed | `Layout`'s header holds `GlobalSearch`, whose `@if (icon)` arms (condition: a prop) hold `<SearchIcon>`, whose `class` is `cls ? '...' + cls : '...'` | A Markless defect, not worked around: minimal repro in `~/.mm-pg/atomic-crm/markless-repro-children-bindings/` (a layout whose header holds such an `@if`; `<Toggle>` passed as children never shows its panel); fixed on branch `fix/arm-child-class-children-bindings` (891570a4e, pushed, no PR) in compiled-run/markless: in `packages/web/src/resume-branches.ts` a branch decided at render (here by an absent prop) kept its arm-component list without an owner, so its gate matched the layout children's paths (`c0:…`) and blocked their attribute writes; test `packages/vitest-browser/browser/arm-child-class-children.test.ts`. Desktop `createContactFromDeal`, `globalSearch` and `onboarding` are red until then (all three pass with that `@if` taken out; 2026-12-21). Since the header's title moved into its own component (`components/brand.tsrx`, for the configuration), `globalSearch` passes: which children lose their updates depends on the components' numbering, so that is chance, not a fix; `createContactFromDeal` and `onboarding` stay red. It also keeps other popups in pages' content shut on the released build: the deals board's "Add filter" menu does not open (with the fix applied for one run it opens, and the Company and Categories filters narrow the board and keep `displayedFilters` in the address, 2026-12-21). |
 
 ## Open question (2026-12-21)
@@ -957,6 +1014,7 @@ opened.
 | 10 | The box a control stands in was measured on a wrapper with `display: contents`, which has none, so the control was "not aligned" with nothing. | `check/contents-parent-box`, `79f7afcc` | `test/parity-contents-parent.test.ts` |
 | 11 | A picture on a host `--block` names is missing on both sides, so both show what stands in its place and a cropped logo passed every check. | `check/stand-in-pictures`, `9cfcea74` (`--stand-in-pictures`; used by `local.sh check`) | `test/stand-in-pictures.test.ts`: the same crop passes without it, and with it is `object-fit: contain` against `cover` |
 | 12 | A run signs a role in once. The original's session ends after an hour, and a page now takes longer than that on a busy machine: from then on its side showed "Something went wrong" or `/login`, and the port was compared with it (run 27: all of `/companies`' 300 failures and most of the 171 of `/companies/52/show`). | `check/session-renewed`, `c50c6696`: signed in again every 20 minutes | `test/session-renewed.test.ts` |
+| 13 | An `<img>` given no address and no room on the page (a picture kept hidden until one is chosen) was counted as a broken image, and moved the number of every image after it. | `check/image-without-address`, `1d742578` | `test/collect-images.test.ts` |
 
 ## Markless problems found
 
@@ -970,3 +1028,109 @@ branch; no pull request opened), not worked around in the port.
 | M21 | Attribute bindings of a layout's `children` stop updating when the layout, before `{children}`, holds a component whose `@if` is decided by an absent prop and whose arms hold a component with a conditional `class` (no build message). | Fixed on `fix/arm-child-class-children-bindings`, `891570a4e`: `packages/web/src/resume-branches.ts` gates an arm only for a branch that can switch; test `packages/vitest-browser/browser/arm-child-class-children.test.ts` fails without it in client and server render. `pnpm run typecheck` and `pnpm ci:local --fast` pass; the heavy CI jobs run only on a pull request. Checked on the port (2026-12-21, SQLite): with the same one-line change put into the installed `@markless/web` 0.25.0 for one run (then restored), the original's specs pass 9/9 on Desktop Chrome and 6/6 on Mobile Chrome (3 skipped by the specs); without it Desktop Chrome is 6/9. The port stays on the released 0.25.0 until a release carries the fix. |
 | M19 | A behaviour defined as a module `const` of a `.tsrx` and used in `attach=` builds clean and fails at resume with `Unknown async symbol` (seen twice: a factory's result, `const drawCompanies = drawHtml(...)`, in a component; a plain arrow, `const go = (el) => {...}`, in a page, `pages/auth-callback.tsrx`, 2026-12-21). The port keeps behaviours in `lib/*.ts`. | Repro handed to fleet task port-behaviour-args (it owns M10, M19, M21 PRs); this port's work-in-progress branch `fix/module-const-attach-factory`. |
 | M22 | Build passes; then server render of every page holding `ContactAside` fails: `ReferenceError: __marklessSsrComponent6 is not defined`. Cause found by the repro: the port's own slip, a `<MergeIcon>` tag left in the aside after its import was removed; Markless compiled the unbound tag as a same-file component instead of refusing it. The Markless part (no build message for a component tag that is neither imported nor declared) is fixed on `fix/undeclared-component-tag`, `6747567e5` (new error `MARKLESS_COMPONENT_TAG_UNRESOLVED`; test `packages/compiler/test/component-tag-unresolved.test.ts`). The port's aside now imports and renders `<MergeButton>`; the merge dialog is mounted. | Fixed on its branch; owned by first-save-stale; no PR opened. |
+
+## On Cloudflare (2026-12-22, branch `port/atomic-crm-cloudflare`; nothing deployed)
+
+The port runs as a Worker on D1. `deploy/atomic-crm/cloudflare-local.sh build|seed|start|stop` runs it here in the real Workers
+runtime behind the guard's own gate; `deploy/atomic-crm/cloudflare.sh deploy|down [--dry-run]` is for the owner. The shared
+`deploy/cloudflare.sh port` cannot take this app: its cache check wants prerendered pages, and this port has none.
+
+### The database
+
+`#db` is `server/db.ts` (node:sqlite, pg) on Node and `server/db-worker.ts` (D1, `server/db-d1.ts`) in a Cloudflare build. The SQL is
+the same. D1 has no interactive transactions, only a batch, so every transaction now reads all it needs first and writes after,
+on all three engines, and on D1 the writes go as one batch whose first statement fails when anything was written since the
+transaction began (`d1_version`); then the work is done again, five times at most, then 503. A read after a write is refused by
+the D1 layer, so a transaction written the old way fails loudly. On Postgres the rows to update are held (`for update`).
+
+| Transaction | Reads first | Then, in one batch | What would go wrong without the check |
+| --- | --- | --- | --- |
+| `insertRows` (every create) | next ids, logo and avatar exclusions | the rows, their join rows, a note's contact's `last_seen` | two creates given one id |
+| `updateRows` (every save) | the rows, a deal's categories | the rows with their search text, join rows | search text made from an older row |
+| `deleteRows` | the rows | the deletes, cascades by foreign keys | an answer that is not what was deleted |
+| `mergeContacts` | both contacts, the loser's deals | deals, winner, tasks, notes, the loser's delete | a deal added to the loser meanwhile lost |
+| `patchSale` | the sale, addresses in use | sale, user, second addresses, sessions | one address on two users |
+| `signUp` | whether a user exists | user, sale, session | two first administrators |
+| `inviteUser` | whether the address is in use | user, sale, token, mail | half a user |
+| `setPassword` | the token, the sale | hash, token used, session | a token used twice |
+
+A save of one row alone conflicts only with that row and with writes that name no row: a dropped card saves a column of deals at once.
+The rows answered are read after the commit, so they can already carry someone's later change. Tests: `TEST_D1=1 npx vp test run`.
+Not transactions before and not now: the board's move is one save per card (as the original's), and sign-in's session and `last_sign_in_at`.
+
+D1's other limits: 100 parameters (numbers in lists are written out), 50 bytes of LIKE pattern (a longer word uses `instr`), 2 MB a
+row (a larger picture is refused with 413; 5 MB elsewhere). The guard's 50 calls a request count D1 too and local mode does not
+check them: `/` made 54, and pages over the limit came back 200 with parts missing. The session and the configuration are now read once a request,
+the activity log's records once a kind, and a count only when a page is full: 36 for `/`, 4 to 24 for the desktop's others.
+
+Postgres through Hyperdrive: not built. It needs a Postgres reachable from Cloudflare (none is set up), a Hyperdrive configuration made
+in the account, `nodejs_compat` (on), a client made and closed in each request in place of the pool shared by all (a Worker may not
+use one request's connection in another), and `PgDb` in a file without `node:sqlite`.
+
+### What else needed Node
+
+| | Now |
+| --- | --- |
+| Password hashes | bcrypt cost 10 in JavaScript took 51 ms of processor here; on Workers PBKDF2-SHA256 by WebCrypto, 100,000 rounds (the most a Worker allows, under OWASP's advice of 600,000), 7 ms. Both are read everywhere |
+| Sessions, undo cookie | in D1 and in cookies; nothing kept in memory between requests |
+| Memory shared by requests | only a memo of time zone names and formats; the session and configuration are kept with their own request |
+| Files | in D1, as in the port's other databases |
+| Timers | none on the server |
+| Outside requests | blocked (`ATOMIC_BLOCK_OUTSIDE=1`): no avatar or logo is looked up |
+| Links in invitations | the Worker's own address (`TRUST_HOST=1`); mails are only stored, none is sent |
+
+### Processor time (`deploy/atomic-crm/tools/cpu.mjs`)
+
+Milliseconds of the app's workerd process on an Apple M5 Pro, the local D1's own share included. Cold: first page of a new process, median of 3.
+Taken with 835d8a68 merged. Two runs before it, on the build without it, were higher all over (`/login`, hardly changed, 54 against 27), so most of the
+difference is the machine: the slowest cold page took 290, 233 and 142 ms in the three.
+
+```
+page                     status     bytes  cold ms  (worst)  second    warm  of it D1
+/contacts?perPage=100    200     1015414    141.6    145.7    92.2    48.4       0.7
+/deals/30/show           200      618056    132.4    138.1    60.3    42.0       0.8
+/contacts/319            200      531018    127.7    130.9    62.5    43.8       0.5
+/                        200      529445    118.7    124.5    64.2    40.0       2.7
+/deals/create            200      420450    114.0    115.1    48.1    34.3       0.6
+/deals                   200      360596    106.0    122.0    53.4    32.7       0.6
+/companies               200      476855    102.4    106.3    46.2    31.8       1.2
+/contacts/319/show       200      397219    101.5    103.6    39.2    27.6       0.2
+/companies/52/show       200      273804     96.4     96.6    39.3    27.3       0.1
+/settings                200      614579     94.3     96.0    41.2    23.9       0.2
+/contacts                200      420662     93.2    100.1    39.4    30.0       0.3
+/contacts/create         200      402016     91.7     96.0    42.6    27.6       0.1
+/companies/52            200      255521     82.0     87.8    32.1    18.9       0.0
+/profile                 200      186113     57.7     58.0    19.7    14.3       0.1
+/sales                   200      162886     55.3     55.6    19.5    12.8       0.1
+/changelog               200      148388     53.4     55.2    21.4    12.6       0.1
+/login                   200       63206     27.0     27.1    10.8     5.0       0.0
+POST /api/auth/login     200        4956     20.6     25.5    14.5     8.8       0.1
+```
+
+No single cause. By the profiler, before that merge: cold, `/` and `/contacts/319`: the port's pages and components 34 %, Markless rendering and its router 35 to 46 %, the
+port's queries and rows 8 to 11 %, garbage collection 4 to 7 %. Warm, Markless rendering and router are about half: documents of 0.4 to 1 MB, whose
+data is written into them a second time as state. Each page view also makes the Worker draw about six more, for the links on it.
+
+### Results in the Workers runtime
+
+With 835d8a68 merged:
+
+- The original's specs behind the gate: 15 passed, 3 skipped by the specs.
+- The nine scenarios: 9 of 9, the guard's rate limit lifted. Before the merge, with its real limit (120 a minute a visitor), 3 and 7 failed: pages
+  fetched ahead were refused.
+- `click-all.mjs`: every page, 394 controls, the deal dialogs with `--dialog` (without it the board's covered cards each wait 4 s). It calls page links
+  on `/contacts` and `/companies` and Save and Cancel on `/settings` blocked: it finds a control by its number, and that changes between two loads.
+  Pressed by name, the next-page link, Save and Cancel answer. On `/settings` it says the same of the Node build.
+- `speed.mjs`: no request refused with `RATE=600`. A page view asks the Worker about 7 times (6.6 over eight views); the board asks 7 times for records
+  on each visit since 835d8a68, so its dialogs open in 30 to 200 ms.
+
+With df6dd0b9 merged after that: server tests, specs (15 passed, 3 skipped) and scenarios (9 of 9) again the same; `board-moves.mjs` all well; 141 controls
+clicked again (`/`, `/deals`, `/contacts/17/show`, the phone's pages). Processor time was not measured again.
+
+Page changes on this machine, medians of five runs of `speed.mjs` this day: after a pause 88 ms before 835d8a68, then 211, 172, 169, and 282 with
+df6dd0b9; at once 134, then 200, 152, 72, 245. Why they became slower after 835d8a68 was not looked into.
+
+### Found on the way
+
+After one card was moved no second one could be dragged, on Node as on Workers: `settle` in `lib/deal-drag.ts` waited for a promise that did not end.
+Gone with df6dd0b9: three cards one after another, and `board-moves.mjs`. No Markless fault was proven.

@@ -17,14 +17,14 @@ import { activeSales } from '../lib/sales.ts';
 import { CurrencyPicker } from '../components/settings/currency-picker.tsrx';
 import { ListEditor } from '../components/settings/list-editor.tsrx';
 import { PipelineToggle } from '../components/settings/pipeline-toggle.tsrx';
-import { getList, identity, isMobile, kept, updateConfiguration } from '../lib/data.ts';
+import { identity, isMobile, kept, updateConfiguration } from '../lib/data.ts';
 import { deleted } from '../lib/deleted.ts';
 import { field } from '../lib/forms.ts';
 import { notify } from '../lib/notify.ts';
 import { keep } from '../lib/page-memory.ts';
 import { pictureFromForm } from '../lib/picture.ts';
 import { detached, refresh } from '../lib/refresh.ts';
-import { inUseError, readItems } from '../lib/settings-form.ts';
+import { dealsAhead, dealsInUse, inUseError, readItems, showTitle } from '../lib/settings-form.ts';
 import { settingsView } from '../lib/settings-view.ts';
 import { button, card, cardContent, dialog, formLabel, input, separator } from '../lib/ui.ts';
 import { TagDialog } from '../components/tag-dialog.tsrx';
@@ -54,17 +54,17 @@ export default function Settings({ url }: PageProps) @{
 	let saving = state(false);
 	let error = state('');
 	const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
-	const save = async (event: SubmitEvent) => {
+	const save = (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const dealStages = readItems(form, 'dealStages');
 		const dealCategories = readItems(form, 'dealCategories');
-		const deals = (await getList('deals', { pagination: { page: 1, perPage: 1000 } })).data;
-		error = inUseError(dealStages, deals, 'stage', 'stages') || inUseError(dealCategories, deals, 'categories', 'categories');
-		if (error) return;
-		saving = true;
 		detached(async () => {
 			try {
+				const deals = await dealsInUse();
+				error = inUseError(dealStages, deals, 'stage', 'stages') || inUseError(dealCategories, deals, 'categories', 'categories');
+				if (error) return;
+				saving = true;
 				const [lightLogo, darkLogo] = await Promise.all([pictureFromForm(form, 'lightModeLogo'), pictureFromForm(form, 'darkModeLogo')]);
 				await updateConfiguration({
 					title: field(form, 'title'),
@@ -79,6 +79,8 @@ export default function Settings({ url }: PageProps) @{
 					noteStatuses: readItems(form, 'noteStatuses', true),
 				});
 				keep(DEFAULTS, false);
+				showTitle(field(form, 'title'));
+				saving = false;
 				notify('crm.settings.saved');
 				await refresh();
 			} catch {
@@ -101,7 +103,7 @@ export default function Settings({ url }: PageProps) @{
 		} @else {
 		<Layout path={url.pathname} me={page.me}>
 			<span style="display: contents;" onTagsaved={() => void refresh()}>
-			<form onSubmit={save}>
+			<form onSubmit={save} attach={dealsAhead}>
 				<div class="flex gap-8 mt-4 pb-20">
 					<nav class="hidden md:block w-48 shrink-0">
 						<div class="sticky top-4 space-y-1">

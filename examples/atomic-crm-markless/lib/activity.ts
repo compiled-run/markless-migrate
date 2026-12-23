@@ -35,9 +35,9 @@ export async function activityPage(meId: number, perPage: number, companyId?: nu
 	const saleIds = [...new Set(rows.map((r) => r.sales_id).filter((id) => id != null && id !== meId))];
 	const contactIds = [...new Set(rows.flatMap((r) => (r.contact_note ? [r.contact_note.contact_id] : [])))];
 	const dealIds = [...new Set(rows.flatMap((r) => (r.deal_note ? [r.deal_note.deal_id] : [])))];
-	const [sales, contacts, deals] = await Promise.all([getMany('sales', saleIds), getMany('contacts', contactIds), getMany('deals', dealIds)]);
-	const companyIds = [...new Set([...rows.map((r) => r.company_id), ...deals.map((d) => d.company_id)].filter((id) => id != null))];
-	const companies = await getMany('companies', companyIds);
+	// A deal note's row names its deal's company, so no reading waits for another.
+	const companyIds = [...new Set(rows.map((r) => r.company_id).filter((id) => id != null))];
+	const [sales, contacts, deals, companies] = await Promise.all([getMany('sales', saleIds), getMany('contacts', contactIds), getMany('deals', dealIds), getMany('companies', companyIds)]);
 	const by = (list: Row[]) => new Map(list.map((r) => [r.id, r]));
 	const saleById = by(sales);
 	const contactById = by(contacts);
@@ -68,5 +68,5 @@ export async function activityPage(meId: number, perPage: number, companyId?: nu
 			lines.push({ ...base, kind: 'deal', dealId: r.deal.id, dealName: r.deal.name });
 		}
 	}
-	return { lines: lines.map((line, i) => ({ ...line, last: i === lines.length - 1 })), total: page.total, phone };
+	return { lines: lines.map((line, i) => ({ ...line, last: i === lines.length - 1 })), total: page.total, phone, shown: perPage };
 }

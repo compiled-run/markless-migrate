@@ -54,11 +54,14 @@ export function withdraw(id: number): void {
 /** ra-core's word on a form submitted with an error in it (useNotifyIsFormInvalid). */
 export const notifyInvalid = (): void => {
 	notify('ra.message.invalid_form', { type: 'error' });
-	// The form library puts the focus into the first field that is wrong; they are marked once the state is drawn.
-	setTimeout(() => {
-		const fields = [...document.querySelectorAll<HTMLElement>('[aria-invalid="true"]')].filter((field) => field.getClientRects().length);
-		fields[0]?.focus();
-	}, 50);
+	// The form library puts the focus into the first field that is wrong. One marked before the press has it in the next frame (a
+	// note's field shrinks without it), one marked by it once that is drawn.
+	const focus = () => {
+		const wrong = [...document.querySelectorAll<HTMLElement>('[aria-invalid="true"]')].find((field) => field.getClientRects().length);
+		if (wrong !== document.activeElement) wrong?.focus();
+	};
+	requestAnimationFrame(focus);
+	setTimeout(focus, 50);
 };
 
 /** The toast went away (closed, timed out, or the page left): an undoable change is sent now. */
@@ -86,11 +89,14 @@ export const focusBack = (): void => {
 	}, 50);
 };
 
+/** A picture of the messages of the page left, until the next page has drawn them. */
+let still: HTMLElement | undefined;
 /** A toaster just shown takes the toasts still open (behaviour on its element). */
 export const replayToasts = (el: HTMLElement) => {
 	// A new message slides in (sonner's `data-mounted`); those of the page before are there already.
 	const since = performance.now();
 	new MutationObserver((changes) => {
+		if (still && el.querySelector('[data-sonner-toast]')) still.remove();
 		if (performance.now() - since < 150) return;
 		for (const { addedNodes } of changes)
 			for (const node of addedNodes) {
@@ -105,4 +111,17 @@ export const replayToasts = (el: HTMLElement) => {
 		if (!el.contains(event.relatedTarget as Node | null)) before = event.relatedTarget as Element | null;
 	});
 	for (const toast of live.values()) el.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail: toast }));
+	return () => {
+		const list = live.size ? el.querySelector('[data-sonner-toaster]') : null;
+		still?.remove();
+		if (!list) return;
+		still = document.createElement('div');
+		still.setAttribute('aria-hidden', 'true');
+		still.inert = true;
+		still.append(list.cloneNode(true));
+		document.body.append(still);
+		// Should the next page have none.
+		const mine = still;
+		setTimeout(() => mine.remove(), 500);
+	};
 };

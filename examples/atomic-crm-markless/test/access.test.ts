@@ -1,5 +1,5 @@
 // Who may write what, and what the file store takes and serves: the routes themselves, called as the server calls them,
-// on SQLite by default or on the empty Postgres database TEST_DATABASE_URL names. The rules are the original's
+// on SQLite by default, on the empty Postgres database TEST_DATABASE_URL names, or on a local D1 (TEST_D1=1). The rules are the original's
 // (supabase/schemas/05_policies.sql, 06_grants.sql, 07_storage.sql, functions/*); LOG "Who may write what".
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
@@ -12,7 +12,7 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? `file:${join(mkdtemp
 process.env.ATOMIC_BLOCK_OUTSIDE = '1';
 delete process.env.ATOMIC_E2E;
 
-const { db } = await import('../server/db.ts');
+const { db } = await import('#db');
 const { ddl } = await import('../server/schema.ts');
 const { signIn, SESSION_COOKIE } = await import('../server/auth.ts');
 const upload = (await import('../api/files.post.ts')).default;
@@ -217,4 +217,18 @@ describe('the file store', () => {
 		expect(res.status).toBe(404);
 		SAFE(res);
 	});
+});
+
+it.runIf(process.env.TEST_D1)('on D1, a picture larger than a row holds is refused as too large; one that fits is kept whole', async () => {
+	const picture = (size: number) => {
+		const bytes = new Uint8Array(size).fill(7);
+		bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+		return bytes;
+	};
+	expect((await call(upload, 'member', '/api/files', {}, picture(2_100_000))).status).toBe(413);
+	const kept = await call(upload, 'member', '/api/files', {}, picture(1_900_000));
+	expect(kept.status).toBe(201);
+	const { path } = (await kept.json()) as { path: string };
+	const served = new Uint8Array(await (await call(serve, 'nobody', `/api/files/${path}`, { id: path })).arrayBuffer());
+	expect(Buffer.compare(served, picture(1_900_000))).toBe(0);
 });
