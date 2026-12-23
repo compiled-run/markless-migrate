@@ -1,6 +1,7 @@
 import { database } from './db.ts';
 
-export type Head = { title: string; ogTitle: string; description: string };
+type Words = { title: string; ogTitle: string; description: string };
+export type Head = Words & { image: string; width: number; height: number };
 const SITE = {
 	title: 'NextFaster',
 	ogTitle: 'NextFaster',
@@ -8,7 +9,16 @@ const SITE = {
 };
 
 /** The original's metadata of each page: a category has a title of its own; a shelf and a product only one for link previews. */
-export async function headFor(pathname: string): Promise<Head> {
+export async function headFor(url: URL): Promise<Head> {
+	const words = await wordsFor(url.pathname);
+	// A page with a card of its own has a title of its own for it.
+	if (words.ogTitle === words.title)
+		return { ...words, image: url.origin + '/opengraph-image.png', width: 1568, height: 788 };
+	const image = url.origin + '/api/preview?of=' + encodeURIComponent(url.pathname);
+	return { ...words, image, width: 1200, height: 630 };
+}
+
+async function wordsFor(pathname: string): Promise<Words> {
 	const parts = pathname
 		.split('/')
 		.filter(Boolean)
@@ -19,9 +29,14 @@ export async function headFor(pathname: string): Promise<Head> {
 				return part;
 			}
 		});
-	if (pathname === '/order') return { ...SITE, title: 'Order | NextFaster', ogTitle: 'Order' };
+	if (pathname === '/order')
+		return { ...SITE, title: 'Order | NextFaster', ogTitle: 'Order | NextFaster' };
 	if (pathname === '/order-history')
-		return { ...SITE, title: 'Order History | NextFaster', ogTitle: 'Order History' };
+		return {
+			...SITE,
+			title: 'Order History | NextFaster',
+			ogTitle: 'Order History | NextFaster',
+		};
 	if (parts[0] !== 'products') return SITE;
 	const db = await database();
 	if (parts.length === 2) {
