@@ -60,7 +60,11 @@ const currentPath = () => {
 
 
 // Colour mode: the three-way toggle, the code blocks' Prism colours and the themed images.
+// ?docusaurus-theme=dark in the address of the first page is the choice, and not saved, until the reader makes one.
+const asked = new URLSearchParams(window.location.search).get('docusaurus-theme');
+let addressChoice: Choice = (asked === 'light' || asked === 'dark') && !(window as Window & { __mmColorModeAt?: number }).__mmColorModeAt ? asked : null;
 function choice(): Choice {
+	if (addressChoice) return addressChoice;
 	const saved = storage()?.getItem(THEME_KEY);
 	return saved === 'light' || saved === 'dark' ? saved : null;
 }
@@ -172,6 +176,7 @@ let codeDark = false;
 function cycleColorMode(): void {
 	const current = choice();
 	const next: Choice = current === null ? 'light' : current === 'light' ? 'dark' : null;
+	addressChoice = null;
 	if (next) storage()?.setItem(THEME_KEY, next);
 	else storage()?.removeItem(THEME_KEY);
 	applyColorMode(next);
@@ -280,14 +285,16 @@ function selectTab(tab: HTMLElement): void {
 	if (!container || tab.getAttribute('aria-selected') === 'true') return;
 	const value = tabValue(tab);
 	const info = tabsHint(container);
+	const key = queryKey(info);
 	const top = tab.getBoundingClientRect().top;
-	if (info?.groupId) {
-		storage()?.setItem(TAB_KEY(info.groupId), value);
-		for (const other of document.querySelectorAll('.theme-tabs-container')) {
-			const otherInfo = tabsHint(other);
-			if (otherInfo?.groupId === info.groupId && otherInfo.values.includes(value)) selectInContainer(other, value);
-		}
-	} else selectInContainer(container, value);
+	if (info?.groupId) storage()?.setItem(TAB_KEY(info.groupId), value);
+	selectInContainer(container, value);
+	// The groups with the same id follow, and those that read the same name in the address.
+	for (const other of document.querySelectorAll('.theme-tabs-container')) {
+		const otherInfo = tabsHint(other);
+		if (other === container || !otherInfo?.values.includes(value)) continue;
+		if ((info?.groupId && otherInfo.groupId === info.groupId) || (key && queryKey(otherInfo) === key)) selectInContainer(other, value);
+	}
 	// Panels of the same group above it changed height too; the pressed tab stays where it was on the screen.
 	const moved = tab.getBoundingClientRect().top - top;
 	if (moved) {
@@ -295,7 +302,6 @@ function selectTab(tab: HTMLElement): void {
 		window.scrollBy({ left: 0, top: moved });
 		tabScroll = window.scrollY !== from;
 	}
-	const key = queryKey(info);
 	if (key) {
 		const url = new URL(window.location.href);
 		url.searchParams.set(key, value);
@@ -1472,6 +1478,7 @@ function pageInit(navigation?: Event): void {
 	initImageZoom();
 	startYoutube();
 	initColorGenerator((mode) => {
+		addressChoice = null;
 		storage()?.setItem(THEME_KEY, mode);
 		applyColorMode(mode);
 	});
