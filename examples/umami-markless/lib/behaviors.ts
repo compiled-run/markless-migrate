@@ -54,20 +54,10 @@ export const focusWhen =
 
 /**
  * An open dialog has the keyboard: its first field, or the dialog itself. Closed, it gives it back to what had it before.
- * Closed by Escape or a press beside it, it says so (`dismissed`).
  */
 export const dialogFocus = (open: boolean) => (element: HTMLElement) => {
 	let before: HTMLElement | null = null;
-	let asked = false;
-	const back = element.closest<HTMLElement>('.dialog-back');
-	const observer = new MutationObserver(() =>
-		requestAnimationFrame(() => {
-			if (asked && back?.hidden) element.dispatchEvent(new CustomEvent('dismissed'));
-		}),
-	);
-	if (back) observer.observe(back, { attributeFilter: ['hidden'] });
 	const update = (now: boolean) => {
-		asked = now;
 		if (now) {
 			before = document.activeElement as HTMLElement | null;
 			requestAnimationFrame(() => {
@@ -85,7 +75,25 @@ export const dialogFocus = (open: boolean) => (element: HTMLElement) => {
 		});
 	};
 	if (open) update(true);
-	return { update, destroy: () => observer.disconnect() };
+	return { update };
+};
+
+/** A press that begins and ends beside the dialog, on the dark behind it, says so (`beside`). */
+export const besidePress = (back: HTMLElement) => {
+	let began = false;
+	const down = (event: PointerEvent) => {
+		began = event.target === back && event.button === 0;
+	};
+	const up = (event: PointerEvent) => {
+		if (began && event.target === back) back.dispatchEvent(new CustomEvent('beside'));
+		began = false;
+	};
+	back.addEventListener('pointerdown', down);
+	back.addEventListener('pointerup', up);
+	return () => {
+		back.removeEventListener('pointerdown', down);
+		back.removeEventListener('pointerup', up);
+	};
 };
 
 /** Tells an element (`opened`) each time what it is in opens, and when it is open from the start. */

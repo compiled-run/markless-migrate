@@ -25,7 +25,7 @@ export function Shell({ shell, search = '', children }: { shell: ShellView; sear
 	<div class="h-screen grid cols rows" style="--cols:1fr;--cols-lg:auto 1fr;--rows:auto 1fr;--rows-lg:1fr" data-team={shell.teamId} data-search={search} attach={rememberTeam}>
 		<div class="p-3 flex lg:hidden flex-row items-center gap-[var(--zen-gap)]">
 			<div class="bg-surface-sunken rounded-[var(--zen-radius)] grid" style="grid-template-columns:auto 1fr;flex-grow:1">
-				<modal.root>
+				<modal.root onChange={() => {}}>
 					<modal.trigger class={button('default')} aria-label="Menu"><lucide.menu class="w-4 h-4" /></modal.trigger>
 					<modal.backdrop class="dialog-back" style="justify-content:flex-start;padding:0">
 						<modal.content class="sheet-box bg-surface border-edge shadow-xl border-r h-full p-6 overflow-auto outline-none" style="--from:-100% 0;width:24rem;max-width:100dvw" aria-label="Menu">

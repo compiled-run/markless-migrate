@@ -70,7 +70,7 @@ function FilterForm({ onApply, onClose }: { onApply: () => void; onClose: () => 
 			<tabs.content value="event-properties" class={PANEL}><PropertyFilters source="event" /></tabs.content>
 			<tabs.content value="session-data" class={PANEL}><PropertyFilters source="session" /></tabs.content>
 		</tabs.root>
-		<div class="flex flex-row justify-between items-center gap-[var(--zen-gap)]">
+		<div class="filter-foot flex flex-row justify-between items-center gap-[var(--zen-gap)]">
 			<button type="button" class={button()} onClick={() => {
 				form.rows = [];
 				form.segment = '';

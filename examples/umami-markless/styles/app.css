@@ -441,6 +441,18 @@ select:is(:-webkit-autofill, :autofill):focus {
 	.dialog-back[hidden] .sheet-box {
 		translate: var(--from);
 	}
+	/* On a phone a dialog is the whole screen: it fades in where it stands. */
+	@media (max-width: 768px) {
+		.dialog-box {
+			transition: opacity 0.3s ease;
+		}
+		@starting-style {
+			.dialog-back:not([hidden]) .dialog-box[role='dialog'] {
+				scale: 1;
+				opacity: 0;
+			}
+		}
+	}
 }
 .dialog-back {
 	position: fixed;
@@ -471,6 +483,8 @@ select:is(:-webkit-autofill, :autofill):focus {
 		height: 100%;
 		min-width: 0;
 		max-height: 100%;
+		border: 0;
+		border-radius: 0;
 	}
 }
 .toast-row {
@@ -885,20 +899,41 @@ select:is(:-webkit-autofill, :autofill):focus {
 .filter-names {
 	margin-right: 1.5rem;
 }
+.filter-add-row {
+	display: none;
+}
+/* Over the dialog's edge, not cut off by it. */
+.add-menu {
+	position: fixed;
+	margin-block: 4px;
+	max-height: 75dvh;
+}
+.add-menu [role='group']:not(:last-child) {
+	margin-bottom: 20px;
+}
 @media (max-width: 767px) {
 	.filter-form {
 		width: auto;
 		max-height: none;
+		flex: 1;
+	}
+	.filter-foot {
+		padding-bottom: 16px;
+	}
+	.filter-nothing {
+		align-items: flex-start;
+		padding-top: 24px;
 	}
 	.filter-columns {
 		grid-template-columns: 1fr;
 		row-gap: 1.5rem;
 	}
 	.filter-names {
-		margin: 0;
-		border: 0;
-		max-height: 40dvh;
-		overflow-y: auto;
+		display: none;
+	}
+	.filter-add-row {
+		display: flex;
+		align-items: flex-start;
 	}
 }
 .full-view {

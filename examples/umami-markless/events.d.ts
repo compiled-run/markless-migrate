@@ -4,7 +4,7 @@ import type { Marker } from './lib/chart.ts';
 declare global {
 	interface GlobalEventHandlersEventMap {
 		followed: CustomEvent<string>;
-		dismissed: CustomEvent;
+		beside: CustomEvent;
 		settled: CustomEvent;
 		moved: CustomEvent<string>;
 		opened: CustomEvent<void>;

@@ -1,5 +1,5 @@
 import type { Children } from '@markless/core';
-import { element, state } from '@markless/core';
+import { computed, element, state } from '@markless/core';
 import { lucide } from '@markless/ui';
 import type { GridView } from '../server/grid.ts';
 import { openRowMenu, stepMenu } from '../lib/row-menu.ts';
@@ -18,10 +18,12 @@ const NO_PAGER = { records: '', pages: '', page: 1, first: true, last: true };
 /** The original's DataGrid: search, table or cards, pages; `bare` is the table and its pages alone. What a row offers is told by its action's and the row's id. */
 export function Grid({ grid, onAction, bare = false, children }: { grid: GridView; bare?: boolean; onAction?: (pressed: { action: string; row: string; button?: HTMLElement }) => void; children?: Children }) @{
 	let chosen = state('');
+	// Named: handed on as `grid.search` it is undefined in the field (umami-LOG.md, finding 66)
+	const search = computed(() => grid.search);
 	const menu = element<HTMLDivElement>();
 	<div class="flex flex-col gap-4" style={bare ? undefined : 'min-height:300px'} data-grid data-cards={grid.cards ? '' : undefined}>
 		<div class="flex flex-row flex-wrap items-center gap-[var(--zen-gap)]" hidden={bare}>
-			<div class="grid-search" hidden={!grid.canSearch}><SearchField value={grid.search} /></div>
+			<div class="grid-search" hidden={!grid.canSearch}><SearchField value={search} /></div>
 			<div class="grid-actions flex flex-row items-center gap-[var(--zen-gap)]">{children}<CardsButton /></div>
 		</div>
 		<div style="display:grid;grid-template-columns:minmax(0, 1fr);overflow-x:auto" hidden={!!grid.empty} onClick={(event: MouseEvent) => {
