@@ -397,6 +397,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 76 | 21:52-22:25 | `/settings/profile/password`, with iPhone taps (34 min, the machine busy; both roles): red | - | Signed in: difference 6 only (recorded). Signed out it is the sign-in page: the passkey (difference 2) and difference 6. Nothing to fix in the port. |
 | 77 | 22:25-22:47 | `/settings/profile/password/create`, with iPhone taps (21 min, both roles): signed in **green**; signed out red | - | Signed out it is the sign-in page: the passkey (difference 2) and difference 6. Nothing to fix in the port. |
 | 78 | 22:47-23:16 | `/settings/profile/change-email`, with iPhone taps (30 min, both roles): red | - | Signed in: difference 6 only (recorded). Signed out: the sign-in page, differences 2 and 6. Nothing to fix in the port; the settings pages are through on SQLite. |
+| 79 | 23:16-23:48 | `/users/kody/notes/d27a197e/edit`, with iPhone taps (32 min, both roles): red | - | "Required", Reset and "Remove image" of the earlier iterations are gone. Signed out: the sign-in page, differences 2 and 6. Signed in: difference 6 (recorded) and one new finding: Logout from this page writes `MARKLESS_PRERENDER_BRANCH_MISSING` to the console twice; the visitor is signed out as should be. The same on published 0.25.0, so not from the fixes: Markless limitation 14. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -561,6 +562,10 @@ by their Close button.
    anyone who types on meets it. Not worked around in the port. Fix: `fix/swap-keeps-typing` (8e0a9ad85, no PR, not released): a field edited after the
    navigation was asked for keeps what it holds, and its caret; one edited before still shows the server's value, as Markless means
    it. A browser test fails before it and passes after.
+14. **An `@if` inside one that closes in the same write throws**: `MARKLESS_PRERENDER_BRANCH_MISSING`, with nothing wrong on the screen. Logout makes the
+   edit page ask for its data again; the answer has none, so `@if (page.data)` and the `@if (page.data.note)` inside it change together, and the inner one,
+   whose content the browser has to run, looks for its place in a page that no longer has it. Neutral repro: those two conditions over one
+   async `computed`, a component with state in the inner one. Fix: `fix/inner-if-of-a-closing-if` (being tested).
 
 ## markless-migrate problems found
 
