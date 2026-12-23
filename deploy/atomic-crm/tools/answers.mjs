@@ -133,6 +133,17 @@ for (const [route, name] of [['/login', 'Sign in'], ['/forgot-password', 'Reset 
 	await go('Dashboard', 'nav a[href="/"]', 150);
 	await page.context().close();
 }
+// A note, really saved: when it is in the list, that it stays there, and that the field is empty again.
+for (const [where, route, box] of [['a contact', '/contacts/319/show', 'main'], ['a deal', '/deals/30/show', '[data-slot="dialog-content"]']]) {
+	const page = await open(route, { rest: 2500 });
+	const text = `Said ${Date.now()}`;
+	const field = page.locator(`${box} textarea`).first();
+	await field.fill(text);
+	await page.evaluate(([box, text]) => (window.__note = [box, text]), [box, text]);
+	const seen = await looks(page, () => String([...document.querySelectorAll(`${window.__note[0]} p, ${window.__note[0]} .note-content, ${window.__note[0]} [data-note]`)].some((el) => el.textContent.includes(window.__note[1]))), () => page.locator(box).getByRole('button', { name: 'Add this note' }).click(), 3000);
+	say(seen.length === 2 && seen[1][1] === 'true' && seen[1][0] < 750 && (await field.inputValue()) === '', `a note added to ${where}: there once, and stays`, told(seen));
+	await page.context().close();
+}
 {
 	const page = await open('/contacts/319/notes/189', { rest: 1500 });
 	const at = async (route, selector, path) => {

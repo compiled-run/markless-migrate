@@ -23,6 +23,7 @@ const remove = (await import('../api/rest/[resource].delete.ts')).default;
 const createUser = (await import('../api/functions/v1/users.post.ts')).default;
 const patchUser = (await import('../api/functions/v1/users.patch.ts')).default;
 const merge = (await import('../api/functions/v1/merge_contacts.post.ts')).default;
+const note = (await import('../api/functions/v1/add_note.post.ts')).default;
 const move = (await import('../api/functions/v1/move_deal.post.ts')).default;
 const resetPassword = (await import('../api/functions/v1/update_password.patch.ts')).default;
 const signUp = (await import('../api/auth/signup.post.ts')).default;
@@ -178,6 +179,28 @@ const SAFE = (res: Response) => {
 	expect(res.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'");
 };
 const get = (id: string) => serve({ params: { id }, request: new Request(`http://crm.test/api/files/${id}`), url: new URL(`http://crm.test/api/files/${id}`) } as any);
+
+describe('a note added', () => {
+	const add = (who: Who, body: unknown) => call(note, who, '/x', {}, body);
+	it('is for signed-in users, and takes its contact along; one that fails changes neither', async () => {
+		const contact = (await (await rest(insert, 'admin', 'contacts', '', { first_name: 'Ann', last_name: 'Lee', status: 'cold' })).json())[0];
+		const one = { contact_id: contact.id, text: 'Called', date: '2026-12-01T10:00:00.000Z', status: 'hot', sales_id: ids.member };
+		const now = async () => {
+			const row = (await db().get<{ status: string; last_seen: string }>('select status, last_seen from contacts where id = ?', [contact.id]))!;
+			const notes = Number((await db().get<{ n: number }>('select count(*) as n from contact_notes where contact_id = ?', [contact.id]))!.n);
+			return [row.status, row.last_seen && new Date(row.last_seen).toISOString(), notes];
+		};
+		const before = await now();
+		for (const who of ['nobody', 'disabled'] as const) expect((await add(who, { resource: 'contact_notes', note: one })).status, who).toBe(401);
+		expect((await add('member', { resource: 'sales', note: one })).status).toBe(400);
+		expect((await add('member', { resource: 'contact_notes', note: { ...one, contact_id: 999_999 } }).then((answer) => answer.ok, () => false))).toBe(false);
+		expect(Number((await db().get<{ n: number }>('select count(*) as n from contact_notes where contact_id = 999999'))!.n)).toBe(0);
+		expect(await now()).toEqual(before);
+		const answer = await add('member', { resource: 'contact_notes', note: one });
+		expect([answer.status, (await answer.json()).text]).toEqual([201, 'Called']);
+		expect(await now()).toEqual(['hot', '2026-12-01T10:00:00.000Z', 1]);
+	});
+});
 
 describe('a deal moved on the board', () => {
 	const deals: Record<string, number> = {};

@@ -12,7 +12,7 @@ import { MobileLayout } from '../../../components/mobile/layout.tsrx';
 import { NoteItem } from '../../../components/note-item.tsrx';
 import { SelectField } from '../../../components/select-field.tsrx';
 import { contact } from '../../../server/pages.ts';
-import { create, update } from '../../../lib/data.ts';
+import { addNote } from '../../../lib/data.ts';
 import { deleted } from '../../../lib/deleted.ts';
 import { field, fromLocalInput, toLocalInput } from '../../../lib/forms.ts';
 import { notify, notifyInvalid } from '../../../lib/notify.ts';
@@ -32,7 +32,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 	let saving = state(false);
 	const contactId = Number(params.id);
 
-	const addNote = async (event: SubmitEvent) => {
+	const submitNote = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
@@ -45,10 +45,9 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 		try {
 			const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
 			const status = field(form, 'status') || null;
-			await create('contact_notes', { contact_id: contactId, text, date, status, sales_id: page.me.id, attachments: [] });
+			await addNote('contact_notes', { contact_id: contactId, text, date, status, sales_id: page.me.id, attachments: [] });
 			form.reset();
 			notify('resources.notes.added');
-			await update('contacts', contactId, { last_seen: date, ...(status ? { status } : {}) });
 		} finally {
 			saving = false;
 		}
@@ -97,7 +96,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 									}
 								</div>
 								<div class="mt-4">
-									<form onSubmit={addNote}>
+									<form onSubmit={submitNote}>
 										<div class="space-y-3">
 											<div class="space-y-2">
 												<div data-slot="form-item" class="grid gap-2" role="group">

@@ -158,6 +158,11 @@ export async function mergeContacts(loserId: number, winnerId: number): Promise<
 	return (await request('/api/functions/v1/merge_contacts', { method: 'POST', body: JSON.stringify({ loserId, winnerId }) })).body;
 }
 
+/** A note, with what adding it changes in its contact or deal. */
+export async function addNote(resource: 'contact_notes' | 'deal_notes', note: Row): Promise<Row> {
+	return (await request('/api/functions/v1/add_note', { method: 'POST', body: JSON.stringify({ resource, note }) })).body;
+}
+
 /** A deal put in `stage`, in the place of the deal `at` (none: after the last). */
 export async function moveDeal(dealId: number, stage: string, at: number | null): Promise<void> {
 	await request('/api/functions/v1/move_deal', { method: 'POST', body: JSON.stringify({ dealId, stage, at }) });

@@ -11,6 +11,9 @@ import { controlOf } from './focus.ts';
 
 const PORTAL = '[data-base-ui-portal]';
 
+/** Popups on their way out, at the end of the body. Kept through page changes: closed, a deal's dialog is still fading as the
+ * board's page is put in place. */
+const leavers = new Set<HTMLElement>();
 /** What stands in the place of each popup carried to the end of the body. */
 const placeOf = new WeakMap<Element, Comment>();
 /** What a popup says by an event of its own to the elements around its component. */
@@ -317,7 +320,6 @@ export const popups = (_el: HTMLElement) => {
 	};
 	/** A popup an `@if` took out of the page is put back at the end of the body, where the original has its popups, until its
 	 * closing animation is over. */
-	const leavers = new Set<HTMLElement>();
 	const playExit = (portal: HTMLElement) => {
 		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
 		if (!parts.length) return remove(portal);
@@ -591,7 +593,6 @@ export const popups = (_el: HTMLElement) => {
 		for (const el of hidden) el.removeAttribute('aria-hidden');
 		hidden = [];
 		for (const done of [...closing.values()]) done();
-		for (const portal of leavers) remove(portal);
 		for (const portal of places.values()) remove(portal);
 	};
 };

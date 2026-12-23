@@ -794,7 +794,12 @@ Later than the original, of all 122:
 - **Edit** on a contact, a company and a deal: a round trip, where the original has the record already. The form is now asked for as soon as its page rests
   (`askedAhead` in `lib/at-once.ts`).
 - **Back to the list** from a company: a round trip when pressed at once.
-- "A note added" does not end on either side of a measurement in which nothing may be saved; really saved it is in `tools/answers.mjs`.
+- "A note added" does not end in this measurement, in which nothing is saved on either side. Really saved, on the port, it took 929 ms where the original's
+  shows after 625: the note, then its contact, then the page read again, one after another. It is one request now, `POST /api/functions/v1/add_note`, in one
+  transaction: 632 ms on a contact, 647 on a deal (`tools/answers.mjs`, which had no test of it).
+
+With nothing added (0 ms), a deal's dialog was cut off as it closed instead of fading: the board's page was there after 30 ms and took it away. It fades now,
+in 117 to 144 ms.
 
 The phone's search and filter sheets had lost their slide in the rewrite; they have it again (466 and 265 ms, as the original's).
 

@@ -6,7 +6,7 @@ import { getById, likeSql, list, shapeRow } from './rest.ts';
 import { RESOURCES } from './resources.ts';
 import { textRank } from './rank.ts';
 import { queryWords } from './search.ts';
-import { categoriesOf, prepareUpdate, rowsById, type Prepared } from './write.ts';
+import { categoriesOf, insertRows, prepareUpdate, rowsById, type Prepared } from './write.ts';
 
 // ---------- activity_log ----------
 
@@ -174,6 +174,19 @@ export async function mergeContacts(db: Db, loserId: number, winnerId: number, s
 		await tx.run('delete from contact_tags where contact_id = ?', [loserId]);
 		await tx.run('delete from contacts where id = ?', [loserId]);
 		return { success: true, winnerId };
+	});
+}
+
+// ---------- a note added ----------
+
+/** A note and what the original's form then changes in its record, together: a contact was last seen at the note's date and has
+ * its status, if one was chosen; a deal is updated. The original sends the two one after the other. */
+export async function addNote(db: Db, resource: 'contact_notes' | 'deal_notes', note: Row, sale: Sale): Promise<Row> {
+	return db.tx(async (tx) => {
+		const [saved] = await insertRows(tx, resource, note, sale);
+		const [records, id, fields] = resource === 'contact_notes' ? ['contacts', note.contact_id, { last_seen: note.date, ...(note.status ? { status: note.status } : {}) }] as const : ['deals', note.deal_id, {}] as const;
+		await (await prepareUpdate(tx, records, new URLSearchParams({ id: `eq.${Number(id)}` }), fields, sale)).write();
+		return saved!;
 	});
 }
 

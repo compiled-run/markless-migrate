@@ -13,7 +13,7 @@ import { SaveIcon } from '../icons/save.tsrx';
 import { TrashIcon } from '../icons/trash.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { askedAhead } from '../../lib/at-once.ts';
-import { create, getList, update } from '../../lib/data.ts';
+import { addNote, getList, update } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
 import { notify, notifyInvalid } from '../../lib/notify.ts';
@@ -40,7 +40,7 @@ export function DealShow({ dealId }: { dealId: string }) @{
 	/** Deleted notes: their Undo is still to be had, and what was loaded has them yet. */
 	let gone = state<number[]>([]);
 	const notes = computed(() => page.view.notes.filter((note) => !gone.includes(note.id)));
-	const addNote = async (event: SubmitEvent) => {
+	const submitNote = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
@@ -52,10 +52,9 @@ export function DealShow({ dealId }: { dealId: string }) @{
 		saving = true;
 		try {
 			const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
-			await create('deal_notes', { deal_id: id, text, date, sales_id: page.me.id, attachments: [] });
+			await addNote('deal_notes', { deal_id: id, text, date, sales_id: page.me.id, attachments: [] });
 			form.reset();
 			notify('resources.notes.added');
-			await update('deals', id, {});
 		} finally {
 			saving = false;
 		}
@@ -194,7 +193,7 @@ export function DealShow({ dealId }: { dealId: string }) @{
 							<div class="m-4">
 								<div data-orientation="horizontal" role="none" data-slot="separator" class={separator('mb-4')}></div>
 								<div class="mt-4">
-								<form onSubmit={addNote}>
+								<form onSubmit={submitNote}>
 									<div class="space-y-3">
 										<div class="space-y-2">
 											<div data-slot="form-item" class="grid gap-2" role="group">
