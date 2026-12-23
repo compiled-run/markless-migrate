@@ -1,0 +1,10 @@
+node_modules/
+.output/
+.env
+.DS_Store
+.cache/
+src/generated/
+*.db
+*.db-*
+test-results/
+playwright-report/

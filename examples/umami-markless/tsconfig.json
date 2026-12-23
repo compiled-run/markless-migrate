@@ -1,0 +1,15 @@
+{
+	"contentMappers": [{ "package": "@tsrx/content-mapper", "extensions": [".tsrx"] }],
+	"tsrx": { "compiler": "@markless/compiler/editor" },
+	"compilerOptions": {
+		"jsx": "preserve",
+		"noEmit": true,
+		"allowImportingTsExtensions": true,
+		"resolveJsonModule": true,
+		"skipLibCheck": true,
+		"strict": false,
+		"paths": { "@/*": ["./src/*"] },
+		"types": ["vite/client", "node"]
+	},
+	"include": [".output/markless/types/routes.d.ts", "api", "document.tsrx", "middleware", "pages", "test", "vite.config.ts"]
+}
