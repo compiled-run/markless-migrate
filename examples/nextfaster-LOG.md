@@ -63,8 +63,9 @@ changes take turns through the browser's own lock, shared by all windows; presse
 
 **c. Speed.** See "Speed" below.
 
-**Looks.** Nine views at 1280 and 390 wide against the original (with its fonts working): seven have no differing pixel, the
-other two differ in under 0.01% (text smoothing). The words, links and pictures of 42 pages are the same but for the count below.
+**Looks.** Nine views at 1280 and 390 wide against the original (with its fonts working): three are the
+same to the pixel; the other six differ in 0.002 to 0.42% of their pixels, and by more than 10 of 255 levels in at most 0.012%. Repeated on
+the measured build. The words, links and pictures of 42 pages are the same but for the count below.
 
 **Feel.** The feel check (`--feel-quick`: desktop size, each page's first controls, 0 and 300 ms added to every request) on
 six kinds of page, beside the original:
