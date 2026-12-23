@@ -411,6 +411,9 @@ All commands from the repository root unless a `cd` says otherwise.
 | 86 | 04:45-04:56 | Postgres: `/login`, signed out, with iPhone taps (12 min): red | - | Only the passkey (difference 2), on its two ways in; difference 6 accepted as recorded; one request for the GitHub sign-in, as the original. |
 | 87 | 04:56-05:16 | Postgres: `/verify`, with iPhone taps (20 min): **green**, both roles | - | - |
 | 88 | 05:16-05:27 | Postgres: `/forgot-password`, signed out, with iPhone taps (11 min): **green** with difference 6 as recorded | - | - |
+| 89 | 05:27-05:51 | Postgres: `/settings/profile`, with iPhone taps (24 min, both roles): red | - | As on SQLite: the photo page the port does not have (difference 14: tapped on both phones, and "Change profile photo" then Back, which this time ended in an error of the browser tool, "Not attached to an active page": the race of iteration 75), and signed out the passkey. |
+| 90 | 05:51-06:21 | Postgres: `/settings/profile/password`, with iPhone taps (30 min, both roles): signed in **green** with difference 6 as recorded; signed out red | - | Signed out: only the passkey. |
+| 91 | 06:21-06:39 | Postgres: `/settings/profile/password/create`, with iPhone taps (18 min, both roles): signed in **green**; signed out red | - | Signed out: only the passkey. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
