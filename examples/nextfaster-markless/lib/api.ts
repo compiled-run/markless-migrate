@@ -116,8 +116,8 @@ export const signOut = () => inTurn(() => change<Visitor>('/api/sign-out', {}));
 
 export type Found = { slug: string; name: string; image_url: string | null; href: string };
 
-export async function find(text: string, signal: AbortSignal): Promise<Found[]> {
-	const response = await fetch(`/api/search?q=${encodeURIComponent(text)}`, { signal });
+export async function find(text: string): Promise<Found[]> {
+	const response = await fetch(`/api/search?q=${encodeURIComponent(text)}`);
 	if (!response.ok) throw new Error(`Search: ${response.status}`);
 	return response.json() as Promise<Found[]>;
 }
