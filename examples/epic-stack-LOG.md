@@ -406,6 +406,8 @@ All commands from the repository root unless a `cd` says otherwise.
 | 82 | 02:29-03:07 | `/users/kody/notes/new`, with iPhone taps (38 min, both roles): red | - | Ran through this time. Signed in: difference 6 only (three findings, recorded); the missing "Required" of iteration 50 is gone. Signed out: the sign-in page, differences 2 and 6. Nothing to fix in the port. |
 | 83 | 03:07-03:37 | `/users?search=kody`, with iPhone taps (30 min, a good part of it waiting for the machine): **green**, both roles | - | - |
 | 84 | 03:37-03:55 | `/users`, with iPhone taps (18 min): **green** with difference 6 as recorded, both roles | - | - |
+| 85 | 03:55-04:25 | `/onboarding` signed out (6 min), `/about` (17 min), `/does-not-exist`, with iPhone taps: **green**, every role | - | The SQLite round is through: nothing left to fix in the port. Still owed on the right build for SQLite: the routes of iterations 72 to 78, in the final `--all`. |
+| - | 04:25 | the Postgres round starts: 22 routes, one at a time | - | With `/settings/profile/connections` and `/onboarding/github`, which published Markless cannot pass (limitation 5). |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
