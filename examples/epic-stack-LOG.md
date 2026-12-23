@@ -408,6 +408,9 @@ All commands from the repository root unless a `cd` says otherwise.
 | 84 | 03:37-03:55 | `/users`, with iPhone taps (18 min): **green** with difference 6 as recorded, both roles | - | - |
 | 85 | 03:55-04:45 | `/onboarding` signed out (6 min), `/about` (17 min), `/does-not-exist`, with iPhone taps: **green**, every role | - | The SQLite round is through: nothing left to fix in the port. Still owed on the right build for SQLite: the routes of iterations 72 to 78, in the final `--all`. |
 | - | 04:45 | the Postgres round starts: 22 routes, one at a time | - | With `/settings/profile/connections` and `/onboarding/github`, which published Markless cannot pass (limitation 5). |
+| 86 | 04:45-04:56 | Postgres: `/login`, signed out, with iPhone taps (12 min): red | - | Only the passkey (difference 2), on its two ways in; difference 6 accepted as recorded; one request for the GitHub sign-in, as the original. |
+| 87 | 04:56-05:16 | Postgres: `/verify`, with iPhone taps (20 min): **green**, both roles | - | - |
+| 88 | 05:16-05:27 | Postgres: `/forgot-password`, signed out, with iPhone taps (11 min): **green** with difference 6 as recorded | - | - |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
