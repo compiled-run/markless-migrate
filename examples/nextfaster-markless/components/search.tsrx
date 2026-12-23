@@ -48,18 +48,25 @@ export function Search({ path, words }: { readonly path: string; readonly words:
 					onInput={(event) => {
 						const typed = event.currentTarget.value;
 						kept.write(typed, location.pathname);
+						const opens = !open;
 						open = typed.length > 0;
 						marked = -1;
-						loading = open;
+						loading = open && (opens || loading);
 						if (!open) return void (found = []);
+						// Between two answers "Loading..." is said only when the next is not there at once; else it flashes by on every key.
+						const late = setTimeout(() => {
+							if (field?.value === typed) loading = true;
+						}, 50);
 						// The last thing typed is the one shown, in whatever order the answers come.
 						void find(typed).then(
 							(items) => {
+								clearTimeout(late);
 								if (field?.value !== typed) return;
 								found = items;
 								loading = false;
 							},
 							() => {
+								clearTimeout(late);
 								if (field?.value === typed) loading = false;
 							},
 						);

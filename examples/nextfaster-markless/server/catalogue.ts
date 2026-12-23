@@ -183,7 +183,12 @@ async function searchNow(asked: string): Promise<Found[]> {
 	} else if (words.length === 0) rows = [];
 	else if (db.kind === 'postgres')
 		rows = await db.all(
-			`${FOUND} WHERE to_tsvector('english', p.name) @@ to_tsquery('english', $1) LIMIT 5`,
+			// All matches first, by the index on the names. With the LIMIT in the same query Postgres expects five to turn up
+			// soon and reads the whole table when they do not: 173 ms for a word nothing has, here 2 ms.
+			`WITH matches AS MATERIALIZED (
+				SELECT slug, name, image_url, subcategory_slug FROM products
+				WHERE to_tsvector('english', name) @@ to_tsquery('english', $1)
+			) ${FOUND.replace('FROM products p', 'FROM (SELECT * FROM matches LIMIT 5) p')}`,
 			[words.map((word) => `${word}:*`).join(' & ')],
 		);
 	else

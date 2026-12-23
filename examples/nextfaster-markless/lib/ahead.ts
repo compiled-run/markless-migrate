@@ -67,12 +67,21 @@ export function quickLinks(shell: HTMLElement): () => void {
 
 	const linkOf = (event: Event) =>
 		(event.target as Element).closest<HTMLAnchorElement>('a[href^="/"]');
-	const over = (event: Event) => {
-		const link = linkOf(event);
+	// Only a pointer that rests: one passing over a list of links should not load every page's pictures.
+	let resting: ReturnType<typeof setTimeout> | undefined;
+	const picturesFor = (link: HTMLAnchorElement | null) => {
 		for (const image of (link && picturesOf.get(link.pathname)) || [])
 			fetchPicture(pictureSet(image, 48));
 	};
-	shell.addEventListener('pointerover', over, { signal });
+	shell.addEventListener(
+		'pointerover',
+		(event) => {
+			clearTimeout(resting);
+			const link = linkOf(event);
+			if (link) resting = setTimeout(() => picturesFor(link), 50);
+		},
+		{ signal },
+	);
 	let gone: HTMLAnchorElement | null = null;
 	shell.addEventListener(
 		'mousedown',
@@ -84,6 +93,9 @@ export function quickLinks(shell: HTMLElement): () => void {
 			if (!link || link.pathname === location.pathname) return;
 			gone = link;
 			void navigate(link.pathname);
+			// After the page's own code, which would wait in line behind them.
+			clearTimeout(resting);
+			resting = setTimeout(() => picturesFor(link), 20);
 		},
 		{ signal },
 	);
@@ -100,5 +112,6 @@ export function quickLinks(shell: HTMLElement): () => void {
 		done.abort();
 		seen.disconnect();
 		clearTimeout(timer);
+		clearTimeout(resting);
 	};
 }
