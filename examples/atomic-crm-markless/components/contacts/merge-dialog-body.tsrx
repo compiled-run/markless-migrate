@@ -10,7 +10,7 @@ import { ChevronsUpDownIcon } from '../icons/chevrons-up-down.tsrx';
 import { CircleXIcon } from '../icons/circle-x.tsrx';
 import { MergeIcon } from '../icons/merge.tsrx';
 import { XIcon } from '../icons/x.tsrx';
-import { SearchIcon } from '../icons/search.tsrx';
+import { FieldMark } from '../field-mark.tsrx';
 import { focusSoon } from '../../lib/popups.ts';
 import { placePopup } from '../../lib/behaviors.ts';
 import { drawChosen, drawMergeOptions, drawMergeSummary, type ContactChoice } from '../../lib/contacts-input-render.ts';
@@ -136,9 +136,7 @@ export function MergeDialogBody({ loser }: { loser: MergeLoser }) @{
 												<div data-slot="command-input-wrapper" class="p-1 pb-0">
 													<div data-slot="input-group" role="group" class={command.field}>
 														<input id="merge-target-search" data-slot="command-input" autocomplete="off" class={command.input} cmdk-input="" aria-labelledby="merge-target-search-label" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" placeholder="Search..." value={picker.query} onInput={(event: InputEvent) => void search((event.target as HTMLInputElement).value)} />
-														<div role="group" data-slot="input-group-addon" data-align="inline-start" class={command.addon}>
-															<SearchIcon cls="size-4 shrink-0 opacity-50" />
-														</div>
+														<FieldMark />
 													</div>
 												</div>
 												<div data-slot="command-list" role="listbox" tabindex="-1" aria-label="Suggestions" cmdk-list="" class={command.list} attach={drawMergeOptions(picker, winner)} onClick={pick}></div>

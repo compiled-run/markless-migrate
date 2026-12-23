@@ -3,6 +3,7 @@
 // page (lib/search-view.ts). Mounted while open, as the original does.
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
+import { FieldMark } from '../field-mark.tsrx';
 import { SearchIcon } from '../icons/search.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { focusSoon } from '../../lib/popups.ts';
@@ -80,9 +81,7 @@ function MobileSearchDrawer() @{
 									<input id="mobile-search-input" data-slot="command-input" class="w-full outline-hidden disabled:cursor-not-allowed disabled:opacity-50 text-base" placeholder={PLACEHOLDER} cmdk-input="" aria-labelledby="mobile-search-input-label" autocomplete="off" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" onInput={type} onFocus={() => {
 										if (!query.trim()) void offerRecent();
 									}} />
-									<div role="group" data-slot="input-group-addon" data-align="inline-start" class="flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none order-first pl-2">
-										<SearchIcon cls="size-4 shrink-0 opacity-50" />
-									</div>
+									<FieldMark />
 								</div>
 							</div>
 							<button type="button" tabindex="0" data-slot="drawer-close" class={button('ghost', 'icon-lg')} onClick={close}>

@@ -3,7 +3,7 @@
 // the code in a hidden input `currency`.
 import { state } from '@markless/core';
 import { ChevronsUpDownIcon } from '../icons/chevrons-up-down.tsrx';
-import { SearchIcon } from '../icons/search.tsrx';
+import { FieldMark } from '../field-mark.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { ranked } from '../../lib/command-score.ts';
 import { drawCurrencies, type Currency } from '../../lib/contacts-input-render.ts';
@@ -56,9 +56,7 @@ export function CurrencyPicker({ initial }: { initial: string }) @{
 							<div data-slot="command-input-wrapper" class="p-1 pb-0">
 								<div data-slot="input-group" role="group" class={command.field}>
 									<input id="settings-currency-search" data-slot="command-input" class={command.input} placeholder="Search..." cmdk-input="" autocomplete="off" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" aria-labelledby="settings-currency-search-label" type="text" onInput={(event: InputEvent) => search((event.target as HTMLInputElement).value)} />
-									<div role="group" data-slot="input-group-addon" data-align="inline-start" class={command.addon}>
-										<SearchIcon cls="size-4 shrink-0 opacity-50" />
-									</div>
+									<FieldMark />
 								</div>
 							</div>
 							<div data-slot="command-list" role="listbox" tabindex="-1" aria-label="Suggestions" cmdk-list="" class={command.list} attach={drawCurrencies(options, currency)} onClick={pick}></div>

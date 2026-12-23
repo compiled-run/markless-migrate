@@ -47,15 +47,17 @@ export default function Document({ children }: { readonly children?: Children })
 			<link rel="apple-touch-icon" sizes="192x192" href="/appIcon/192.png" />
 			<link rel="apple-touch-icon" sizes="1024x1024" href="/appIcon/1024.png" />
 			<title>Atomic CRM</title>
-			<script>{BOOT}</script>
-			<script>{AVATARS}</script>
-			<script>{SAY_BUILD}</script>
+			{/* The styles stand above the scripts: Markless puts its preloads after the style sheets that come before the first script, and
+			    above them seventeen files shared a slow line with the one the first paint waits for. */}
 			<style>{STYLE}</style>
 			<style>{PORTALS}</style>
 			{/* Named only in the style sheet, it came after the text had been drawn without it, and moved the page. */}
 			<link rel="preload" as="font" type="font/woff2" crossorigin="" href="/assets/inter-latin-wght-normal-Dx4kXJAl.woff2" />
 			<link rel="stylesheet" crossorigin="" href="/assets/index-5kuxKb3g.css" />
 			<style type="text/css">{SONNER_CSS}</style>
+			<script>{BOOT}</script>
+			<script>{AVATARS}</script>
+			<script>{SAY_BUILD}</script>
 		</head>
 		<body>{children}<noscript>You need to enable JavaScript to run this app.</noscript></body>
 	</Html>

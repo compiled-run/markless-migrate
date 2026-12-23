@@ -196,6 +196,11 @@ export function placePopup(anchor: string, positioner: string, asked: 'bottom' |
 const openMarks = (trigger: HTMLElement): Element[] => [trigger, ...(trigger.matches('[data-slot="select-trigger"]') ? trigger.querySelectorAll(':scope > span[aria-hidden="true"]') : [])];
 
 const MODAL = '[data-slot="dialog-content"], [data-slot="drawer-popup"], [data-slot="sheet-content"]';
+/** What fades lets the pointer through to the page. A dialog does not: the second of two quick presses on its X, or beside it,
+ * is still its own, as in the original, and opens nothing behind it. */
+const letThrough = (portal: HTMLElement) => {
+	if (!portal.querySelector(MODAL)) portal.style.setProperty('pointer-events', 'none');
+};
 /** Popups that come and go by a transition from and to the edge (ui/drawer.tsx, ui/sheet.tsx). */
 const SLIDES = '[data-slot="drawer-popup"], [data-slot="sheet-content"]';
 const LOCKS = `${MODAL}, [data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-modal="true"] [data-slot="popover-content"]`;
@@ -323,7 +328,7 @@ export const popups = (_el: HTMLElement) => {
 	const playExit = (portal: HTMLElement) => {
 		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
 		if (!parts.length) return remove(portal);
-		portal.style.setProperty('pointer-events', 'none');
+		letThrough(portal);
 		// Opened again while it fades, the new one is looked for by the same ids: they are not this one's any more.
 		for (const el of portal.querySelectorAll('[id]')) el.removeAttribute('id');
 		// It was placed from the element that held it; now it is from the body.
@@ -421,7 +426,7 @@ export const popups = (_el: HTMLElement) => {
 		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
 		if (!parts.length || closing.has(portal)) return;
 		portal.style.setProperty('display', 'block', 'important');
-		portal.style.setProperty('pointer-events', 'none');
+		letThrough(portal);
 		for (const part of parts) {
 			part.removeAttribute('data-open');
 			part.setAttribute('data-closed', '');
@@ -575,6 +580,8 @@ export const popups = (_el: HTMLElement) => {
 	// A page that comes with its dialog open (a deal's address): the page behind is hidden, the focus goes in.
 	const open = [...document.querySelectorAll<HTMLElement>(PORTAL)].filter((portal) => portal.querySelector(MODAL) && portal.getClientRects().length + (portal.querySelector(MODAL)?.getClientRects().length ?? 0)).at(-1);
 	if (open) {
+		// Come by a press on a link (New Deal), which gets the focus back.
+		if (!firstPage && !openers.has(open)) openers.set(open, document.activeElement);
 		carry(open);
 		settlePage();
 		// The original's deal dialogs, loaded by their address, come before their company's link, and focus the button after it.

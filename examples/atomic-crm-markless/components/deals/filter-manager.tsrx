@@ -3,7 +3,7 @@
 // chosen one again takes it away.
 import { state } from '@markless/core';
 import { ChevronsUpDownIcon } from '../icons/chevrons-up-down.tsrx';
-import { SearchIcon } from '../icons/search.tsrx';
+import { FieldMark } from '../field-mark.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { focusSoon } from '../../lib/popups.ts';
 import { button, command } from '../../lib/ui.ts';
@@ -57,9 +57,7 @@ export function FilterManager({ sales, chosen, label }: { sales: { value: string
 							<div data-slot="command-input-wrapper" class="p-1 pb-0">
 								<div data-slot="input-group" role="group" class={command.field}>
 									<input data-slot="command-input" autocomplete="off" class={command.input} cmdk-input="" id="deals-manager-search" aria-labelledby="deals-manager-search-label" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" placeholder="Search..." value={query} onInput={(event: InputEvent) => (query = (event.target as HTMLInputElement).value)} />
-									<div role="group" data-slot="input-group-addon" data-align="inline-start" class={command.addon}>
-										<SearchIcon cls="size-4 shrink-0 opacity-50" />
-									</div>
+									<FieldMark />
 								</div>
 							</div>
 							<div data-slot="command-list" role="listbox" tabindex="-1" aria-label="Suggestions" cmdk-list="" class={command.list} onClick={pick}>

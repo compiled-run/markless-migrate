@@ -3,7 +3,7 @@
 // contact are drawn by behaviours (lib/contacts-input-render.ts, LOG M11).
 import { state } from '@markless/core';
 import { ChevronsUpDownIcon } from './icons/chevrons-up-down.tsrx';
-import { SearchIcon } from './icons/search.tsrx';
+import { FieldMark } from './field-mark.tsrx';
 import { focusSoon } from '../lib/popups.ts';
 import { placePopup } from '../lib/behaviors.ts';
 import { contactChoice, drawChosen, drawMergeOptions, type ContactChoice } from '../lib/contacts-input-render.ts';
@@ -71,9 +71,7 @@ export function ContactPicker({ id, name, text }: { id: string; name: string; te
 							<div data-slot="command-input-wrapper" class="p-1 pb-0">
 								<div data-slot="input-group" role="group" class={command.field}>
 									<input id={`${key}-search`} data-slot="command-input" class={command.input} cmdk-input="" aria-labelledby={`${key}-search-label`} autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" placeholder="Search..." autocomplete="off" value={picker.query} onInput={(event: InputEvent) => void search((event.target as HTMLInputElement).value)} />
-									<div role="group" data-slot="input-group-addon" data-align="inline-start" class={command.addon}>
-										<SearchIcon cls="size-4 shrink-0 opacity-50" />
-									</div>
+									<FieldMark />
 								</div>
 							</div>
 							<div data-slot="command-list" role="listbox" tabindex="-1" aria-label="Suggestions" cmdk-list="" class={command.list} attach={drawMergeOptions(picker, chosen)} onClick={pick}></div>

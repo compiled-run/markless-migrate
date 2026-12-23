@@ -10,7 +10,7 @@ const OPEN = '[data-slot="dropdown-menu-content"], [data-slot="select-content"],
 const named = (role, name) => (page) => page.getByRole(role, { name }).first();
 const CONTACT = '/contacts/17/show';
 const NOTE = '/contacts/319/notes/189';
-// what, where, the control, how often, on a phone, then a key
+// what, where, the control, how often, on a phone, then a key, what is opened first
 const CASES = [
 	['the user menu', '/', (page) => page.locator('header button').last(), [2, 3, 4, 5]],
 	['a task menu', '/', named('button', 'task actions'), [2, 3, 4, 5]],
@@ -23,6 +23,9 @@ const CASES = [
 	['phone: Edit, then Escape', CONTACT, named('button', 'Edit'), [1], true, 'Escape'],
 	['phone: Edit note', NOTE, named('button', 'Edit note'), [2], true],
 	['phone: a task menu', '/tasks', named('button', 'task actions'), [2, 5], true],
+	// Beside a dialog, where a deal's card lies under it: the second press is still the dialog's.
+	['beside New Deal, over a card', '/deals', (page) => page.locator('[data-rfd-draggable-id]').first(), [1, 2], false, undefined, named('link', 'New Deal')],
+	['beside a deal, over another', '/deals', (page) => page.locator('[data-rfd-draggable-id]').first(), [1, 2], false, undefined, (page) => page.locator('[data-rfd-draggable-id]').nth(3)],
 ];
 const browser = await launch();
 const states = {};
@@ -51,7 +54,7 @@ const end = (page) =>
 		return `${open.join('+') || 'nothing'} open, focus on ${a && a !== document.body ? `${a.dataset.slot ?? a.localName}${name(a).length > 2 ? ` "${name(a)}"` : ''}` : 'nothing'}`;
 	}, OPEN);
 let apart = 0;
-for (const [what, route, control, times, phone = false, key] of CASES) {
+for (const [what, route, control, times, phone = false, key, first] of CASES) {
 	for (const n of times) {
 		const label = `${what} ${key ? '' : `${n}x`}`.trim();
 		if (!label.includes(only)) continue;
@@ -66,6 +69,10 @@ for (const [what, route, control, times, phone = false, key] of CASES) {
 			await target.waitFor({ timeout: 10_000 });
 			await page.waitForTimeout(1500);
 			const box = await target.boundingBox();
+			if (first) {
+				await first(page).click();
+				await page.waitForTimeout(800);
+			}
 			const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
 			for (let i = 0; i < n; i++) {
 				if (i) await page.waitForTimeout(80);

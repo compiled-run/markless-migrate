@@ -34,7 +34,7 @@ const arm = ([kind, sel, quiet]) => {
 		const was = kind === 'change' ? look() : '';
 		const held = new Set(all().filter(shown));
 		let first, last, faded = 0, seen = was, top, still = 0;
-		// a drawer or sheet comes and goes by sliding
+		// a drawer or sheet comes and goes by sliding; it may stand below the page for some frames first
 		const slides = (el) => { const now = Math.round(el.getBoundingClientRect().top); const moved = top !== undefined && now !== top; top = now; still = moved ? 0 : still + 1; return moved; };
 		window.__again = () => {
 			t0 = first = last = top = undefined;
@@ -58,7 +58,7 @@ const arm = ([kind, sel, quiet]) => {
 				if (el && first === undefined) first = now;
 				const moves = el && /drawer|sheet/.test(sel) && slides(el);
 				if (el && (opacity(el) < 0.97 || moves)) faded++;
-				if (el && opacity(el) >= 0.97 && (!/drawer|sheet/.test(sel) || still > 3)) return done({ first, last: now, faded: faded > 1 });
+				if (el && opacity(el) >= 0.97 && (!/drawer|sheet/.test(sel) || (still > 3 && el.getBoundingClientRect().top < innerHeight))) return done({ first, last: now, faded: faded > 1 });
 			} else {
 				const at = look();
 				if (at !== seen) { first ??= now; last = now; seen = at; }
@@ -217,7 +217,9 @@ const SETS = [
 		['Merge opens', 'open', DIALOG, button(/^\s*Merge with/, false)], ['Merge: outside', 'close', DIALOG, outside], [, 'open', DIALOG, button(/^\s*Merge with/, false)], ['Merge: Cancel', 'close', DIALOG, inDialog('Cancel')],
 		['contact form: Save', 'change', 'main, [data-sonner-toaster]', async (page) => { await page.getByLabel('Title').first().fill('Changed'); await again(page); await button('Save')(page); }],
 	]],
-	['/contacts/17 ', [
+	// from its page, as a person comes: Cancel goes back one page
+	['/contacts/17/show ', [
+		[, 'change', 'main', press((p) => p.getByRole('link', { name: /Edit contact/ }).first())],
 		['contact form: Cancel', 'change', 'main', button('Cancel')],
 	]],
 	['/companies/52/show', [
@@ -238,7 +240,7 @@ const SETS = [
 		['Back to the list', 'change', 'main', link('Companies')], ['filter 1 employee', 'change', 'main', button('1 employee', false)],
 	]],
 	['/settings', [
-		['Edit tag opens', 'open', DIALOG, button('Edit')], ['Edit tag: outside', 'close', DIALOG, outside], ['Add tag opens', 'open', DIALOG, button('Add', false)],
+		['Edit tag opens', 'open', DIALOG, button('Edit')], ['Edit tag: outside', 'close', DIALOG, outside], ['a sector added, its row', 'change', 'main', button('Add')],
 		['logo Change opens', 'open', DIALOG, button('Change')], ['logo: X', 'close', DIALOG, X], ['currency opens', 'open', POPOVER, press((p) => p.locator('main [role="combobox"]').first())], ['currency: Escape', 'close', POPOVER, key('Escape')],
 	]],
 ];
@@ -368,4 +370,9 @@ for (const [name, { old, new: neu }] of out) {
 	const [a, b] = [old, neu].map((rs) => rs && mid(rs.map((r) => r.first)));
 	const late = typeof a === 'number' && (typeof b !== 'number' || b > a + 34);
 	console.log(`| ${name} | ${cell(old)} | ${cell(neu)} | ${late ? 'LATER' : old?.some((r) => r.faded) && !neu?.some((r) => r.faded) ? 'NO FADE' : ''} |`);
+}
+// A middle hides what happens now and then: the rows of which one run was much later than another.
+for (const [name, sides] of out) for (const [side, rs] of Object.entries(sides)) {
+	const firsts = Array.isArray(rs) ? rs.map((r) => r.first).filter((x) => typeof x === 'number') : [];
+	if (firsts.length && Math.max(...firsts) - Math.min(...firsts) > 60) console.log(`uneven: ${name}, ${side === 'old' ? 'original' : 'port'}: ${firsts.join(', ')}`);
 }

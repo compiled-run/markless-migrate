@@ -3,7 +3,7 @@
 // The options are drawn by a behaviour from each search (Markless cannot add rows in the browser, LOG M11, M13).
 import { state } from '@markless/core';
 import { ChevronsUpDownIcon } from './icons/chevrons-up-down.tsrx';
-import { SearchIcon } from './icons/search.tsrx';
+import { FieldMark } from './field-mark.tsrx';
 import { focusSoon } from '../lib/popups.ts';
 import { placePopup } from '../lib/behaviors.ts';
 import { drawCompanies, type Option } from '../lib/company-render.ts';
@@ -95,9 +95,7 @@ export function CompanyInput({ id, name, text, initialId, initialName, required,
 							<div data-slot="command-input-wrapper" class="p-1 pb-0">
 								<div data-slot="input-group" role="group" class={command.field}>
 									<input id={`${key}-search`} data-slot="command-input" autocomplete="off" class={command.input} cmdk-input="" aria-labelledby={`${key}-search-label`} autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" placeholder="Search..." value={query} onInput={(event: InputEvent) => void search((event.target as HTMLInputElement).value)} />
-									<div role="group" data-slot="input-group-addon" data-align="inline-start" class={command.addon}>
-										<SearchIcon cls="size-4 shrink-0 opacity-50" />
-									</div>
+									<FieldMark />
 								</div>
 							</div>
 							<div data-slot="command-list" role="listbox" tabindex="-1" aria-label="Suggestions" cmdk-list="" class={command.list} attach={drawCompanies(view, createText)} onClick={pick}></div>

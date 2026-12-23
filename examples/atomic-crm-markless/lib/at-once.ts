@@ -52,7 +52,7 @@ export function ahead(href: string): void {
 /** On the link to what a page is most often left for, a record's form: asked for once the page is at rest, as the original has
  * the record already. */
 export const askedAhead = (link: HTMLAnchorElement) => {
-	const wait = setTimeout(() => ahead(link.href), 250);
+	const wait = setTimeout(() => ahead(link.href), 100);
 	return () => clearTimeout(wait);
 };
 

@@ -754,54 +754,65 @@ since 833e7f149. That same merge made the second of two quick presses late on a 
 It is mended in 992655eec: 30 ms again. The branch was merged on 36a33661a with #1849 on top (iteration 38) and is on 992655eec since (iteration 39). Nothing
 was patched in this repository, and no package is committed.
 
-### Beside the original with 300 ms added to every request (2026-12-23, the rewrite)
+### Beside the original with 300, 100 and 0 ms added to every request (2026-12-23, build 21d70140 on Markless 992655eec)
 
-First reaction / done, in ms, the middle of three runs (`tools/feel.mjs --delay=300`, 96 things pressed on a desktop, 26 on a phone; the machine was busy).
+First reaction / done, in ms, the middle of three runs (`tools/feel.mjs --delay=300`, 100 and 0, without and with `--phone`: 96 things pressed on a desktop, 26 on
+a phone), with the browser's cache on. "Done" is the last change seen: for a tick or a tag, whose mark is there at once, the page drawn again after the save.
 
-| What | Original | Port |
-|---|---|---|
-| /deals a deal opens | 36 / 204 fades | 18 / 190 fades |
-| /deals a deal: X | 33 / 138 fades | 12 / 126 fades |
-| /deals the same deal opens again | 42 / 210 fades | 15 / 194 fades |
-| /deals a deal: Edit | 41 / 183 | 351 / 374 |
-| /deals a deal let go over another column, the board | 356 / 356 | 347 / 347 |
-| / tab Contacts | 28 / 664 | 10 / 10 |
-| / tab Companies | 28 / 1863 | 10 / 727 |
-| / tab Deals | 28 / 995 | 9 / 643 |
-| / tab Dashboard | 252 / 570 | 13 / 230 |
-| / a task ticked, its box | 328 / 328 | 12 / 629 |
-| / a task: Postpone to tomorrow | 10 / 642 | 10 / 633 |
-| /contacts Sort by first name, the list | 10 / 658 | 13 / 627 |
-| /contacts page 3 | 25 / 657 | 8 / 633 |
-| /contacts/17/show status: Hot chosen, the field | 12 / 12 | 10 / 10 |
-| /contacts/17/show a tag added | 10 / 328 | 10 / 679 |
-| /contacts/17/show Edit contact | 38 / 655 | 229 / 229 |
-| /contacts/17 contact form: Save | 49 / 371 | 9 / 9 |
-| /companies/52/show company form: Save | 39 / 352 | 11 / 633 |
-| /settings settings: Save | 130 / 457 | 12 / 314 |
-| /sales a user opens | 27 / 27 | 576 / 576 |
-| /companies a company opens | 28 / 643 | 10 / 310 |
-| /companies Back to the list | 32 / 343 | 330 / 330 |
-| phone: / bar: Contacts | 31 / 650 | 16 / 334 |
-| phone: / bar: Tasks | 34 / 933 | 16 / 320 |
-| phone: / Create: Contact, its drawer | 35 / 67 at once | 24 / 468 fades |
-| phone: /contacts a contact opens | 34 / 350 | 921 / 1234 |
-| phone: /contacts/17/show tab Tasks | 31 / 332 | 16 / 16 |
-| phone: /contacts/17/show Edit, its drawer | 24 / 483 fades | 21 / 468 fades |
-| phone: /tasks a task ticked, its box | 330 / 330 | 17 / 630 |
+| What | Original, 300 ms | Port, 300 ms | Original, 100 ms | Port, 100 ms | Original, 0 ms | Port, 0 ms |
+|---|---|---|---|---|---|---|
+| /deals New Deal opens | 32 / 201 fades | 18 / 142 fades | 39 / 202 fades | 20 / 188 fades | 34 / 192 fades | 20 / 213 fades |
+| /deals a deal opens | 34 / 203 fades | 18 / 188 fades | 32 / 211 fades | 17 / 282 fades | 34 / 203 fades | 18 / 233 fades |
+| /deals a deal: X | 24 / 131 fades | 13 / 123 fades | 32 / 161 fades | 15 / 126 fades | 26 / 148 fades | 18 / 130 fades |
+| /deals a deal: Edit | 37 / 180 | 92 / 115 | 43 / 181 | 23 / 42 | 48 / 185 | 34 / 52 |
+| /deals a deal let go over another column, the board | 351 / 351 | 353 / 353 | 351 / 351 | 348 / 348 | 353 / 353 | 348 / 348 |
+| / tab Contacts | 29 / 664 | 10 / 543 | 25 / 276 | 10 / 243 | 28 / 79 | 9 / 40 |
+| / tab Companies | 28 / 1866 | 9 / 530 | 27 / 696 | 10 / 131 | 39 / 81 | 10 / 41 |
+| / tab Deals | 33 / 1000 | 7 / 328 | 28 / 410 | 12 / 31 | 29 / 102 | 10 / 28 |
+| / tab Dashboard | 258 / 571 | 9 / 30 | 252 / 361 | 10 / 31 | 248 / 381 | 10 / 27 |
+| / a task ticked, its box | 328 / 328 | 11 / 630 | 128 / 128 | 10 / 230 | 28 / 28 | 9 / 46 |
+| / a task: Postpone to tomorrow | 9 / 641 | 10 / 625 | 10 / 243 | 12 / 228 | 8 / 38 | 13 / 44 |
+| /contacts Sort by first name, the list | 10 / 662 | 13 / 625 | 12 / 280 | 12 / 222 | 12 / 62 | 11 / 47 |
+| /contacts page 3 | 28 / 660 | 10 / 629 | 31 / 272 | 8 / 227 | 28 / 60 | 10 / 26 |
+| /contacts typing in Search, the list | 65 / 65 | 61 / 910 | 62 / 815 | 64 / 710 | 64 / 612 | 65 / 632 |
+| /contacts/17/show a tag added | 10 / 328 | 12 / 628 | 5 / 127 | 10 / 225 | 10 / 28 | 10 / 25 |
+| /contacts/17/show a note added | 627 / 627 | 623 / 623 | 228 / 228 | 229 / 229 | 29 / 29 | 29 / 29 |
+| /contacts/17/show Edit contact | 39 / 651 | 27 / 27 | 39 / 263 | 28 / 28 | 35 / 58 | 31 / 31 |
+| /contacts/17 contact form: Save | 51 / 371 | 10 / 632 | 48 / 168 | 10 / 122 | 49 / 68 | 10 / 29 |
+| /companies/52/show company form: Save | 38 / 358 | 10 / 317 | 36 / 159 | 10 / 116 | 38 / 56 | 10 / 26 |
+| /companies a company opens | 25 / 645 | 10 / 311 | 27 / 261 | 14 / 113 | 26 / 59 | 31 / 33 |
+| /companies Back to the list | 34 / 346 | 26 / 26 | 35 / 144 | 26 / 26 | 44 / 55 | 25 / 25 |
+| /sales a user opens | 29 / 29 | 26 / 26 | 31 / 31 | 27 / 27 | 29 / 29 | 21 / 21 |
+| /settings settings: Save | 121 / 445 | 10 / 311 | 115 / 239 | 12 / 111 | 117 / 144 | 10 / 29 |
+| phone: / bar: Contacts | 33 / 653 | 21 / 333 | 30 / 252 | 16 / 135 | 30 / 48 | 14 / 30 |
+| phone: / bar: Tasks | 31 / 934 | 15 / 33 | 33 / 538 | 20 / 37 | 185 / 334 | 15 / 33 |
+| phone: / Create: Contact, its drawer | 31 / 67 at once | 24 / 466 fades | 32 / 66 at once | 23 / 467 fades | 32 / 66 at once | 24 / 469 fades |
+| phone: / Search opens | 12 / 480 fades | 15 / 466 fades | 11 / 483 fades | 15 / 465 fades | 21 / 485 fades | 13 / 466 fades |
+| phone: /contacts a contact opens | 35 / 352 | 320 / 618 | 36 / 151 | 34 / 133 | 38 / 53 | 35 / 35 |
+| phone: /contacts/17/show tab Tasks | 33 / 335 | 16 / 16 | 33 / 148 | 14 / 14 | 29 / 51 | 15 / 15 |
+| phone: /contacts/17/show Edit, its drawer | 22 / 485 fades | 21 / 466 fades | 22 / 482 fades | 21 / 467 fades | 23 / 483 fades | 21 / 466 fades |
+| phone: /tasks a task ticked, its box | 336 / 336 | 14 / 618 | 135 / 135 | 16 / 233 | 34 / 34 | 10 / 33 |
 
-Later than the original, of all 122:
+Later to react than the original by more than two frames, of all 122: two rows, both at 300 ms, both repeated with seven runs.
 
-- **A user opens** (576 ms) and **a contact opens on the phone** (921): this tool's fault, not the port's. It answered pictures and saves through Playwright's
-  `route`, which switches the browser's cache off, so what the page had fetched ahead was fetched again at the press. It asks the browser itself now
-  (`answerHere` in `tools/feel.mjs`), with the cache on for both sides: 24 and 31 ms, the original 28 and 38. Pressed at once as the page lands with 300 ms added,
-  a user took 1,007 ms on 36a33661a and 623 on ecff67db9.
-- **Edit** on a contact, a company and a deal: a round trip, where the original has the record already. The form is now asked for as soon as its page rests
-  (`askedAhead` in `lib/at-once.ts`).
-- **Back to the list** from a company: a round trip when pressed at once.
-- "A note added" does not end in this measurement, in which nothing is saved on either side. Really saved, on the port, it took 929 ms where the original's
-  shows after 625: the note, then its contact, then the page read again, one after another. It is one request now, `POST /api/functions/v1/add_note`, in one
-  transaction: 632 ms on a contact, 647 on a deal (`tools/answers.mjs`, which had no test of it).
+- **A deal: Edit** (92 against 37 ms, 94 against 35 the second time; done sooner, 117 against 175): the form was asked for 250 ms after the deal stood, so a press
+  soon after waited for the end of that. It is asked for after 100 ms now: 34 / 51.
+- **Phone: a contact opens** (320): by chance, 35 / 333 against 40 / 354 in seven runs. The tool now names every row whose runs lie more than 60 ms apart
+  ("uneven"), which a middle of three hides.
+
+Before these numbers (the rewrite's first run, at 300 ms only):
+
+- **A user opens** (576 ms) and **a contact opens on the phone** (921) were this tool's fault, not the port's: it answered pictures and saves through
+  Playwright's `route`, which switches the browser's cache off, so what the page had fetched ahead was fetched again at the press. It asks the browser itself now
+  (`answerHere`). Pressed at once as the page lands with 300 ms added, a user took 1,007 ms on 36a33661a and 623 on ecff67db9.
+- **Edit** on a contact, a company and a deal (229 to 351) and **Back to the list** (330) took a round trip, where the original has the record already. The form is
+  asked for as soon as its page rests (`askedAhead` in `lib/at-once.ts`), the page left stays with the browser for 30 s.
+- **A note added** took 929 ms on the port where the original's shows after 625: the note, then its contact, then the page read again. It is one request now,
+  `POST /api/functions/v1/add_note`, in one transaction.
+
+What this list does not show rightly: "Create: Contact, its drawer" is "at once" for the original only because its drawer stands still below the page for some
+frames first; frame by frame both slide the same, in about 450 ms (the tool waits for it now). A note added in a deal's dialog never shows in the original here,
+because nothing is really saved. "contact form: Cancel" and "Add tag" in the settings measured nothing on either side; the tool is mended.
 
 With nothing added (0 ms), a deal's dialog was cut off as it closed instead of fading: the board's page was there after 30 ms and took it away. It fades now,
 in 117 to 144 ms.
@@ -819,6 +830,16 @@ The check stopped at its limit of 2,400 s with 11 of 12 steps done, on a busy ma
 - **The phone's layout stayed at 1024 to 1280 px** (member; the sizes after 767 and 768): a window that crosses 768 px and comes back within some 30 ms. The
   second reading was given the first one's page, or asked with the phone's cookie, or nobody listened while the other layout was put in. `followViewport` in
   `lib/layout-root.ts` reads once at a time and until the page is the window's, also as a layout starts: right in 120 of 120 tries, both ways, from 0 to 600 ms apart.
+- **A press on the magnifier** before a search field took the focus away from the field; in the original it goes to the field (`InputGroupAddon`). All eight
+  searches in popups have it now, from one component, `components/field-mark.tsrx`.
+- **The second of two quick presses beside a dialog**, or on its X, went through the fading dialog to the page: on the board it opened the deal under it. A dialog
+  keeps the pointer until it is gone, as in the original (`letThrough` in `lib/popups.ts`; `presses.mjs`, 4 cases).
+- **New Deal closed** left the focus nowhere; it goes back to the link, as in the original. A dialog that comes with its own page did not know what opened it.
+- **First paint on a slow line, signed out**: 2.33 s on 3G where the original's first frame, its loading sign, is there after 0.76. Seventeen script files and the
+  font shared the line with the style sheet. Markless puts its preloads after the style sheets that stand before the document's first script, and ours stood after
+  three of them; the styles come first now (`document.tsrx`). Before and after, through the redirect to `/login`: 3G 2,116 and 1,140 ms, slow 4G 1,300 and
+  916, 2G 6,160 and 3,076. The rest of the difference is **open**: the original paints an empty page with a sign, the port the form itself.
+- The page's picture, 6,637 pixels apart in that check, is 24 apart now (the edge of two letters), signed in as the administrator, 1280 wide.
 - The Search dialog's opening, the menu "Toggle theme" as Dark is chosen, and the header's sign that turns move the same on both sides when measured beside
   each other.
 
@@ -991,6 +1012,7 @@ have no rate limit (GoTrue's has).
 | 36 | 2026-12-23 01:35, both databases, the keyboard in menus, selects, pickers and dialogs | as iteration 35 but for the last part: choices 17, forms 47, saved forms 16, typing 17, open while a page comes 10, quick presses 22, keys in popups 24. The round in dialogs (`dialog-keys.mjs` 13) and the tabs' two attributes came after and were run on a trial build with SQLite, with forms, choices, quick presses and keys in popups | no page check | |
 | 37 | 2026-12-23 04:30, the rewrite to the plain pattern, on `integration/ready-3` a0f3404f with drafts #1848 and #1849 (branch `port/atomic-crm-plain`) | SQLite: specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15, popups 47, board filters 14, dragging 74, exports 7, rows 9, choices 17, forms 47, moves 108, saved forms 16, saved tasks 76, going back 10 and 30, reopening 6, typing 17, open while a page comes 10, quick presses 22, answers 18, lists of options 31, keys in popups 24 and dialogs 13; deletions 10 of 11 (a deal's Undo), 11 of 11 after it was mended. Postgres: the same counts, but moves 106 of 108: of two moves by keyboard in quick succession the second read the board before the first was committed; moves now lock the board (test "many at once"), and the same deletion. `asks.mjs` 123 requests, none twice (137 on the build before); page changes 44 to 47 ms after a pause, 43 to 48 ms at once (45 to 48 and 45 to 49 before) | `/companies/52/show`, all roles, a build before this one: red, see "Found by the check of `/companies/52/show`" | |
 | 38 | 2026-12-23 08:15, the rewrite, on Markless 36a33661a with #1849; merged into `port/atomic-crm` as 726e7854 | both databases: specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15; every tool of `round.sh` as in iteration 37, moves 108 on Postgres too, deletions 11, answers 20. Rounds before it: one red for drawers that outlived their page (mended), one for the late second press of Markless 833e7f149 | no page check | |
+| 39 | 2026-12-23 11:12, a window that crosses 768 px and comes back, Refresh as a plain `navigate()`, on Markless `integration/ready-3` 992655eec; merged into `port/atomic-crm` as 21d70140 | both databases: every count as in iteration 38, and `tools/widths.mjs` 24. Page changes 43 to 48 ms after a pause, 45 to 48 ms at once | no page check | |
 
 ## Accepted differences
 
@@ -1001,11 +1023,13 @@ have no rate limit (GoTrue's has).
 | `http` redirect chain, `auth` access as anonymous (every page behind sign-in) | 200 (the one-page app's shell; the browser then goes to `/#/login`) | 302 to `/login` | The original has one HTML page and decides in the browser; the port renders on the server and must not render a signed-in page to a visitor. The visitor lands on the same login page either way. |
 | `auth` cookie `atomic_session` after signing in | not set (the session is supabase-js's tokens in localStorage) | HttpOnly, SameSite=Lax session cookie | The server half replaces Supabase Auth; a server-rendered page needs the session in the request. HttpOnly keeps it from scripts, which the original's localStorage token was not. |
 | `auth` cookie `atomic_mobile` | not set | `0` or `1` | The original picks its desktop or mobile admin from the viewport in the browser; the port renders on the server, which reads this cookie (LOG "Desktop and mobile"). |
+| `auth` cookie `atomic_zone` | not set | the browser's time zone, as `America%2FChicago` | The original writes dates and times in the browser, which knows its zone; the port writes them on the server, which has to be told. Without it a task due today could stand under tomorrow until the page wakes. |
 | `auth` browser storage: `RaStore.auth.current_sale`, `RaStore.auth.is_initialized`, `RaStoreCRM.app.configuration`, `RaStoreCRM.version`, supabase-js's token | kept | absent | ra-core's caches of the identity and configuration, and Supabase's token; the port reads each from the server on every page. `RaStoreCRM.theme` (the one a user sets) is kept under the same name. |
 | browser storage: `RaStoreCRM.contacts.selectedIds.storeKeys` | written by every list and card of contacts shown | absent | ra-core's own list of the names of its selections (`companies.18.contacts.selectedIds`, ...), which it reads to unselect a deleted record. The port has one selection and nothing to read there; writing it would only be to look alike. |
 | browser storage: cookie `atomic_deals` | not set | the board's address | The board stays filtered behind an open deal, whose address does not say so. The original's browser knows; the port's server has to be told. |
 | order of rows tied on a sort key (`/companies` by number of contacts) | Postgres's order for equal keys | equal keys by id | The original's PostgREST query has no tie-breaker, so its order for equal keys is whatever the plan gives; the port breaks ties by id so both of its databases agree. |
 | network: every list and show page | supabase-js requests to PostgREST from the browser after load | the page arrives rendered; requests only for what the user does | The expected `network` difference of a server-rendered port (brief). |
+| `behaviour (iphone)`: tap button "Search", and every other dialog in Safari | two more buttons without a name around the dialog | absent | Base UI puts an invisible `<span role="button" tabindex="0">` before and after a dialog, in Safari only, to catch the focus as it leaves. A screen reader reads them as "button". The port keeps the focus inside without them (`tools/dialog-keys.mjs`); the tap opens the same dialog with the same focus on both sides. |
 | `assets` `/config.js` | 200 | 404 | The original's script that tells its browser code where Supabase is (address, publishable key). The port's browser code talks to its own origin and has nothing to read from it. |
 
 ## Desktop and mobile

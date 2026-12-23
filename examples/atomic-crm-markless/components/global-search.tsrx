@@ -3,6 +3,7 @@
 // per group until "Show more". Groups and rows are fixed slots filled from each answer (LOG M11).
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
+import { FieldMark } from './field-mark.tsrx';
 import { SearchIcon } from './icons/search.tsrx';
 import { XIcon } from './icons/x.tsrx';
 import { recentContacts } from '../lib/recent-contacts.ts';
@@ -106,9 +107,7 @@ export function SearchDialog() @{
 						<div data-slot="command-input-wrapper" class="p-1 pb-0">
 							<div data-slot="input-group" role="group" class={command.field}>
 								<input id="global-search-input" data-slot="command-input" class="w-full outline-hidden disabled:cursor-not-allowed disabled:opacity-50 text-base pr-8" placeholder={PLACEHOLDER} cmdk-input="" aria-labelledby="global-search-input-label" autocomplete="off" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" value={query} onInput={type} />
-								<div role="group" data-slot="input-group-addon" data-align="inline-start" class="flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none order-first pl-2">
-									<SearchIcon cls="size-4 shrink-0 opacity-50" />
-								</div>
+								<FieldMark />
 							</div>
 						</div>
 						<div data-slot="command-list" class="no-scrollbar scroll-py-1 overflow-x-hidden overflow-y-auto outline-none overscroll-contain max-h-[60vh]" cmdk-list="" role="listbox" tabindex="-1" aria-label="Suggestions">

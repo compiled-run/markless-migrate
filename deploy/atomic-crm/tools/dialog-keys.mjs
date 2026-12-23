@@ -1,4 +1,5 @@
-// The tab key in every dialog and drawer, both sides: where it goes, round and back.
+// The tab key in every dialog and drawer, both sides: where it goes, round and back; and where a press on the magnifier before a
+// search field leaves the focus.
 //   node deploy/atomic-crm/tools/dialog-keys.mjs [http://127.0.0.1:47360]
 import { devices, launch } from './browser.mjs';
 
@@ -23,6 +24,14 @@ const CASES = [
 	['phone: Create Note', '/', create('Note'), true],
 	['phone: Create Task', '/', create('Task'), true],
 	['phone: Edit contact', '/contacts/17/show', button('Edit'), true],
+];
+const picker = (nth) => (page) => page.locator('main [role=combobox], main button[aria-haspopup=dialog]').nth(nth).click();
+const MAGNIFIERS = [
+	['Search', '/', button('Search')],
+	["a contact's company", '/contacts/create', picker(0)],
+	['the currency', '/settings', picker(0)],
+	["the board's account manager", '/deals', picker(0)],
+	['phone: Search', '/', button('Search'), true],
 ];
 const browser = await launch();
 const contexts = {};
@@ -73,6 +82,22 @@ for (const [what, route, open, phone = false] of CASES) {
 	const at = old.findIndex((line, i) => line !== neu[i]);
 	if (at >= 0) apart++;
 	console.log(at < 0 ? `same  ${what}` : `APART ${what}, step ${at}\n      original ${old.slice(Math.max(0, at - 1), at + 3).join(' > ')}\n      port     ${neu.slice(Math.max(0, at - 1), at + 3).join(' > ')}`);
+}
+for (const [what, route, open, phone = false] of MAGNIFIERS) {
+	const ends = [];
+	for (const at of SIDES) {
+		const page = await contextOf(at, phone);
+		await page.goto('about:blank');
+		await page.goto(at + route);
+		await page.waitForTimeout(2000);
+		await open(page, phone);
+		await page.waitForTimeout(800);
+		await page.locator('[data-slot="input-group-addon"]:visible').first()[phone ? 'tap' : 'click']();
+		await page.waitForTimeout(200);
+		ends.push(await page.evaluate(() => document.activeElement?.matches('input[cmdk-input]') ? 'the field' : document.activeElement?.outerHTML.slice(0, 80)));
+	}
+	if (ends[0] !== ends[1]) apart++;
+	console.log(`${ends[0] === ends[1] ? 'same ' : 'APART'} the magnifier, ${what}: ${ends[0] === ends[1] ? ends[0] : ends.join(' | ')}`);
 }
 console.log(`${apart} apart`);
 await browser.close();
