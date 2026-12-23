@@ -626,7 +626,8 @@ function markActive(nav: Element): void {
 		if (current) link.setAttribute('aria-current', 'page');
 		else link.removeAttribute('aria-current');
 		li.querySelector(':scope > .menu__list-item-collapsible')?.classList.toggle('menu__list-item-collapsible--active', current);
-		if (active && li.classList.contains('menu__list-item--collapsed')) setCategory(li, false);
+		// Opened as by a press on it (useAutoExpandActiveCategory), so its open siblings close.
+		if (active && li.classList.contains('menu__list-item--collapsed')) toggleCategory(li, false, true);
 	}
 }
 function setCategory(item: Element, collapse: boolean, animate = true): void {

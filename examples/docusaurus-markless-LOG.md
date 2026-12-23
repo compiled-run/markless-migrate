@@ -540,6 +540,7 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 | A press on a link waited for its page to be fetched; Docusaurus fetches the page of every link in view | `router({ prefetch: { viewport: 'all' } })` does the same |
 | Opening search moved the page 8 px sideways: the scrollbar was measured after it was hidden | it is measured first, and its width kept free (`lib/docsearch.ts`) |
 | A link to the page it is on did nothing (finding 8) | it goes to the top and drops the address's `#hash` |
+| A link into another section of the docs left both sections open in the sidebar | the section left closes, as in the original |
 | "Expand sidebar" answered a click only | any key pressed on it opens the sidebar, as in the original |
 | Choosing a tab moved the page when a group of the same name above it changed height (146 px on /docs/blog) | the pressed tab stays where it is |
 | A playing video kept its button's name and its place in the Tab order | both go to the player, as in the original |
