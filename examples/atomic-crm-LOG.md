@@ -843,8 +843,36 @@ The check stopped at its limit of 2,400 s with 11 of 12 steps done, on a busy ma
   draws its data again, and the picture may be taken before that is done (its chart's bars half grown, its lines without the deals' names). `tools/pixels.mjs`
   makes the window as tall as the page first. So compared, build d142e81b: 18 pages 1280 wide as the administrator, 8 as the member, some at 820 and 1024, and 9 at a
   phone's width are 0 to 89 pixels apart, always the edges of a few letters.
-- The Search dialog's opening, the menu "Toggle theme" as Dark is chosen, and the header's sign that turns move the same on both sides when measured beside
-  each other.
+
+**The next check, 14:20 to 16:09, build ca8dec95, SQLite. It came to its end this time: signed out 9 failures, administrator 95, member 73.** Mended since, for iteration 41:
+
+| What | The original | The port before |
+| --- | --- | --- |
+| A press on the company's tab one is on | nothing | the page was asked for again; what "Load more activity" had brought was gone |
+| The theme's menu as Dark or Light is chosen | fades out changing its colours | had the new colours at once (this LOG said "the same" before: it was not looked at frame by frame) |
+| A press on a link that something else stops (`preventDefault` before the router) | nothing | the page kept for it was shown and stayed, over the wrong address (`lib/page-ahead.ts`) |
+| A dialog's opening | drawn once | styled where it was put in, moved, and styled again: a second start of its animation, not seen, but paid for |
+| The first press before the page has been idle once | loads no code | loaded the code of the forms asked for ahead, which now waits for the idle time |
+| Code of the pages one may go to next | | `fetch()`ed, so it stood among a page's requests; preloaded with `<link rel="modulepreload">` now |
+
+`tools/quiet.mjs` (in the round) compares the first four with the original; all four were apart on the build before.
+
+The checker's own, each on its branch with a test: a full-page picture makes Chromium's window 1x1 for a moment, on which the original puts its phone layout in
+and back, and it was photographed without its deals' names (6,705 and 20,572 pixels "of the port"); a press's changes still named the user's button by its hidden
+initials (24 failures of the administrator); the last look at the pictures counted the `<img>` kept empty for a person without one (11); an animation no
+frame ever showed was counted (28). Problems 14 to 17 below.
+
+What stays, measured:
+
+- **Signed out, the first frame on a slow line**: the original's is its loading sign (0.77 s on 3G in Chromium, 0.81 in Firefox), the port's is the form itself
+  (1.45 and 3.14 s; WebKit 0.48 against 0.50). To the form, 3G: port 1.8 s in Chromium and 3.4 in Firefox, the original 31 to 33 s. Its test server sends its script
+  uncompressed (2.57 MB; 0.75 MB with gzip), so on a host that compresses it would be some 8 s by its size alone. Firefox shares the line between the style sheet, the font
+  and the 169 kB of code preloaded; Chromium lets the style sheet go first.
+- **Refresh pressed before the page has been idle once** loads the router (38 kB).
+- **The dashboard from a phone's bar with the processor slowed four times, straight after loading**: something changes after 60 ms in the original and 225 in the port. The original
+  changes to an empty page then and has its lines after about 350; the port changes to the whole page.
+- **Refresh turns its sign** for as long as the page takes to come; in the check the original's requests are answered from a copy in no time, so its sign never turns.
+- **"Load more activity"** asks the port's own server; the original asks its database's host, which the check does not list, so it says "(none)" for it.
 
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
@@ -1029,7 +1057,7 @@ have no rate limit (GoTrue's has).
 | `auth` cookie `atomic_mobile` | not set | `0` or `1` | The original picks its desktop or mobile admin from the viewport in the browser; the port renders on the server, which reads this cookie (LOG "Desktop and mobile"). |
 | `auth` cookie `atomic_zone` | not set | the browser's time zone, as `America%2FChicago` | The original writes dates and times in the browser, which knows its zone; the port writes them on the server, which has to be told. Without it a task due today could stand under tomorrow until the page wakes. |
 | `auth` browser storage: `RaStore.auth.current_sale`, `RaStore.auth.is_initialized`, `RaStoreCRM.app.configuration`, `RaStoreCRM.version`, supabase-js's token | kept | absent | ra-core's caches of the identity and configuration, and Supabase's token; the port reads each from the server on every page. `RaStoreCRM.theme` (the one a user sets) is kept under the same name. |
-| browser storage: `RaStoreCRM.contacts.selectedIds.storeKeys` | written by every list and card of contacts shown | absent | ra-core's own list of the names of its selections (`companies.18.contacts.selectedIds`, ...), which it reads to unselect a deleted record. The port has one selection and nothing to read there; writing it would only be to look alike. |
+| browser storage: `RaStoreCRM.contacts.selectedIds.storeKeys`, and the same of `contacts_summary` and `deals` | written by every list and card of contacts or deals shown | absent | ra-core's own list of the names of its selections (`companies.18.contacts.selectedIds`, ...), which it reads to unselect a deleted record. The port has one selection and nothing to read there; writing it would only be to look alike. |
 | browser storage: cookie `atomic_deals` | not set | the board's address | The board stays filtered behind an open deal, whose address does not say so. The original's browser knows; the port's server has to be told. |
 | order of rows tied on a sort key (`/companies` by number of contacts) | Postgres's order for equal keys | equal keys by id | The original's PostgREST query has no tie-breaker, so its order for equal keys is whatever the plan gives; the port breaks ties by id so both of its databases agree. |
 | network: every list and show page | supabase-js requests to PostgREST from the browser after load | the page arrives rendered; requests only for what the user does | The expected `network` difference of a server-rendered port (brief). |
@@ -1178,6 +1206,10 @@ opened.
 | 11 | A picture on a host `--block` names is missing on both sides, so both show what stands in its place and a cropped logo passed every check. | `check/stand-in-pictures`, `9cfcea74` (`--stand-in-pictures`; used by `local.sh check`) | `test/stand-in-pictures.test.ts`: the same crop passes without it, and with it is `object-fit: contain` against `cover` |
 | 12 | A run signs a role in once. The original's session ends after an hour, and a page now takes longer than that on a busy machine: from then on its side showed "Something went wrong" or `/login`, and the port was compared with it (run 27: all of `/companies`' 300 failures and most of the 171 of `/companies/52/show`). | `check/session-renewed`, `c50c6696`: signed in again every 20 minutes | `test/session-renewed.test.ts` |
 | 13 | An `<img>` given no address and no room on the page (a picture kept hidden until one is chosen) was counted as a broken image, and moved the number of every image after it. | `check/image-without-address`, `1d742578` | `test/collect-images.test.ts` |
+| 14 | Chromium takes a picture of more than the window by making the window 1x1 for a moment, and tells the page. An app with a phone's layout of its own put that in and back, and was photographed half drawn. The page's scripts rest while it is taken. | `check/full-page-picture`, `2dde3da8` | `test/full-page-shot.test.ts` |
+| 15 | Problem of `check/names-without-hidden-text` again, in the reader of what a press changes: the button that answered was `button "J"` on one side and `button #2` on the other. | same branch, `ed89759c` | `test/name-without-hidden-text.test.ts` "nor in the name a change is told by" |
+| 16 | Problem 13 again, in the last look at every picture. | same branch, `90f09caa` | `test/collect-images.test.ts` "nor is it among the pictures read" |
+| 17 | An animation cancelled before any frame painted it counted as one more motion, and the film was timed by it. (Transitions were seen to already.) | `check/unpainted-animation`, `26b687da` | `test/checker-noise.test.ts` "an animation cancelled before any frame" |
 
 ## Markless problems found
 

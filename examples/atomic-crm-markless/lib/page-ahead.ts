@@ -3,7 +3,7 @@
 // sent, and asks for that alone of the contacts and companies whose links are in view, a few in each request
 // (middleware/request.ts `shownOf`). Pressed, a page is shown from it at once; the page itself follows, with the handlers,
 // and takes over what was done meanwhile. (The original does as much: react-query shows what it has and asks again.)
-import { ahead, showTab } from './at-once.ts';
+import { ahead, atRest, showTab } from './at-once.ts';
 import { handOver, withoutMarks } from './drawn.ts';
 import { listAddress } from './list-memory.ts';
 import { cutMain, shownPath } from './only-rows.ts';
@@ -184,7 +184,15 @@ const code = new Set<string>();
 async function codeOf(page: string): Promise<void> {
 	const files = [...page.matchAll(/<link rel="modulepreload" href="(\/build\/[^"]+)"/g)].map((link) => link[1]!).filter((file) => !code.has(file));
 	for (const file of files) code.add(file);
-	await Promise.all(files.map((file) => fetch(file, { priority: 'low' }).then((script) => script.text()).catch(() => code.delete(file))));
+	await Promise.all(files.map((file) => new Promise<void>((done) => {
+		const link = Object.assign(document.createElement('link'), { rel: 'modulepreload', href: file, crossOrigin: 'anonymous', fetchPriority: 'low' });
+		link.onload = link.onerror = (event) => {
+			if ((event as Event).type === 'error') code.delete(file);
+			link.remove();
+			done();
+		};
+		document.head.append(link);
+	})));
 }
 /** The router's own code for changing pages has been asked for: it fetches that with the first page it is asked for ahead. */
 let routerReady = false;
@@ -217,9 +225,10 @@ function wholePagesAhead(addresses: () => string[]): () => void {
 	};
 	addEventListener('scroll', scrolled, { passive: true });
 	addEventListener('atomicwrote', wrote);
-	soon(400);
+	const still = atRest(() => soon(0), 400);
 	return () => {
 		gone = true;
+		still();
 		clearTimeout(timer);
 		removeEventListener('scroll', scrolled);
 		removeEventListener('atomicwrote', wrote);
@@ -278,7 +287,14 @@ export const pagesAhead = (_root: HTMLElement) => {
 		if (!another) return;
 		const there = of(address);
 		if (there?.routers && Date.now() - there.at < ROUTERS) return;
-		if (there) return show(address, there.html);
+		if (there) {
+			show(address, there.html);
+			// A press that another listener stopped is not the router's either: no page comes, and this one goes again.
+			setTimeout(() => {
+				if (reached !== event) shown?.();
+			});
+			return;
+		}
 		const from = location.href;
 		const state = stateOf();
 		for (const one of asks.get(address) ?? []) void one.then(() => {
@@ -288,6 +304,10 @@ export const pagesAhead = (_root: HTMLElement) => {
 		});
 	};
 	let latest = '';
+	let reached: Event | undefined;
+	const reach = (event: Event) => {
+		reached = event;
+	};
 	const pressed = (event: MouseEvent) => {
 		const link = linkOf(event);
 		if (link) latest = link.search ? link.pathname + link.search : listAddress(link.pathname);
@@ -302,6 +322,7 @@ export const pagesAhead = (_root: HTMLElement) => {
 	const stopForms = wholePagesAhead(formAddresses);
 	addEventListener('click', pressed, true);
 	addEventListener('click', press, true);
+	document.addEventListener('click', reach, true);
 	addEventListener('popstate', back, true);
 	addEventListener('scroll', scrolled, { passive: true });
 	addEventListener('atomicwrote', scrolled);
@@ -316,6 +337,7 @@ export const pagesAhead = (_root: HTMLElement) => {
 		clearTimeout(hover);
 		removeEventListener('click', pressed, true);
 		removeEventListener('click', press, true);
+		document.removeEventListener('click', reach, true);
 		removeEventListener('popstate', back, true);
 		removeEventListener('scroll', scrolled);
 		removeEventListener('atomicwrote', scrolled);

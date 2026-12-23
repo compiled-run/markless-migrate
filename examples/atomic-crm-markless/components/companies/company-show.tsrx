@@ -10,6 +10,7 @@ import { CompanyAside } from './company-aside.tsrx';
 import { ArrowUpDownIcon } from '../icons/arrow-up-down.tsrx';
 import { ChevronDownIcon } from '../icons/chevron-down.tsrx';
 import { UserPlusIcon } from '../icons/user-plus.tsrx';
+import { chooseTab } from '../../lib/at-once.ts';
 import { placePopup } from '../../lib/behaviors.ts';
 import { badge, button, card, cardContent, menu } from '../../lib/ui.ts';
 import { companyTab } from '../../server/pages.ts';
@@ -33,7 +34,9 @@ export function CompanyShowView({ companyId, tab, search, meId }: { companyId: s
 	const sort = sortOf(search);
 	const page = computed(async () => ({ view: await companyTab(id, meId, tab, sort), sortLabel: `Sort by ${SORT_LABEL[sort.field] ?? sort.field} ${sort.order === 'ASC' ? 'ascending' : 'descending'}`, sortField: sort.field, sortOrder: sort.order }));
 	let sortOpen = state(false);
-	const go = (value: string) => void navigate(value === 'activity' ? `/companies/${id}/show` : `/companies/${id}/show/${value}`, { scroll: false });
+	const go = (value: string) => {
+		if (chooseTab(`company-tab-${value}`)) void navigate(value === 'activity' ? `/companies/${id}/show` : `/companies/${id}/show/${value}`, { scroll: false });
+	};
 	const sortBy = (field: string) => {
 		sortOpen = false;
 		const current = sortOf(location.search);

@@ -267,10 +267,15 @@ function settlePage(): void {
 /** Opened by a finger: a select then opens below its trigger, not over it. */
 export const touched = (event: MouseEvent): boolean => (event as PointerEvent).pointerType === 'touch';
 
+/** Puts the popups that have just come where they stand. Before anything asks how one looks: styled where it was put in and then
+ * moved, it would start its opening animation a second time. */
+let placeNew: (() => void) | undefined;
+
 /** Focuses `selector` once a popup just asked to open shows it (its component is put into the page a little later). */
 export function focusSoon(selector: string): void {
 	const until = performance.now() + PATIENCE;
 	const look = () => {
+		placeNew?.();
 		const el = document.querySelector<HTMLElement>(selector);
 		// By a finger a popover's search field waits to be touched: the popover has the focus.
 		if (el?.getClientRects().length) ((finger && el.closest<HTMLElement>('[data-slot="popover-content"]')) || el).focus({ preventScroll: true });
@@ -464,6 +469,9 @@ export const popups = (_el: HTMLElement) => {
 		if (waiting.size) placeWaiting();
 		settlePage();
 	};
+	placeNew = () => {
+		if (entering.size) comeIn();
+	};
 	const observer = new MutationObserver((changes) => {
 		let popupsChanged = false;
 		// All of them at once: an `@try`'s marks go one by one, the popup's place among them.
@@ -496,9 +504,8 @@ export const popups = (_el: HTMLElement) => {
 		}
 		if (entering.size) requestAnimationFrame(comeIn);
 		else if (waiting.size) placeWaiting();
-		if (popupsChanged) {
-			settlePage();
-		}
+		// (After what has just come is in its place, if any has.)
+		if (popupsChanged && !entering.size) settlePage();
 		// Hidden, it keeps the focus until the page is next drawn.
 		setTimeout(() => {
 			if (inside && document.activeElement === document.body && inside.isConnected && isOpen(inside)) inside.focus({ preventScroll: true });

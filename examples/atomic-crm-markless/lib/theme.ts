@@ -14,7 +14,8 @@ export function storedTheme(): Theme {
 
 export function setTheme(theme: Theme): void {
 	localStorage.setItem(KEY, JSON.stringify(theme));
-	showTheme();
+	// With the next frame: the menu it was chosen in has begun to close by then, and changes its colours as it fades.
+	requestAnimationFrame(showTheme);
 }
 
 /** Puts the stored theme on <html>. */

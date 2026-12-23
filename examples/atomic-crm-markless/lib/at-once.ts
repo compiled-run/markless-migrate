@@ -49,12 +49,35 @@ export function ahead(href: string): void {
 	link.remove();
 }
 
-/** On the link to what a page is most often left for, a record's form: asked for once the page is at rest, as the original has
- * the record already. */
-export const askedAhead = (link: HTMLAnchorElement) => {
-	const wait = setTimeout(() => ahead(link.href), 100);
-	return () => clearTimeout(wait);
-};
+/** So long after the page has come to rest: a press that wakes it goes first. The call it gives lets it be. */
+export function atRest(run: () => void, ms: number): () => void {
+	let gone = false;
+	let wait: ReturnType<typeof setTimeout> | undefined;
+	const rest = () => {
+		if (!gone) wait = setTimeout(run, ms);
+	};
+	if ('requestIdleCallback' in window) requestIdleCallback(rest, { timeout: 1000 });
+	else rest();
+	return () => {
+		gone = true;
+		clearTimeout(wait);
+	};
+}
+
+/** On the link to what a page is most often left for, a record's form: asked for ahead, as the original has the record already. */
+export const askedAhead = (link: HTMLAnchorElement) => atRest(() => ahead(link.href), 100);
+
+/** A tab whose panel the server sends is marked chosen as it is pressed. False for the one chosen already: a press on that does nothing. */
+export function chooseTab(id: string): boolean {
+	const choice = document.getElementById(id);
+	if (!choice || choice.getAttribute('aria-selected') === 'true') return false;
+	for (const one of choice.closest('[role="tablist"]')!.querySelectorAll('[role="tab"]')) {
+		one.setAttribute('aria-selected', String(one === choice));
+		one.toggleAttribute('data-active', one === choice);
+		one.setAttribute('tabindex', one === choice ? '0' : '-1');
+	}
+	return true;
+}
 
 /** How long after leaving a page it is asked for, so that this does not compete with the page the visitor is waiting for. */
 const AFTER = 500;
@@ -78,6 +101,9 @@ function keepLeft(tries = 40): void {
 	}, AFTER);
 }
 const back = () => keepLeft();
+
+/** Leads to where one is. */
+const CHOSEN = '[role="tab"][aria-selected="true"]';
 
 export const atOnce = (_root: HTMLElement) => {
 	const press = (event: MouseEvent) => {
@@ -108,27 +134,20 @@ export const atOnce = (_root: HTMLElement) => {
 					else a.removeAttribute('aria-current');
 				}
 		}
-		const choice = target.closest('[role="tab"][data-ahead]');
-		if (choice)
-			for (const one of choice.parentElement!.querySelectorAll('[role="tab"]')) {
-				one.setAttribute('aria-selected', String(one === choice));
-				one.toggleAttribute('data-active', one === choice);
-				one.setAttribute('tabindex', one === choice ? '0' : '-1');
-			}
 	};
 	let resting: ReturnType<typeof setTimeout> | undefined;
 	const over = (event: PointerEvent) => {
 		clearTimeout(resting);
 		if (event.pointerType !== 'mouse') return;
 		const el = (event.target as Element).closest<HTMLElement>('[data-ahead], header nav a[href]');
-		if (!el) return;
+		if (!el || el.matches(CHOSEN)) return;
 		// A bar's tab leads to its list as it was left (lib/list-memory.ts); the router asks ahead for the bare address only.
 		const to = el.dataset.ahead ?? listAddress((el as HTMLAnchorElement).pathname);
 		if (to !== el.getAttribute('href')) resting = setTimeout(() => ahead(to), 65);
 	};
 	const reach = (event: Event) => {
 		const el = (event.target as Element).closest?.<HTMLElement>('[data-ahead]');
-		if (el) ahead(el.dataset.ahead!);
+		if (el && !el.matches(CHOSEN)) ahead(el.dataset.ahead!);
 	};
 	shown ||= address();
 	addEventListener('popstate', back);
