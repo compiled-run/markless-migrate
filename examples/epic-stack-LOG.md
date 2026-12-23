@@ -398,6 +398,8 @@ All commands from the repository root unless a `cd` says otherwise.
 | 77 | 22:25-22:47 | `/settings/profile/password/create`, with iPhone taps (21 min, both roles): signed in **green**; signed out red | - | Signed out it is the sign-in page: the passkey (difference 2) and difference 6. Nothing to fix in the port. |
 | 78 | 22:47-23:16 | `/settings/profile/change-email`, with iPhone taps (30 min, both roles): red | - | Signed in: difference 6 only (recorded). Signed out: the sign-in page, differences 2 and 6. Nothing to fix in the port; the settings pages are through on SQLite. |
 | 79 | 23:16-23:48 | `/users/kody/notes/d27a197e/edit`, with iPhone taps (32 min, both roles): red | - | "Required", Reset and "Remove image" of the earlier iterations are gone. Signed out: the sign-in page, differences 2 and 6. Signed in: difference 6 (recorded) and one new finding: Logout from this page writes `MARKLESS_PRERENDER_BRANCH_MISSING` to the console twice; the visitor is signed out as should be. The same on published 0.25.0, so not from the fixes: Markless limitation 14. |
+| - | 23:48-00:20 | `/users/kody/notes/new`: **no result** | - | The check stood still from 00:06 on, at the start of its journeys: no processor time, no request to either server, both servers and both browsers alive. Cause not known. Stopped by hand; checked again on the build with limitation 14's fix. |
+| - | 01:08 | the build now has limitation 14's fix as well | - | v0.25.0 plus the fixes of limitations 5, 6, 7, 8, 9, 10, 13 and 14. The SQLite routes checked before this were on the same build without 14's fix; it only acts where Markless used to throw, so they are not run again before the final `--all`. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -565,7 +567,8 @@ by their Close button.
 14. **An `@if` inside one that closes in the same write throws**: `MARKLESS_PRERENDER_BRANCH_MISSING`, with nothing wrong on the screen. Logout makes the
    edit page ask for its data again; the answer has none, so `@if (page.data)` and the `@if (page.data.note)` inside it change together, and the inner one,
    whose content the browser has to run, looks for its place in a page that no longer has it. Neutral repro: those two conditions over one
-   async `computed`, a component with state in the inner one. Fix: `fix/inner-if-of-a-closing-if` (being tested).
+   async `computed`, a component with state in the inner one. Fix: `fix/inner-if-of-a-closing-if` (6618c632b,
+   no PR, not released): nothing is drawn for the inner one when the outer one shows another arm; a branch missing for any other reason still throws.
 
 ## markless-migrate problems found
 
