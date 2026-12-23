@@ -1,6 +1,8 @@
 // The parts around every list: search, table or cards, sorting, pages.
+import { computed, state } from '@markless/core';
 import { lucide } from '@markless/ui';
 import { go, searchFor, sortBy } from '../lib/address.ts';
+import { onSettled } from '../lib/behaviors.ts';
 import { t } from '../lib/i18n.ts';
 import { toggleCards } from '../lib/cards.ts';
 import { button, fieldBox, fieldInput } from '../lib/ui.ts';
@@ -8,13 +10,23 @@ import type { PagerView } from '../server/lists.ts';
 
 const SEARCH = `${fieldInput} [&::-webkit-search-cancel-button]:hidden`;
 
+/** A press on the glass is a press on the field. */
+const toField = (event: MouseEvent) => (event.target as HTMLElement).closest('[role=search]')?.querySelector('input')?.focus();
+
 export function SearchField({ value, autofocus = false }: { value: string; autofocus?: boolean }) @{
-	<div class="w-full max-w-md">
+	// What is typed stays while answers to its first letters come in
+	let typed = state<string | null>(null);
+	const text = computed(() => typed ?? value);
+	const search = (next: string) => {
+		typed = next;
+		searchFor(next);
+	};
+	<div class="w-full max-w-md" attach={onSettled(value)} onSettled={() => (typed = null)}>
 		<div role="search" data-slot="input-group" class={fieldBox}>
-			<div class="flex h-auto shrink-0 cursor-text select-none items-center justify-center gap-2 text-sm font-medium text-fg-muted order-first ps-3 py-0"><lucide.search class="w-4 h-4 text-fg-muted" /></div>
-			<input type="search" value={value} placeholder={t('label.search')} aria-label={t('label.search')} autofocus={autofocus} class={SEARCH} onInput={(event: InputEvent) => searchFor((event.currentTarget as HTMLInputElement).value)} />
-			<div class="order-last pe-2 flex items-center" hidden={!value}>
-				<button type="button" aria-label="Clear" class={button('quiet', 'icon-xs')} onClick={() => searchFor('')}><lucide.x class="w-4 h-4" /></button>
+			<div class="flex h-auto shrink-0 cursor-text select-none items-center justify-center gap-2 text-sm font-medium text-fg-muted order-first ps-3 py-0" onClick={toField}><lucide.search class="w-4 h-4 text-fg-muted" /></div>
+			<input type="search" value={text} placeholder={t('label.search')} aria-label={t('label.search')} autofocus={autofocus} class={SEARCH} onInput={(event: InputEvent) => search((event.currentTarget as HTMLInputElement).value)} />
+			<div class="order-last pe-2 flex items-center" hidden={!text}>
+				<button type="button" aria-label="Clear" class={button('quiet', 'icon-xs')} onClick={() => search('')}><lucide.x class="w-4 h-4" /></button>
 			</div>
 		</div>
 	</div>
@@ -23,7 +35,7 @@ export function SearchField({ value, autofocus = false }: { value: string; autof
 /** A search field a component answers itself. */
 export function SearchInput({ value, placeholder = '', onInput }: { value: string; placeholder?: string; onInput: (text: string) => void }) @{
 	<div role="search" class={fieldBox}>
-		<div class="flex h-auto shrink-0 cursor-text select-none items-center justify-center gap-2 text-sm font-medium text-fg-muted order-first ps-3 py-0"><lucide.search class="w-4 h-4 text-fg-muted" /></div>
+		<div class="flex h-auto shrink-0 cursor-text select-none items-center justify-center gap-2 text-sm font-medium text-fg-muted order-first ps-3 py-0" onClick={toField}><lucide.search class="w-4 h-4 text-fg-muted" /></div>
 		<input type="search" value={value} placeholder={placeholder} aria-label={t('label.search')} class={SEARCH} onInput={(event: InputEvent) => onInput((event.currentTarget as HTMLInputElement).value)} />
 		<div class="order-last pe-2 flex items-center" hidden={!value}><button type="button" aria-label="Clear" class={button('quiet', 'icon-xs')} onClick={() => onInput('')}><lucide.x class="w-4 h-4" /></button></div>
 	</div>

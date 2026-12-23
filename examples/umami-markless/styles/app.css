@@ -408,13 +408,20 @@ select:is(:-webkit-autofill, :autofill):focus {
 	}
 	.dialog-back {
 		transition:
-			opacity 0.2s ease-out,
+			background-color 0.2s ease-out,
 			display 0.2s allow-discrete;
 	}
+	/* The dialog itself is gone at once; what was dark behind it fades. */
 	.dialog-back[hidden] {
-		opacity: 0;
+		background-color: transparent;
 	}
-	.dialog-box {
+	.dialog-back[hidden] [role='dialog']:not(.sheet-box) {
+		visibility: hidden;
+	}
+	.dialog-box,
+	.session-box,
+	.replay-box,
+	.full-view {
 		transition: scale 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 	}
 	.sheet-box {
@@ -422,9 +429,9 @@ select:is(:-webkit-autofill, :autofill):focus {
 	}
 	@starting-style {
 		.dialog-back {
-			opacity: 0;
+			background-color: transparent;
 		}
-		.dialog-back:not([hidden]) .dialog-box {
+		.dialog-back:not([hidden]) [role='dialog']:not(.sheet-box, .full-screen) {
 			scale: 0.8;
 		}
 		.sheet-box {

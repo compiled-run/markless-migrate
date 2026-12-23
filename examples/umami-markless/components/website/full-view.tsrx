@@ -7,6 +7,7 @@ import { t } from '../../lib/i18n.ts';
 import { loadRows } from '../../lib/rows.ts';
 import { button, cell, dialog, headCell } from '../../lib/ui.ts';
 import { canFind, viewColumns, viewMenu, viewTitle } from '../../lib/view-menu.ts';
+import { Held } from '../dialog.tsrx';
 import { fullView } from '../../lib/view.tsrx';
 import { SearchInput } from '../data-grid.tsrx';
 import { Spinner } from '../loading.tsrx';
@@ -36,7 +37,9 @@ export function FullView({ view, websiteId, path, search, without }: { view: str
 		<modal.root open={open} onChange={(next: boolean) => next || show('')}>
 			<modal.backdrop class="dialog-back">
 				<modal.content class={BOX} aria-label={viewTitle(type)}>
-					<FullList type={type} websiteId={websiteId} path={path} search={search} without={without} onShow={show} />
+					<Held open={open}>
+						<FullList type={type} websiteId={websiteId} path={path} search={search} without={without} onShow={show} />
+					</Held>
 				</modal.content>
 			</modal.backdrop>
 		</modal.root>

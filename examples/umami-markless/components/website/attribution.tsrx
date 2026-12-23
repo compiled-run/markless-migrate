@@ -20,7 +20,7 @@ export function Attribution({ view, search }: { view: AttributionView; search: s
 	const website = computed(() => view.site.id);
 	const part = computed(async () => (step ? loadPart('attribution', { website, query: search }, { model, type, step }) : NONE));
 	<div class="flex flex-col gap-6">
-		<Controls controls={view.controls} />
+		<Controls controls={view.controls} search={search} />
 		<div class="three-columns grid gap-[var(--zen-gap)]">
 			<Choose value={model} options={[{ value: 'first-click', label: t('label.first-click') }, { value: 'last-click', label: t('label.last-click') }]} label={t('label.model')} width="100%" onChange={(next: string) => (model = next)} />
 			<Choose value={type} options={[{ value: 'path', label: t('message.viewed-page') }, { value: 'event', label: t('message.triggered-event') }]} label={t('label.type')} width="100%" onChange={(next: string) => {

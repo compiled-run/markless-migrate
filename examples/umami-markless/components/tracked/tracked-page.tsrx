@@ -35,7 +35,7 @@ function Header({ header, actions }: { header: TrackedHeader; actions: boolean }
 export function TrackedPage({ view, search, actions = true }: { view: TrackedView; search: string; actions?: boolean }) @{
 	<div class="m-2 flex flex-col gap-[var(--zen-gap)]">
 		<Header header={view.header} actions={actions} />
-		<Controls controls={view.controls} />
+		<Controls controls={view.controls} search={search} />
 		<MetricsBar metrics={view.metrics} />
 		<div class={card}>
 			<div class="flex flex-row justify-end" hidden={!view.controls.date.units}>

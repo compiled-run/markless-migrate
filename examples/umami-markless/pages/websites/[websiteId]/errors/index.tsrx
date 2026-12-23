@@ -23,7 +23,7 @@ export default function WebsiteErrors({ params, url }: PageProps<{ websiteId: st
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {
-					<ErrorList view={view} />
+					<ErrorList view={view} search={search} />
 				} @pending {
 					<PageWait />
 				} @catch {

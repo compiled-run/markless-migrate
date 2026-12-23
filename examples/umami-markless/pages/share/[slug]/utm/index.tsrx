@@ -21,7 +21,7 @@ export default function ShareUtm({ params, url }: PageProps<{ slug: string }>) @
 			<div class="flex flex-col">
 				<WebsiteHeader header={page.header} actions={false} linked={false} />
 				@try {
-					<Utm view={view} />
+					<Utm view={view} search={search} />
 				} @pending {
 					<PageWait />
 				} @catch {

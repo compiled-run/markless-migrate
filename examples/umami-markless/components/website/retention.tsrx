@@ -10,9 +10,9 @@ const GRID = 'retention-row grid gap-1';
 const open = (date: string) => go({ date, offset: undefined });
 
 /** The visitors first seen on each day of a month, and what part of them came back so many days later. */
-export function Retention({ view }: { view: RetentionView }) @{
+export function Retention({ view, search }: { view: RetentionView; search: string }) @{
 	<div class="flex flex-col gap-[var(--zen-gap)]">
-		<Controls controls={view.controls} date={false}>
+		<Controls controls={view.controls} search={search} date={false}>
 			<div class="flex flex-row gap-[var(--zen-gap)]">
 				<Choose value={view.month} options={view.months} name={t('label.month')} onChange={(date: string) => open(date)} />
 				<Choose value={view.month} options={view.years} name="Year" onChange={(date: string) => open(date)} />

@@ -42,6 +42,8 @@ export const fieldTitle = (name: string): string => {
 	return field ? t(`label.${field[3] ?? field[2]}`) : name;
 };
 
+export const isField = (key: string): boolean => FIELDS.some(([one]) => one === key.replace(/\d+$/, ''));
+
 export const fieldGroups = (without: string) =>
 	['url', 'sources', 'location', 'environment', 'utm', 'other']
 		.map((group) => ({

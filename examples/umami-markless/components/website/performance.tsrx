@@ -26,7 +26,7 @@ export function Performance({ view, search }: { view: PerformanceView; search: s
 		if (key) metric = key;
 	};
 	<div class="flex flex-col gap-[var(--zen-gap)]">
-		<Controls controls={view.controls} />
+		<Controls controls={view.controls} search={search} />
 		<Choose value={percentile} options={view.percentiles} label="Percentile" width="280px" onChange={(next: string) => (percentile = next as Percentile)} />
 		<div class="bg-surface border border-edge rounded-[var(--zen-radius)] overflow-hidden">
 			<div class="metrics grid" style="grid-template-columns:repeat(auto-fit, minmax(160px, 1fr))" onClick={(event: MouseEvent) => choose(event)} onKeydown={(event: KeyboardEvent) => {

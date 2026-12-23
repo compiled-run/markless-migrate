@@ -40,7 +40,7 @@ export function Conversions({ view, search }: { view: ConversionsView; search: s
 		writing = true;
 	};
 	<div class="flex flex-col gap-[var(--zen-gap)]">
-		<Controls controls={view.controls} />
+		<Controls controls={view.controls} search={search} />
 		<div class="flex flex-row justify-end items-center" style="height:60px" hidden={!view.canEdit}>
 			<button type="button" class={button('primary')} onClick={() => write('')}><span class="flex flex-row items-center gap-2"><lucide.plus class="w-4 h-4" />{title}</span></button>
 		</div>

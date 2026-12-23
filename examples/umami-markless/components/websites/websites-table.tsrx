@@ -1,3 +1,4 @@
+import { Link } from '@markless/router';
 import { lucide } from '@markless/ui';
 import type { WebsitesView } from '../../server/pages/websites.ts';
 import { t } from '../../lib/i18n.ts';
@@ -21,7 +22,7 @@ export function WebsitesTable({ rows, sorted, canEdit }: { rows: WebsitesView['r
 					<td role="cell" class={cell} data-label={t('label.name')}>
 						<div class="min-w-0 flex flex-row items-center gap-3" style="width:100%">
 							<span class="inline-flex items-center justify-center shrink-0"><img width="16" height="16" alt="" class="w-5 h-5 text-fg-muted" src={row.icon} hidden={!row.icon} /></span>
-							<span title={row.name} class="text-sm truncate" style="max-width:100%"><a href={row.href}>{row.name}</a></span>
+							<span title={row.name} class="text-sm truncate" style="max-width:100%"><Link href={row.href as '/websites'} prefetch="intent">{row.name}</Link></span>
 						</div>
 					</td>
 					<td role="cell" class={cell} data-label={t('label.domain')}><span title={row.domain} class="text-sm truncate" style="max-width:100%">{row.domain}</span></td>
@@ -33,7 +34,7 @@ export function WebsitesTable({ rows, sorted, canEdit }: { rows: WebsitesView['r
 						</div>
 					</td>
 					<td role="cell" class={cell} data-label={t('label.created')}><span class="text-sm" title={row.createdAt}>{row.created}</span></td>
-					<td role="cell" class={cell} style="justify-content:flex-end"><a class={button('quiet')} data-test="link-button-edit" aria-label={t('label.edit')} href={row.edit}><lucide.squarepen class="w-4 h-4" /></a></td>
+					<td role="cell" class={cell} style="justify-content:flex-end"><a class={button('quiet')} data-test="link-button-edit" aria-label={t('label.edit')} href={row.edit} data-markless-router-prefetch="intent"><lucide.squarepen class="w-4 h-4" /></a></td>
 				</tr>
 			}
 		</tbody>

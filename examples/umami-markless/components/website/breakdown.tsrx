@@ -21,7 +21,7 @@ export function Breakdown({ view, search }: { view: BreakdownView; search: strin
 	const other = computed(async () => (own ? null : loadPart('breakdown', { website, query: search }, { fields })));
 	const part = computed(() => other ?? view.part);
 	<div class="flex flex-col gap-[var(--zen-gap)]">
-		<Controls controls={view.controls} />
+		<Controls controls={view.controls} search={search} />
 		<div class="flex flex-row justify-start items-center">
 			<button type="button" class={button('outline')} onClick={() => {
 				draft = fields;

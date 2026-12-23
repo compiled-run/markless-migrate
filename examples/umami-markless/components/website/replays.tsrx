@@ -22,7 +22,7 @@ export function Replays({ view, search, replay }: { view: ReplaysView; search: s
 	const part = computed(async () => (tab === view.part.tab ? view.part : loadPart('replays', { website, query: search }, { tab })));
 	const items = [{ id: 'replays', label: t('label.replays') }, { id: 'saved', label: t('label.saved') }];
 	<div class="flex flex-col gap-3">
-		<Controls controls={view.controls} />
+		<Controls controls={view.controls} search={search} />
 		<div class={card} style="min-width:0;width:100%;overflow:hidden">
 			<div class="flex flex-col gap-6" style="min-width:0;width:100%">
 				<TabRow items={items} value={tab} label={t('label.replays')} onChange={(next: string) => {

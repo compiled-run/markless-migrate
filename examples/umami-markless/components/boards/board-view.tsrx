@@ -19,10 +19,10 @@ export function EntityBadge({ badge }: { badge: Badge | null }) @{
 }
 
 /** The controls of a board, over its tiles: none while nothing on it is about a site. */
-export function BoardControls({ controls }: { controls: BoardView['controls'] }) @{
+export function BoardControls({ controls, search }: { controls: BoardView['controls']; search: string }) @{
 	<div class="mb-4" hidden={controls.length === 0}>
 		@for (const one of controls; key one.websiteId) {
-			<Controls controls={one} />
+			<Controls controls={one} search={search} />
 		}
 	</div>
 }
@@ -79,7 +79,7 @@ export function Board({ view, actions = true, children }: { view: BoardView; act
 				{children}
 			</div>
 		</PageHeader>
-		<BoardControls controls={view.controls} />
+		<BoardControls controls={view.controls} search={view.search} />
 		<BoardBody rows={view.rows} search={view.search} />
 	</div>
 }

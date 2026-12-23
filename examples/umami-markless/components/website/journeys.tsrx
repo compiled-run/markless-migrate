@@ -29,7 +29,7 @@ export function Journeys({ view, search }: { view: JourneysView; search: string 
 	const other = computed(async () => (own ? null : loadPart('journey', { website, query: search }, wanted)));
 	const part = computed(() => other ?? view.part);
 	<div class="flex flex-col gap-[var(--zen-gap)]">
-		<Controls controls={view.controls} />
+		<Controls controls={view.controls} search={search} />
 		<div class="grid gap-[var(--zen-gap)]" style="grid-template-columns:repeat(3, minmax(0, 1fr))">
 			<Choose value={steps} options={STEPS} label={t('label.steps')} width="100%" onChange={(next: string) => (steps = next)} />
 			<Combo label={t('label.start-step')} placeholder="Select an item" of="value" type={type} value={startStep} onChange={(next: string) => (startStep = next)} />

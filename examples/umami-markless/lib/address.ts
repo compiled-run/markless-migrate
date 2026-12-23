@@ -20,12 +20,20 @@ export async function go(params: Params, replace = false): Promise<void> {
 }
 
 let typedAt = 0;
+let waiting: ReturnType<typeof setTimeout> | undefined;
 
-/** A search field's text goes to the address with every key; one stretch of typing is one step for Back. */
+/**
+ * A search field's text goes to the address: the first key at once, those after it when the hand rests for a moment, so
+ * that the last answer does not wait behind the ones before it. One stretch of typing is one step for Back.
+ */
 export function searchFor(text: string): void {
 	const now = Date.now();
-	void go({ search: text, page: text ? 1 : undefined }, now - typedAt < 1000);
+	const typing = now - typedAt < 1000;
 	typedAt = now;
+	clearTimeout(waiting);
+	const send = () => void go({ search: text, page: text ? 1 : undefined }, typing);
+	if (typing && text) waiting = setTimeout(send, 100);
+	else send();
 }
 
 export function sortBy(key: string, first: 'asc' | 'desc'): void {

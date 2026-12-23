@@ -23,7 +23,7 @@ export function Heatmaps({ view, search }: { view: HeatmapsView; search: string 
 	const website = computed(() => view.site.id);
 	const list = computed(async () => (mode === view.part.mode ? view.part : loadPart('heat-pages', { website, query: search }, { mode })));
 	<div class="flex flex-col gap-[var(--zen-gap)]">
-		<Controls controls={view.controls} />
+		<Controls controls={view.controls} search={search} />
 		<FullPanel height="auto;min-height:900px;min-width:0;overflow:hidden">
 			<div class="flex flex-col gap-5 pt-2" style="min-width:0;width:100%">
 				<div class="flex flex-col md:flex-row justify-between md:items-center gap-3 md:gap-4" style="min-width:0;width:100%">
@@ -134,7 +134,7 @@ function HeatSheet({ heat, chosen, missing, onWidth }: { heat: HeatView; chosen:
 			<div class="heat-width flex flex-row items-center gap-2" hidden={!sheet.width}>
 				<span class="text-sm text-fg-muted text-nowrap">Screen width:</span>
 				<select.root value={width} onChange={(next: string) => onWidth(next)} onOpenChange={() => {}} class="choose">
-					<select.trigger role="combobox" class={selectTrigger} style="min-width:132px" aria-label="Screen width"><span class="flex flex-row items-center gap-2 text-nowrap"><span class="glyph" data-icon={device}></span>{`${width} px`}</span><lucide.chevrondown class="w-4 h-4 text-fg-muted" /></select.trigger>
+					<select.trigger role="combobox" class={selectTrigger} style="min-width:132px" aria-label="Screen width"><span class="flex flex-row items-center gap-2 text-nowrap text-sm"><span class="glyph" data-icon={device}></span>{`${width} px`}</span><lucide.chevrondown class="w-4 h-4 text-fg-muted" /></select.trigger>
 					<select.content class={popup} aria-label="Screen width">
 						<div class="grid gap-1 p-1" style="width:166px">
 							@for (const one of widths; key one.value) {

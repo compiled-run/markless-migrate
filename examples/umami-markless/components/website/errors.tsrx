@@ -21,9 +21,9 @@ const none: readonly Choice[] = [];
 const narrow = (name: string, value: string) => void go({ [name]: value, page: undefined, occurrence: undefined }, true);
 
 /** What went wrong in a site's pages. */
-export function ErrorList({ view }: { view: ErrorsView }) @{
+export function ErrorList({ view, search }: { view: ErrorsView; search: string }) @{
 	<div class="flex flex-col gap-[var(--zen-gap)]">
-		<Controls controls={view.controls} />
+		<Controls controls={view.controls} search={search} />
 		<ErrorTotals totals={view.totals} />
 		<div class={card}>
 			<h2 class={HEAD}>{view.title}</h2>
@@ -50,7 +50,7 @@ function ErrorFilters({ website, issue, fields, status = '', statuses = none }: 
 }
 
 /** One thing that went wrong: how often, when, and everything known of one of those times. */
-export function ErrorIssue({ view }: { view: IssueView }) @{
+export function ErrorIssue({ view, search }: { view: IssueView; search: string }) @{
 	let busy = state(false);
 	let failed = state('');
 	<div class="flex flex-col gap-[var(--zen-gap)]">
@@ -74,7 +74,7 @@ export function ErrorIssue({ view }: { view: IssueView }) @{
 			</div>
 		</div>
 		<p role="alert" class="text-sm text-status-error" hidden={!failed}>{failed}</p>
-		<Controls controls={view.controls} />
+		<Controls controls={view.controls} search={search} />
 		<ErrorTotals totals={view.totals} />
 		<div class={card}>
 			<h2 class={HEAD}>{view.occurrences}</h2>

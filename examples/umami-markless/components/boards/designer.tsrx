@@ -65,7 +65,7 @@ export function Designer({ view }: { view: DesignView }) @{
 				}}><span class="inline-flex" hidden={!busy}><Spinner size="w-4 h-4" /></span>{t('label.save')}</button>
 			</div>
 		</PageHeader>
-		<BoardControls controls={view.controls} />
+		<BoardControls controls={view.controls} search={view.search} />
 		<div class="designer" style={`height:${place.height}px`} data-dragging={drag?.way} onClick={(event: MouseEvent) => {
 			const { act: name = '', id = '' } = (event.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset ?? {};
 			if (name) act(name, id);

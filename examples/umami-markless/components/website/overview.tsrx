@@ -13,7 +13,7 @@ import { MetricsBar } from './metrics-bar.tsrx';
 /** What a site's first page shows under its header; a share page shows the same with nothing to change. */
 export function Overview({ view, search, readonly }: { view: OverviewView; search: string; readonly: boolean }) @{
 	<div class="flex flex-col gap-[var(--zen-gap)]">
-		<Controls controls={view.controls} bounce={true} />
+		<Controls controls={view.controls} search={search} bounce={true} />
 		<MetricsBar metrics={view.metrics} />
 		<div class={card} style="min-height:520px">
 			<div class="flex flex-row justify-end" style="min-height:0">

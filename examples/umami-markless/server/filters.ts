@@ -89,6 +89,7 @@ export function filtersOf(query: ListQuery, { events = false, named = '' }: { ev
 	) =>
 		list.map((row, index) => ({
 			key: `${prefix}${index}`,
+			raw: query[`${prefix}${index}`] ?? '',
 			label: `${title}: ${row.propertyName}`,
 			operator: operatorText(row.operator),
 			value: row.value,
@@ -103,6 +104,7 @@ export function filtersOf(query: ListQuery, { events = false, named = '' }: { ev
 			? [
 					{
 						key: kind,
+						raw: query[kind]!,
 						label: label(kind),
 						operator: operatorText('eq'),
 						value: named || query[kind]!,
@@ -115,6 +117,7 @@ export function filtersOf(query: ListQuery, { events = false, named = '' }: { ev
 		...saved('cohort'),
 		...rows.map(({ key, name, operator, value }) => ({
 			key,
+			raw: query[key] ?? '',
 			label: fieldTitle(name),
 			operator: operatorText(operator),
 			value: isSearchOperator(operator)

@@ -1,6 +1,7 @@
 import { Link } from '@markless/router';
 import { lucide } from '@markless/ui';
 import type { MetricRow } from '../../server/metric-rows.ts';
+import { rememberWord } from '../../lib/chips.ts';
 import { countFrom, countTo } from '../../lib/count.ts';
 import { t } from '../../lib/i18n.ts';
 
@@ -15,7 +16,7 @@ export function RowLabel({ text, href, icon, glyph, look, external }: Pick<Metri
 			<img src={icon} alt="" class={icon.includes('/country/') ? 'shrink-0' : 'metric-icon shrink-0'} loading="lazy" onError={(event: Event) => ((event.currentTarget as HTMLElement).style.visibility = 'hidden')} />
 		}
 		@if (href) {
-			<span class={look === 'bold' ? 'text-sm truncate font-bold' : 'text-sm truncate'} title={text}><Link href={href as '/websites'} replace prefetch="intent">{text}</Link></span>
+			<span class={look === 'bold' ? 'text-sm truncate font-bold' : 'text-sm truncate'} title={text}><Link href={href as '/websites'} replace prefetch="intent" onClick={rememberWord}>{text}</Link></span>
 		} @else {
 			<span class={look === 'bold' ? 'text-sm font-bold' : 'text-sm'} title={text}>{text}</span>
 		}

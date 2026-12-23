@@ -21,7 +21,7 @@ const HEAD = 'font-semibold tracking-tight text-2xl';
 /** What came in, over time, by where it came from, and from whom. */
 export function Revenue({ view, search }: { view: RevenueView; search: string }) @{
 	<div class="flex flex-col gap-[var(--zen-gap)]">
-		<Controls controls={view.controls} />
+		<Controls controls={view.controls} search={search} />
 		<ListSelect label={t('label.currency')} value={view.currency} options={view.currencies} width="280px" onChange={(id: string) => setPreference('umami.currency', id)} />
 		<MetricsBar metrics={view.metrics} />
 		<div class={card}>

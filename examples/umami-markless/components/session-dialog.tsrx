@@ -7,6 +7,7 @@ import { follow, openBeside } from '../lib/behaviors.ts';
 import { t } from '../lib/i18n.ts';
 import { forgetParts, loadPart } from '../lib/parts.ts';
 import { button, dialog } from '../lib/ui.ts';
+import { Held } from './dialog.tsrx';
 import { Confirm } from './confirm.tsrx';
 import { EventDataPopover } from './event-data.tsrx';
 import { CopyField } from './form-fields.tsrx';
@@ -34,7 +35,9 @@ export function SessionDialog({ session, website, search }: { session: string; w
 		<modal.root open={open} onChange={(next: boolean) => next || close()}>
 			<modal.backdrop class="dialog-back">
 				<modal.content class={BOX} aria-label={t('label.session')}>
-					<SessionProfile id={id} website={website} search={search} onDelete={() => (deleting = true)} onClose={close} />
+					<Held open={open}>
+						<SessionProfile id={id} website={website} search={search} onDelete={() => (deleting = true)} onClose={close} />
+					</Held>
 				</modal.content>
 			</modal.backdrop>
 		</modal.root>
@@ -49,8 +52,9 @@ export function SessionDialog({ session, website, search }: { session: string; w
 /** A visitor on a page of their own, asked for like the one in the dialog. */
 export function SessionAlone({ session, website }: { session: string; website: string }) @{
 	let id = state('');
-	const asked = computed(() => session);
-	<div attach={follow(asked)} onFollowed={(event: CustomEvent<string>) => (id = event.detail)}><SessionProfile id={id} website={website} search="" alone /></div>
+	// Not `asked` once more: a behaviour can be given the value of that name from the other component of this file (umami-LOG.md, 65)
+	const visit = computed(() => session);
+	<div attach={follow(visit)} onFollowed={(event: CustomEvent<string>) => (id = event.detail)}><SessionProfile id={id} website={website} search="" alone /></div>
 }
 
 /** All about one visitor. `alone`: on a page of its own, with nothing to close and nothing to delete. */
@@ -69,7 +73,7 @@ export function SessionProfile({ id, website, search, alone = false, onDelete, o
 						<button type="button" class={button('quiet')} aria-label={t('label.close')} onClick={() => onClose?.()}><lucide.x class="w-4 h-4" /></button>
 					</div>
 					<div class="session-head flex flex-row justify-center items-center gap-6">
-						<img src={visitor.id ? `/api/view/avatar/${visitor.id}` : undefined} alt="Avatar" class="session-face" />
+						<img src={id ? `/api/view/avatar/${id}` : undefined} alt="Avatar" class="session-face" />
 						<div class="session-id"><CopyField label="ID" value={visitor.id} /></div>
 					</div>
 					<MetricsBar metrics={visitor.metrics} />

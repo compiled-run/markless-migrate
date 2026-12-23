@@ -21,7 +21,7 @@ export default function ShareCompare({ params, url }: PageProps<{ slug: string }
 			<div class="flex flex-col">
 				<WebsiteHeader header={page.header} actions={false} linked={false} />
 				@try {
-					<Compare view={view} />
+					<Compare view={view} search={search} />
 				} @pending {
 					<PageWait />
 				} @catch {

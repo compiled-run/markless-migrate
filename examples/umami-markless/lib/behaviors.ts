@@ -52,6 +52,42 @@ export const focusWhen =
 		return { update };
 	};
 
+/**
+ * An open dialog has the keyboard: its first field, or the dialog itself. Closed, it gives it back to what had it before.
+ * Closed by Escape or a press beside it, it says so (`dismissed`).
+ */
+export const dialogFocus = (open: boolean) => (element: HTMLElement) => {
+	let before: HTMLElement | null = null;
+	let asked = false;
+	const back = element.closest<HTMLElement>('.dialog-back');
+	const observer = new MutationObserver(() =>
+		requestAnimationFrame(() => {
+			if (asked && back?.hidden) element.dispatchEvent(new CustomEvent('dismissed'));
+		}),
+	);
+	if (back) observer.observe(back, { attributeFilter: ['hidden'] });
+	const update = (now: boolean) => {
+		asked = now;
+		if (now) {
+			before = document.activeElement as HTMLElement | null;
+			requestAnimationFrame(() => {
+				const box = element.closest<HTMLElement>('[role=dialog]');
+				(element.querySelector<HTMLElement>('[autofocus]') ?? box)?.focus({ preventScroll: true });
+			});
+			return;
+		}
+		const opener = before;
+		before = null;
+		requestAnimationFrame(() => {
+			const at = document.activeElement;
+			if (opener?.isConnected && (!at || at === document.body || element.closest('[role=dialog]')?.contains(at)))
+				opener.focus({ preventScroll: true });
+		});
+	};
+	if (open) update(true);
+	return { update, destroy: () => observer.disconnect() };
+};
+
 /** Tells an element (`opened`) each time what it is in opens, and when it is open from the start. */
 export const onOpen = (open: boolean) => (element: HTMLElement) => {
 	const update = (now: boolean) => {
@@ -64,13 +100,28 @@ export const onOpen = (open: boolean) => (element: HTMLElement) => {
 /** Tells an element (`followed`) what a value is once the page is awake, and each time it changes. */
 export const follow = (first: string) => (element: HTMLElement) => {
 	let last = '';
-	const update = (next: string) => {
+	const update = (given: string | undefined) => {
+		// Not there yet when the page wakes (umami-LOG.md, 60)
+		const next = given ?? '';
 		if (next === last) return;
 		last = next;
 		element.dispatchEvent(new CustomEvent('followed', { detail: next }));
 	};
 	update(first);
 	return { update };
+};
+
+/** Tells an element (`settled`) that the page's answer is about what its field holds, or that nobody is typing in it. */
+export const onSettled = (_text: string) => (element: HTMLElement) => {
+	const settled = () => element.dispatchEvent(new CustomEvent('settled'));
+	window.addEventListener('popstate', settled);
+	return {
+		update(text: string) {
+			const field = element.querySelector('input');
+			if (field?.value === text || document.activeElement !== field) settled();
+		},
+		destroy: () => window.removeEventListener('popstate', settled),
+	};
 };
 
 /** Opens a popover beside the button that was pressed: on its right, or on its left where there is no room. */

@@ -11,9 +11,9 @@ import { MetricList } from './metric-list.tsrx';
 import { MetricsBar } from './metrics-bar.tsrx';
 
 /** The range against the one before it: the numbers, the chart with both, and one kind of value side by side. */
-export function Compare({ view }: { view: CompareView }) @{
+export function Compare({ view, search }: { view: CompareView; search: string }) @{
 	<div class="flex flex-col gap-[var(--zen-gap)]">
-		<Controls controls={view.controls} compare={true} />
+		<Controls controls={view.controls} search={search} compare={true} />
 		<MetricsBar metrics={view.metrics} />
 		<div class={card} style="min-height:520px"><BarChart chart={view.chart} /></div>
 		<div class="flex flex-row" style="width:300px"><Choose value={view.kind} options={view.kinds} label={t('label.compare')} width="100%" onChange={(kind: string) => go({ view: kind })} /></div>

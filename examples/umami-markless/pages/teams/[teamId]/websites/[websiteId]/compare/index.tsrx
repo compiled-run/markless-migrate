@@ -24,7 +24,7 @@ export default function WebsiteCompare({ params, url }: PageProps<{ websiteId: s
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {
-					<Compare view={view} />
+					<Compare view={view} search={search} />
 				} @pending {
 					<PageWait />
 				} @catch {

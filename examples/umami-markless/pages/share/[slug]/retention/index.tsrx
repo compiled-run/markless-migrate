@@ -21,7 +21,7 @@ export default function ShareRetention({ params, url }: PageProps<{ slug: string
 			<div class="flex flex-col">
 				<WebsiteHeader header={page.header} actions={false} linked={false} />
 				@try {
-					<Retention view={view} />
+					<Retention view={view} search={search} />
 				} @pending {
 					<PageWait />
 				} @catch {

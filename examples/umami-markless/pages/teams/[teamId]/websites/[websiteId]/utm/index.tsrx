@@ -24,7 +24,7 @@ export default function WebsiteUtm({ params, url }: PageProps<{ websiteId: strin
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {
-					<Utm view={view} />
+					<Utm view={view} search={search} />
 				} @pending {
 					<PageWait />
 				} @catch {

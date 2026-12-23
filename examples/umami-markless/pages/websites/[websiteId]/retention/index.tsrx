@@ -23,7 +23,7 @@ export default function WebsiteRetention({ params, url }: PageProps<{ websiteId:
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {
-					<Retention view={view} />
+					<Retention view={view} search={search} />
 				} @pending {
 					<PageWait />
 				} @catch {

@@ -5,6 +5,7 @@ import type { ChartView } from '../../server/charts.ts';
 import { t } from '../../lib/i18n.ts';
 import { loadPart } from '../../lib/parts.ts';
 import { button, cell, dialog, headCell } from '../../lib/ui.ts';
+import { Held } from '../dialog.tsrx';
 import { BarChart } from '../charts/bar-chart.tsrx';
 import { Choose } from '../choice.tsrx';
 import { Dots } from '../loading.tsrx';
@@ -18,10 +19,13 @@ const LATER: ConversionMore = { cards: [], times: [] };
 /** One goal or funnel over the whole window: every number of it, split by device and such, and over time. */
 export function ConversionFull({ of, all, opened, website, search, onClose }: { of: string; all: readonly Conversion[]; opened: string; website: string; search: string; onClose: () => void }) @{
 	const one = computed(() => all.find((each) => each.id === opened) ?? EMPTY);
-	<modal.root open={opened !== ''} onChange={(next: boolean) => next || onClose()}>
+	const open = computed(() => opened !== '');
+	<modal.root open={open} onChange={(next: boolean) => next || onClose()}>
 		<modal.backdrop class="dialog-back flat-back">
 			<modal.content class={BOX} aria-label={one.name}>
-				<Whole one={one} of={of} website={website} search={search} onClose={onClose} />
+				<Held open={open}>
+					<Whole one={one} of={of} website={website} search={search} onClose={onClose} />
+				</Held>
 			</modal.content>
 		</modal.backdrop>
 	</modal.root>

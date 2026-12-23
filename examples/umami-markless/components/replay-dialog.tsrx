@@ -10,6 +10,7 @@ import { t } from '../lib/i18n.ts';
 import { forgetParts, loadPart } from '../lib/parts.ts';
 import { onArrows, replayPlayer } from '../lib/replay-player.ts';
 import { button, dialog, popup } from '../lib/ui.ts';
+import { Held } from './dialog.tsrx';
 import { FormError, SubmitButton, TextField } from './fields.tsrx';
 import { Spinner } from './loading.tsrx';
 import { SessionFacts } from './session-facts.tsrx';
@@ -31,7 +32,9 @@ export function ReplayDialog({ replay, website, listed }: { replay: string; webs
 		<modal.root open={open} onChange={(next: boolean) => next || close()}>
 			<modal.backdrop class="dialog-back">
 				<modal.content class={BOX} aria-label={t('label.replay')}>
-					<Replay id={id} website={website} listed={listed} onClose={close} />
+					<Held open={open}>
+						<Replay id={id} website={website} listed={listed} onClose={close} />
+					</Held>
 				</modal.content>
 			</modal.backdrop>
 		</modal.root>
@@ -41,8 +44,9 @@ export function ReplayDialog({ replay, website, listed }: { replay: string; webs
 /** A recording on a page of its own, asked for like the one in the dialog. */
 export function ReplayAlone({ replay, website }: { replay: string; website: string }) @{
 	let id = state('');
-	const asked = computed(() => replay);
-	<div attach={follow(asked)} onFollowed={(event: CustomEvent<string>) => (id = event.detail)}><Replay id={id} website={website} listed="" alone /></div>
+	// Not `asked` once more: a behaviour can be given the value of that name from the other component of this file (umami-LOG.md, 65)
+	const played = computed(() => replay);
+	<div attach={follow(played)} onFollowed={(event: CustomEvent<string>) => (id = event.detail)}><Replay id={id} website={website} listed="" alone /></div>
 }
 
 /** One recording: who it is of, the player, and what is known of them. `alone`: on a page of its own. */
@@ -110,16 +114,16 @@ function Bookmark({ saved, onKeep, onDrop }: { saved: boolean; onKeep: (name: st
 	let wrong = state('');
 	let failed = state('');
 	let busy = state(false);
-	let open = state(false);
+	let naming = state(false);
 	<div>
 		<button type="button" class={button('quiet')} aria-label={t('label.saved')} aria-pressed="true" hidden={!saved} onClick={() => onDrop()}><lucide.bookmark class="w-4 h-4" fill="currentColor" /></button>
 		<button type="button" class={button('quiet', 'md', 'save-replay')} aria-label={t('label.save-replay')} aria-pressed="false" popovertarget="save-replay" hidden={saved}><lucide.bookmark class="w-4 h-4" /></button>
 		<div id="save-replay" popover="auto" class={`${popup} save-box`} aria-label={t('label.save-replay')} onToggle={(event: ToggleEvent) => {
-			open = event.newState === 'open';
+			naming = event.newState === 'open';
 			wrong = '';
 			failed = '';
 		}}>
-			<form class="flex flex-col relative text-sm gap-3" novalidate attach={cleanWhen(open)} onSubmit={async (event: SubmitEvent) => {
+			<form class="flex flex-col relative text-sm gap-3" novalidate attach={cleanWhen(naming)} onSubmit={async (event: SubmitEvent) => {
 				event.preventDefault();
 				const box = (event.currentTarget as HTMLElement).parentElement!;
 				const { name = '' } = formValues(event);

@@ -29,7 +29,7 @@ export function Events({ view, search }: { view: EventsView; search: string }) @
 	const grid = computed(() => listed ?? part.grid ?? NO_GRID);
 	const items = [{ id: 'chart', label: t('label.chart') }, { id: 'activity', label: t('label.activity') }, { id: 'properties', label: t('label.properties') }];
 	<div class="flex flex-col gap-3">
-		<Controls controls={view.controls} events={true} />
+		<Controls controls={view.controls} search={search} events={true} />
 		<MetricsBar metrics={view.metrics} />
 		<div class={card} style="min-width:0;width:100%;overflow:hidden">
 			<div class="flex flex-col gap-6" style="min-width:0;width:100%">

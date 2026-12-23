@@ -9,7 +9,7 @@ import { BoardBody, BoardControls } from './board-view.tsrx';
 export function OwnBoard({ view }: { view: DashboardView }) @{
 	<div class="flex flex-col">
 		<PageHeader title={t('label.dashboard')}><a href="/dashboard/edit" class={button()}><lucide.layoutdashboard class="w-4 h-4" />{t('label.design')}</a></PageHeader>
-		<BoardControls controls={view.controls} />
+		<BoardControls controls={view.controls} search={view.search} />
 		<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px" hidden={!view.isEmpty}>{t('message.empty-dashboard')}</div>
 		<div hidden={view.isEmpty}><BoardBody rows={view.rows} search={view.search} /></div>
 	</div>
