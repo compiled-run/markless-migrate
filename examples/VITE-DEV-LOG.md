@@ -566,12 +566,12 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 
 ### The check (2026-12-22 and 23)
 
-`check.yml` compared the files of the Cloudflare build with the pinned original in Chromium, Firefox and WebKit: [the full run](https://github.com/compiled-run/markless-migrate/actions/runs/51203757428) on build `72c70e94`. The build now deployed, `144218d3`, differs in the phone menu's logo and in what focus on the search button fetches; [a shorter run](https://github.com/compiled-run/markless-migrate/actions/runs/51218542694) covers it on eight routes.
+`check.yml` compared the files of the Cloudflare build with the pinned original in Chromium, Firefox and WebKit: [the full run](https://github.com/compiled-run/markless-migrate/actions/runs/51203757428) on build `72c70e94`. The build now deployed, `144218d3`, differs in the phone menu's logo and in what focus on the search button fetches; [a shorter run](https://github.com/compiled-run/markless-migrate/actions/runs/51218542694) covers it on eight routes and found the same kinds of red, no new one.
 
 - "All 116 routes and 70 redirects and old addresses of vite.dev moved."
 - "44 of the 116 routes pass every check in Chromium: every Markdown and text file. None of the 72 HTML pages does."
 
-Firefox and WebKit repeat the behaviour part only: 52 of 116 routes pass in Firefox, 51 of the 114 done in WebKit. 43 pass everything in all three.
+Firefox and WebKit repeat the behaviour part only: 52 of 116 routes pass in Firefox and 52 in WebKit. The 44 pass everything in all three.
 
 An HTML page fails when one row of the hundreds it is compared on is red. No row about text, headings or search-engine tags is red on any of them, and pixels differ on 3: `/`, `/acknowledgements` (one width of the check, 1024 px, 262,261 pixels; the same comparison repeated by hand gives 20) and `/blog/announcing-vite6`. What is red, and why:
 
