@@ -110,8 +110,8 @@ export interface Reaction {
 	readonly answeredMs?: number;
 	/** Transitions and animations that started while the step ran (`link "Badge" background-color`). */
 	readonly transitions?: readonly string[];
-	/** Layout shifts while the step ran: their summed score and the largest sideways and vertical jump of any element, in px. */
-	readonly shift?: { readonly score: number; readonly x: number; readonly y: number };
+	/** Layout shifts while the step ran: their summed score, that of the ones within 500 ms of an input beside it, and the largest sideways and vertical jump of any element, in px. */
+	readonly shift?: { readonly score: number; readonly invited?: number; readonly x: number; readonly y: number };
 	/** What a visitor saw between the step and its result, frame by frame: see Views. */
 	readonly views?: Views;
 	/** Shapes a script moved frame by frame (a chart's path as recharts tweens it): `path in group "Series" d|24|400`, the element and attributes, then the frames it changed in and over how many ms. */
@@ -882,7 +882,7 @@ function scrollbarGutters(): { x: number; y: number; width: number; height: numb
 }
 
 export function watchReaction(): void {
-	type Watch = { observer: MutationObserver; changed: Map<Element, Map<string, string | null>>; lists: MutationRecord[]; detached: Set<Node>; edited: Set<Node>; spilled: Set<Node>; scrolls: Map<Element, string>; window: string; started: number; first?: number; shifts?: PerformanceObserver; shift: { score: number; x: number; y: number }; runs: { el: Element; what: string; unpainted?: true }[]; views: { at: number; text: string }[]; tweens: Map<Element, { attrs: Set<string>; frames: Set<number>; first: number; last: number }>; stop: () => void; own: (write: () => void) => void };
+	type Watch = { observer: MutationObserver; changed: Map<Element, Map<string, string | null>>; lists: MutationRecord[]; detached: Set<Node>; edited: Set<Node>; spilled: Set<Node>; scrolls: Map<Element, string>; window: string; started: number; first?: number; shifts?: PerformanceObserver; shift: { score: number; invited: number; x: number; y: number }; runs: { el: Element; what: string; unpainted?: true }[]; views: { at: number; text: string }[]; tweens: Map<Element, { attrs: Set<string>; frames: Set<number>; first: number; last: number }>; stop: () => void; own: (write: () => void) => void };
 	const g = globalThis as { __markless_migrate_reaction__?: Watch };
 	g.__markless_migrate_reaction__?.observer.disconnect();
 	g.__markless_migrate_reaction__?.shifts?.disconnect();
@@ -898,7 +898,7 @@ export function watchReaction(): void {
 		if (timing.input === undefined) timing.input = event.timeStamp;
 	};
 	for (const type of ['pointerdown', 'mousedown', 'keydown', 'click', 'input']) addEventListener(type, input, { capture: true, once: true });
-	const shift = { score: 0, x: 0, y: 0 };
+	const shift = { score: 0, invited: 0, x: 0, y: 0 };
 	// Transitions that start while the step runs: a router that reuses the previous page's nodes makes them morph (an animation starting on the new page is the motion check's).
 	const runs: { el: Element; what: string; pseudo: string; at: number; anim?: Animation; unpainted?: true }[] = [];
 	// One cancelled before the frame after its run painted never moved on screen (a router turning transitions off on the nodes it kept).
@@ -979,7 +979,8 @@ export function watchReaction(): void {
 	try {
 		shifts = new PerformanceObserver((list) => {
 			for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean; sources?: { previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }[] })[]) {
-				if (!entry.hadRecentInput) shift.score += entry.value;
+				if (entry.hadRecentInput) shift.invited += entry.value;
+				else shift.score += entry.value;
 				// Only a large part of the page moving counts as the page jumping; a word reflowing beside a changed number does not.
 				for (const source of entry.sources ?? []) {
 					if (source.currentRect.width * source.currentRect.height < innerWidth * innerHeight * 0.25) continue;
@@ -1002,13 +1003,14 @@ export function watchReaction(): void {
 }
 
 // Runs in the page after a step: what changed in the page's widgets, named by role and label as a visitor's tools name them.
-export function readReaction(): { changes: string[]; affected: string[]; scrolled: boolean; boxes: Record<string, { x: number; y: number; width: number; height: number }>; answeredMs?: number; shift: { score: number; x: number; y: number }; transitions: string[]; views?: { swaps: number; interimMs: number; interim: string[]; spanMs: number; longestGapMs: number }; tweened: string[] } {
-	type Watch = { observer: MutationObserver; changed: Map<Element, Map<string, string | null>>; lists: MutationRecord[]; detached: Set<Node>; edited: Set<Node>; spilled: Set<Node>; scrolls: Map<Element, string>; window: string; started: number; first?: number; shifts?: PerformanceObserver; shift: { score: number; x: number; y: number }; runs: { el: Element; what: string; unpainted?: true }[]; views: { at: number; text: string }[]; tweens: Map<Element, { attrs: Set<string>; frames: Set<number>; first: number; last: number }>; stop: () => void };
+export function readReaction(): { changes: string[]; affected: string[]; scrolled: boolean; boxes: Record<string, { x: number; y: number; width: number; height: number }>; answeredMs?: number; shift: { score: number; invited?: number; x: number; y: number }; transitions: string[]; views?: { swaps: number; interimMs: number; interim: string[]; spanMs: number; longestGapMs: number }; tweened: string[] } {
+	type Watch = { observer: MutationObserver; changed: Map<Element, Map<string, string | null>>; lists: MutationRecord[]; detached: Set<Node>; edited: Set<Node>; spilled: Set<Node>; scrolls: Map<Element, string>; window: string; started: number; first?: number; shifts?: PerformanceObserver; shift: { score: number; invited: number; x: number; y: number }; runs: { el: Element; what: string; unpainted?: true }[]; views: { at: number; text: string }[]; tweens: Map<Element, { attrs: Set<string>; frames: Set<number>; first: number; last: number }>; stop: () => void };
 	const g = globalThis as { __markless_migrate_reaction__?: Watch };
 	const watch = g.__markless_migrate_reaction__;
 	if (!watch) return { changes: [], affected: [], scrolled: false, boxes: {}, shift: { score: 0, x: 0, y: 0 }, transitions: [], tweened: [] };
 	for (const entry of (watch.shifts?.takeRecords() ?? []) as (PerformanceEntry & { value: number; hadRecentInput: boolean; sources?: { previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }[] })[]) {
-		if (!entry.hadRecentInput) watch.shift.score += entry.value;
+		if (entry.hadRecentInput) watch.shift.invited += entry.value;
+		else watch.shift.score += entry.value;
 		for (const source of entry.sources ?? []) if (source.currentRect.width * source.currentRect.height >= innerWidth * innerHeight * 0.25) watch.shift.x = Math.max(watch.shift.x, Math.abs(source.currentRect.x - source.previousRect.x));
 	}
 	watch.shifts?.disconnect();
@@ -1187,7 +1189,7 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 		const kin = [...(el.parentElement?.children ?? [])].filter((c) => c.localName === el.localName);
 		return `${el.localName}${kin.length > 1 ? ` #${kin.indexOf(el) + 1}` : ''} in ${at ? describe(at) : regionOf(el)} ${[...t.attrs].sort().join(' ')}|${t.frames.size}|${Math.round(t.last - t.first)}`;
 	}).sort();
-	return { tweened, transitions, changes: [...out].sort(), affected: [...affected].sort(), scrolled: `${Math.round(scrollX)},${Math.round(scrollY)}` !== watch.window, boxes, ...(watch.first !== undefined ? { answeredMs: Math.round(watch.first - watch.started) } : {}), shift: { score: Math.round(watch.shift.score * 1000) / 1000, x: Math.round(watch.shift.x), y: Math.round(watch.shift.y) }, ...(views.length ? { views: { swaps: views.length - 1, interimMs: Math.round(interimMs), interim, spanMs: views.length > 1 ? Math.round(views[views.length - 1]!.at - views[1]!.at) : 0, longestGapMs: Math.round(Math.max(0, ...views.slice(2).map((v, i) => v.at - views[i + 1]!.at))) } } : {}) };
+	return { tweened, transitions, changes: [...out].sort(), affected: [...affected].sort(), scrolled: `${Math.round(scrollX)},${Math.round(scrollY)}` !== watch.window, boxes, ...(watch.first !== undefined ? { answeredMs: Math.round(watch.first - watch.started) } : {}), shift: { score: Math.round(watch.shift.score * 1000) / 1000, ...(watch.shift.invited ? { invited: Math.round(watch.shift.invited * 1000) / 1000 } : {}), x: Math.round(watch.shift.x), y: Math.round(watch.shift.y) }, ...(views.length ? { views: { swaps: views.length - 1, interimMs: Math.round(interimMs), interim, spanMs: views.length > 1 ? Math.round(views[views.length - 1]!.at - views[1]!.at) : 0, longestGapMs: Math.round(Math.max(0, ...views.slice(2).map((v, i) => v.at - views[i + 1]!.at))) } } : {}) };
 }
 
 type TimerWindow = { __markless_migrate_timer_mark__?: () => number; __markless_migrate_timers_after__?: (mark: number) => number; __markless_migrate_hold_timers__?: (on: boolean) => void };

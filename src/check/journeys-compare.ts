@@ -164,12 +164,15 @@ export function morphs(olds: readonly StepResult[], next: StepResult): string[] 
 	return (next.reaction?.transitions ?? []).filter((t) => !seen.has(t));
 }
 
-/** The new page shifts its layout during a step where every old run held still, or by more: a jump a visitor sees (scroll-lock padding released at the wrong moment). */
+/**
+ * The new page shifts its layout during a step where every old run held still, or by more: a jump a visitor sees (scroll-lock padding released at the wrong moment).
+ * Its shifts within 500 ms of an input are left out, the old page's are not: an answer near that line falls on either side of it from run to run, and the page moves the same.
+ */
 export function extraShift(olds: readonly StepResult[], next: StepResult): string | undefined {
 	if (!next.reaction || olds.some((o) => !o.reaction)) return undefined;
 	const most = (pick: (s: NonNullable<Reaction['shift']>) => number) => Math.max(0, ...olds.map((o) => (o.reaction!.shift ? pick(o.reaction!.shift) : 0)));
 	const n = next.reaction.shift ?? { score: 0, x: 0, y: 0 };
-	const [x, y, score] = [most((s) => s.x), most((s) => s.y), most((s) => s.score)];
+	const [x, y, score] = [most((s) => s.x), most((s) => s.y), most((s) => s.score + (s.invited ?? 0))];
 	if (n.x <= x + SHIFT_PX && n.y <= y + SHIFT_PX && n.score <= score + SHIFT_SCORE) return undefined;
 	return `old: a large part of the page moves at most ${x} px sideways and ${y} px up or down (layout shift ${score}); new: ${n.x} px sideways and ${n.y} px up or down (layout shift ${n.score})`;
 }
