@@ -3,6 +3,7 @@ import { navigate } from '@markless/router';
 import { lucide, modal } from '@markless/ui';
 import type { ShellView } from '../server/shell.ts';
 import { giveFocusBack, rememberTeam, scrollHints, scrollMenu } from '../lib/behaviors.ts';
+import { hints } from '../lib/hints.ts';
 import { t } from '../lib/i18n.ts';
 import { sidebar } from '../lib/sidebar.tsrx';
 import { button } from '../lib/ui.ts';
@@ -88,5 +89,6 @@ export function Shell({ shell, search = '', children }: { shell: ShellView; sear
 			</NeededDialog>
 		}
 		<Toasts />
+		<div hidden attach={hints}></div>
 	</div>
 }

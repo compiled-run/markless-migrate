@@ -206,6 +206,7 @@ select:is(:-webkit-autofill, :autofill):focus {
 	background: var(--zen-surface-inverted);
 	color: var(--zen-surface);
 	font-size: 0.875rem;
+	line-height: 1.25rem;
 	padding: 4px 8px;
 	border-radius: 0.25rem;
 	width: max-content;
@@ -375,6 +376,19 @@ select:is(:-webkit-autofill, :autofill):focus {
 	left: 60px;
 	z-index: var(--zen-layer-floating);
 	pointer-events: none;
+}
+.hint {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	border: none;
+	overflow: visible;
+	overflow-wrap: anywhere;
+	pointer-events: none;
+}
+.hint:not(:popover-open) {
+	opacity: 0;
+	scale: 0.95;
 }
 .team-name {
 	min-width: 200px;
@@ -2119,16 +2133,6 @@ select:is(:-webkit-autofill, :autofill):focus {
 	grid-template-columns: minmax(0, 1fr);
 }
 @container (min-width: 900px) {
-	/* A list with nothing in it says so in the middle of its tile */
-	.tile-list {
-		display: flex;
-		flex-direction: column;
-		flex-grow: 1;
-	}
-	.tile-list :is(div:has(> .no-rows), div:has(> div > .no-rows)),
-	.tile-list .no-rows {
-		flex-grow: 1;
-	}
 	.tile-pie {
 		--pie: 300px;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -2213,7 +2217,14 @@ select:is(:-webkit-autofill, :autofill):focus {
 }
 .part-head {
 	display: block;
+}
+:not(:first-child) > .part-head {
 	padding-top: 8px;
+}
+.dialog-box[data-small]:has(.part-columns) {
+	max-width: calc(100vw - 40px);
+	max-height: calc(100dvh - 40px);
+	padding: 32px;
 }
 .part-line[aria-pressed='true'] {
 	background: var(--zen-surface-sunken);

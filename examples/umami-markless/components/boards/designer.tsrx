@@ -100,14 +100,14 @@ export function Designer({ view }: { view: DesignView }) @{
 			<div class="contents">
 			@for (const one of tools; key one.key) {
 				<div class="row-tools bg-surface-sunken rounded-[var(--zen-radius)] p-2 flex flex-col gap-1" style={one.style} data-row={one.key} hidden={!view.canEdit || !one.on}>
-					<button type="button" class={button('outline')} title="Move row up" aria-label="Move row up" data-act="up" data-id={one.key} disabled={one.first}><lucide.chevronup class="w-4 h-4" /></button>
-					<button type="button" class={button('outline')} title="Add column" aria-label="Add column" data-act="column" data-id={one.key} disabled={one.full}><lucide.plus class="w-4 h-4" /></button>
-					<button type="button" class={button('outline')} title="Remove row" aria-label="Remove row" data-act="remove" data-id={one.key}><lucide.minus class="w-4 h-4" /></button>
-					<button type="button" class={button('outline')} title="Move row down" aria-label="Move row down" data-act="down" data-id={one.key} disabled={one.last}><lucide.chevrondown class="w-4 h-4" /></button>
+					<button type="button" class={button('outline')} data-hint="Move row up" aria-label="Move row up" data-act="up" data-id={one.key} disabled={one.first}><lucide.chevronup class="w-4 h-4" /></button>
+					<button type="button" class={button('outline')} data-hint="Add column" data-hint-side="left" aria-label="Add column" data-act="column" data-id={one.key} disabled={one.full}><lucide.plus class="w-4 h-4" /></button>
+					<button type="button" class={button('outline')} data-hint="Remove row" data-hint-side="left" aria-label="Remove row" data-act="remove" data-id={one.key}><lucide.minus class="w-4 h-4" /></button>
+					<button type="button" class={button('outline')} data-hint="Move row down" data-hint-side="bottom" aria-label="Move row down" data-act="down" data-id={one.key} disabled={one.last}><lucide.chevrondown class="w-4 h-4" /></button>
 				</div>
 			}
 			</div>
-			<div style={`position:absolute;left:0;top:${place.end + 12}px`} hidden={!view.canEdit}><button type="button" class={button('outline')} title="Add row" aria-label="Add row" data-act="row"><lucide.plus class="w-4 h-4" /></button></div>
+			<div style={`position:absolute;left:0;top:${place.end + 12}px`} hidden={!view.canEdit}><button type="button" class={button('outline')} data-hint="Add row" data-hint-side="right" aria-label="Add row" data-act="row"><lucide.plus class="w-4 h-4" /></button></div>
 		</div>
 		<PartDialog open={editing !== ''} view={view} config={config} onSave={(next: Config) => {
 			rows = setPart(rows, editing, next);
@@ -121,8 +121,8 @@ function DesignTile({ tile, search, canEdit }: { tile: Shown; search: string; ca
 		<h2 class="font-semibold tracking-tight text-2xl" hidden={!tile.title}>{tile.title}</h2>
 		<span class="text-sm text-fg-muted" hidden={!tile.about}>{tile.about}</span>
 		<div class={tile.empty ? 'tile-tools flex flex-row gap-1' : 'tile-tools flex flex-row gap-1 p-2 rounded-[var(--zen-radius)] bg-surface-sunken'} hidden={!canEdit}>
-			<button type="button" class={button('outline')} title={t(tile.empty ? 'label.select-component' : 'label.edit')} aria-label={t(tile.empty ? 'label.select-component' : 'label.edit')} data-act="part" data-id={tile.key}><span class="inline-flex" hidden={!tile.empty}><lucide.plus class="w-4 h-4" /></span><span class="inline-flex" hidden={tile.empty}><lucide.pencil class="w-4 h-4" /></span></button>
-			<button type="button" class={button('outline')} title={t('label.remove')} aria-label={t('label.remove')} data-act="clear" data-id={tile.key} hidden={tile.empty && !tile.canRemove}><lucide.x class="w-4 h-4" /></button>
+			<button type="button" class={button('outline')} data-hint={t(tile.empty ? 'label.select-component' : 'label.edit')} aria-label={t(tile.empty ? 'label.select-component' : 'label.edit')} data-act="part" data-id={tile.key}><span class="inline-flex" hidden={!tile.empty}><lucide.plus class="w-4 h-4" /></span><span class="inline-flex" hidden={tile.empty}><lucide.pencil class="w-4 h-4" /></span></button>
+			<button type="button" class={button('outline')} data-hint={t('label.remove')} aria-label={t('label.remove')} data-act="clear" data-id={tile.key} hidden={tile.empty && !tile.canRemove}><lucide.x class="w-4 h-4" /></button>
 		</div>
 		<div class="flex flex-col" style="flex-grow:1;overflow:auto;min-height:0" hidden={!tile.wanted}>
 			<AskedTile first={tile.first} wanted={tile.wanted} live={tile.live} search={search} />

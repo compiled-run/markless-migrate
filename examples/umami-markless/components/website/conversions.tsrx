@@ -59,7 +59,7 @@ export function Conversions({ view, search }: { view: ConversionsView; search: s
 					<div class="grid gap-[var(--zen-gap)]" style="grid-template-columns:1fr auto">
 						<div class="flex flex-row items-center self-start gap-[var(--zen-gap)]"><span class="text-lg font-bold">{one.name}</span><span class="strict-badge" hidden={!one.strict}>{t('label.strict-order')}</span></div>
 						<div class="flex flex-row items-center gap-1">
-							<button type="button" class={button('quiet', 'icon', 'wide-only')} title={t('label.maximize')} aria-label={t('label.maximize')} data-action="open" data-row={one.id} hidden={one.steps.length === 0}><lucide.maximize class="w-4 h-4" /></button>
+							<button type="button" class={button('quiet', 'icon', 'wide-only')} data-hint={t('label.maximize')} aria-label={t('label.maximize')} data-action="open" data-row={one.id} hidden={one.steps.length === 0}><lucide.maximize class="w-4 h-4" /></button>
 							<button type="button" class={button('quiet', 'icon')} aria-label={t('label.actions')} data-action="menu" data-row={one.id} hidden={!view.canEdit}><lucide.ellipsis class="w-4 h-4" /></button>
 						</div>
 					</div>

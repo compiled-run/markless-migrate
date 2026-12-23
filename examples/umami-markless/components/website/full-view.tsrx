@@ -79,7 +79,7 @@ function FullList({ type, websiteId, path, search, without, onShow }: { type: st
 			<div class="pb-3 flex flex-row items-center">
 				<div class="w-full max-w-md"><SearchInput value={find} onInput={(text: string) => (typed = { text, of: type })} /></div>
 				<div class="flex flex-row justify-end gap-[var(--zen-gap)]" style="flex-grow:1">
-					<button type="button" class={button('quiet')} title={t('label.download')} aria-label={t('label.download')} onClick={async () => saveCsv(`${type}.csv`, (await loadRows({ website: websiteId, type, path, query: search, find: canFind(type) ? find : '', full: '1' })).sheet)}><lucide.download class="w-4 h-4" /></button>
+					<button type="button" class={button('quiet')} data-hint={t('label.download')} aria-label={t('label.download')} onClick={async () => saveCsv(`${type}.csv`, (await loadRows({ website: websiteId, type, path, query: search, find: canFind(type) ? find : '', full: '1' })).sheet)}><lucide.download class="w-4 h-4" /></button>
 					<button type="button" class={button('quiet')} aria-label={t('label.close')} onClick={() => onShow('')}><lucide.x class="w-4 h-4" /></button>
 				</div>
 			</div>

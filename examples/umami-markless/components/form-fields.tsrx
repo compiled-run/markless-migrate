@@ -115,7 +115,7 @@ export function CopyField({ name = 'copy', label = '', value, area = false, test
 export function Switch({ on, label = '', disabled = false, title, onChange }: { on: boolean; label?: string; disabled?: boolean; title?: string; onChange: (on: boolean) => void }) @{
 	// Named: a prop read in a handler that also calls a callback is undefined when the parent only hands it on (umami-LOG.md, 72)
 	const down = computed(() => on);
-	<label class="flex items-center gap-3 text-sm cursor-pointer" title={title}>
+	<label class="flex items-center gap-3 text-sm cursor-pointer" data-hint={title} data-hint-wait="600">
 		<button type="button" role="switch" aria-checked={on ? 'true' : 'false'} aria-label={label} disabled={disabled} class="switch" onClick={() => onChange(!down)}><span></span></button>
 		<span>{label}</span>
 	</label>

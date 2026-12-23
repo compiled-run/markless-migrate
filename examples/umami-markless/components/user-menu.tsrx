@@ -15,7 +15,7 @@ const SUB = `${menuPopup} submenu`;
 export function UserMenu({ name, isAdmin, locale, test }: { test?: string; name: string; isAdmin: boolean; locale: string }) @{
 	<menu.root delay={100} style="width:100%">
 		<menu.trigger data-test={test} class={button('zero')} style="display:flex;padding:0;width:100%;flex-grow:1;justify-content:flex-start">
-			<div class="rounded-[var(--zen-radius)] hover:bg-surface-sunken flex flex-row items-center nav-item" style="text-wrap:nowrap;overflow:hidden;width:100%;min-height:40px;flex-grow:1">
+			<div class="rounded-[var(--zen-radius)] hover:bg-surface-sunken flex flex-row items-center nav-item" data-hint-folded={name} style="text-wrap:nowrap;overflow:hidden;width:100%;min-height:40px;flex-grow:1">
 				<div class="px-[var(--zen-padding-x)] py-[var(--zen-padding-y)] flex flex-row items-center gap-[var(--zen-gap)]">
 					<span class="inline-flex items-center justify-center shrink-0"><lucide.circleuser class="w-4 h-4" /></span>
 					<span class="text-sm nav-text">{name}</span>

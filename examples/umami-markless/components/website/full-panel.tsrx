@@ -14,8 +14,8 @@ export function FullPanel({ height, file, sheet, children }: { height: string; f
 	let full = state(false);
 	<div class={card} style={full ? WHOLE : `height:${height}`}>
 		<div class="flex flex-row justify-end items-center gap-[var(--zen-gap)]">
-			<button type="button" class={button('quiet')} title={t('label.download')} aria-label={t('label.download')} hidden={!file} disabled={!sheet?.length} onClick={() => sheet && saveCsv(`${file}.csv`, sheet)}><lucide.download class="w-4 h-4" /></button>
-			<button type="button" class={button('quiet', 'sm')} title={full ? undefined : t('label.maximize')} aria-label={full ? t('label.close') : t('label.maximize')} onClick={() => (full = !full)}>
+			<button type="button" class={button('quiet')} data-hint={t('label.download')} aria-label={t('label.download')} hidden={!file} disabled={!sheet?.length} onClick={() => sheet && saveCsv(`${file}.csv`, sheet)}><lucide.download class="w-4 h-4" /></button>
+			<button type="button" class={button('quiet', 'sm')} data-hint={full ? undefined : t('label.maximize')} aria-label={full ? t('label.close') : t('label.maximize')} onClick={() => (full = !full)}>
 				<span class="inline-flex" hidden={!full}><lucide.x class="w-4 h-4" /></span>
 				<span class="inline-flex" hidden={full}><lucide.maximize class="w-4 h-4" /></span>
 			</button>

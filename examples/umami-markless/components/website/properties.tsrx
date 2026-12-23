@@ -66,7 +66,7 @@ export function Properties({ source, fields, website, search }: { source: 'event
 					</div>
 				}
 			</div>
-			<button type="button" class={button('zero')} aria-label={t('label.clear-all')} title={t('label.clear-all')} data-id="all"><lucide.x class="w-4 h-4" /></button>
+			<button type="button" class={button('zero')} aria-label={t('label.clear-all')} data-hint={t('label.clear-all')} data-id="all"><lucide.x class="w-4 h-4" /></button>
 		</div>
 		<div hidden={!type} class="border-b border-edge pb-6" data-property={chartKey} style="position:relative;min-height:400px">
 			@try {

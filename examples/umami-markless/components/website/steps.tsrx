@@ -4,7 +4,7 @@ import { t } from '../../lib/i18n.ts';
 
 /** The one step of a goal or the steps of a funnel, each with how many took it. */
 export function Steps({ of, steps }: { of: 'goals' | 'funnels'; steps: readonly Step[] }) @{
-	<div class="grid gap-[var(--zen-gap)]">
+	<div class="text-sm grid gap-[var(--zen-gap)]">
 		@for (const step of steps; key step.key) {
 			<div class={of === 'funnels' ? 'funnel-step grid gap-6' : 'contents'} data-step={step.key}>
 				<div class="flex flex-col items-center relative" hidden={of !== 'funnels'}><div class="step-number">{step.key + 1}</div><div class="step-line-up" hidden={step.key === 0}></div></div>

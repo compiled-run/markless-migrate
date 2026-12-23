@@ -98,14 +98,20 @@ export async function entityOf({ entityType, entityId }: Entity, shareToken?: st
 }
 
 type Counts = readonly { readonly label: string; readonly count: number }[];
-const pie = (title: string, metric: string, rows: readonly MetricRow[], counts: Counts, other = 0): TileView => ({
-	...NO_TILE,
-	kind: 'pie',
-	title,
-	text: metric,
-	rows,
-	slices: [...slicesOf(counts), ...(other ? [{ label: t('label.other'), count: other, color: OTHER }] : [])],
-});
+const pie = (title: string, metric: string, rows: readonly MetricRow[], counts: Counts, other = 0): TileView =>
+	rows.length
+		? {
+				...NO_TILE,
+				kind: 'pie',
+				title,
+				text: metric,
+				rows,
+				slices: [
+					...slicesOf(counts),
+					...(other ? [{ label: t('label.other'), count: other, color: OTHER }] : []),
+				],
+			}
+		: note('', t('message.no-data-available'));
 
 async function savedStep(section: Section, of: 'goals' | 'funnels', id: string, preview: boolean): Promise<TileView> {
 	const word = of === 'goals' ? 'goal' : 'funnel';
@@ -220,6 +226,7 @@ export async function tileOf(
 		case 'RevenueMetricsTable': {
 			const metric = String(props.type || 'referrer');
 			const { rows } = await revenueRows(section, metric, currency);
+			if (!rows.length) return note('', t('message.no-data-available'));
 			return { ...NO_TILE, kind: 'list', title: t(`label.${metric}`), text: t('label.revenue'), rows };
 		}
 		case 'RealtimeHeader':

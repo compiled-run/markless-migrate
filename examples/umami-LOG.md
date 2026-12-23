@@ -1,6 +1,6 @@
 # Migration log: Umami to Markless
 
-Status: **first milestone built, not finished; see "Where it stands"** (2026-12-22). Not publicly listed: it stays out of
+Status: **every section built, last checks not finished; see "Where it stands"** (2026-12-23). Not publicly listed: it stays out of
 the README's "Ports so far" table and every showcase until the owner says otherwise. Nothing is deployed.
 
 ## What is migrated
@@ -29,16 +29,20 @@ New app: `examples/umami-markless`. Markless is packed from `origin/integration/
 
 ## Where it stands
 
-Works on Postgres: sign-in (password, second step, single sign-on), sites, the overview with every range and filter, notes,
-segments, the live view, collection with the original's tracker, share links (overview and live), and the settings of
-people, teams, sites and administrators.
+Every section of the original is built, on Postgres and SQLite: sign-in with its second step and single sign-on; sites with
+the overview, live view, events, sessions, compare, breakdown, goals, funnels, journeys, retention, UTM, revenue,
+attribution, segments, cohorts, performance, errors, session replay and heatmaps; boards with their designer and the
+dashboard; links and pixels; share links with the same sections; the settings of people, teams, sites and administrators;
+every language. The feel check of the pages not covered yet and the last round of proof are still to come.
 
-Not there yet: events, sessions, compare, breakdown, goals, funnels, journeys, retention, UTM, revenue, attribution, the
-segment and cohort lists, performance, errors, boards, dashboard, links, pixels, and those sections on a share link; the
-rewrites for a renamed tracker or API address and `/telemetry.js`; a full test run on SQLite after the settings pages.
+Left out on purpose: ClickHouse, Kafka, Redis and the cloud edition with Google Ads and Search Console (not in the task), the
+"new version" notice (it asks a server of Umami's), a renamed base path.
 
-Left out on purpose: session replay (first round), ClickHouse, Kafka, Redis and the cloud edition (not in the task), the
-"new version" notice (it asks a server of Umami's).
+Other than the original on purpose:
+
+- A UTM tile narrower than 900 px puts its ring under the list. The original means to as well, but watches the tile's
+  width only when its numbers are already there, so on a first load the ring stays beside the list until the window is resized.
+- A press on a row of a shared overview keeps the place on the page, where the original jumps to the top.
 
 ## What it taught about Markless
 

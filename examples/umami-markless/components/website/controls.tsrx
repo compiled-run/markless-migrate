@@ -48,7 +48,7 @@ export function FilterBar({ filters, search, events, live, websiteId }: { filter
 			}
 		</div>
 		<div class="flex flex-row items-center">
-			<button type="button" class={button('zero')} aria-label={t('label.save-segment')} title={t('label.save-segment')} hidden={!filters.canSave} onClick={() => {
+			<button type="button" class={button('zero')} aria-label={t('label.save-segment')} data-hint={t('label.save-segment')} hidden={!filters.canSave} onClick={() => {
 				form.website = websiteId;
 				form.rows = filters.rows;
 				form.match = filters.match;
@@ -56,7 +56,7 @@ export function FilterBar({ filters, search, events, live, websiteId }: { filter
 				form.without = '';
 				saving = true;
 			}}><lucide.bookmark class="w-4 h-4" /></button>
-			<button type="button" class={button('zero')} aria-label={t('label.clear-all')} title={t('label.clear-all')} onClick={() => open('')}><lucide.x class="w-4 h-4" /></button>
+			<button type="button" class={button('zero')} aria-label={t('label.clear-all')} data-hint={t('label.clear-all')} onClick={() => open('')}><lucide.x class="w-4 h-4" /></button>
 			<Dialog title={t('label.segment')} width="800px" tall open={saving} onChange={(next) => (saving = next)}>
 				<SegmentForm onClose={() => (saving = false)} />
 			</Dialog>
