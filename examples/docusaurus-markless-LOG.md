@@ -543,6 +543,7 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 | "Expand sidebar" answered a click only | any key pressed on it opens the sidebar, as in the original |
 | Choosing a tab moved the page when a group of the same name above it changed height (146 px on /docs/blog) | the pressed tab stays where it is |
 | A playing video kept its button's name and its place in the Tab order | both go to the player, as in the original |
+| The search page asked 300 ms after the last key | it asks 300 ms after each key, as in the original: about 170 ms sooner when typing "ann" |
 | The not-found page's own address was one the build had asked for | it is `/404.html`, as in the original |
 | Cloudflare sent `/docs/api/plugins/@docusaurus/...` on to `%40docusaurus`, one more trip and another address in the bar | a rule in `_redirects` with status 200 answers it in place (`deploy/static-port.mjs`) |
 
