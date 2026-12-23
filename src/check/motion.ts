@@ -74,10 +74,13 @@ export function armMotion(pause: boolean): void {
 		return typeof t === 'number' && Number.isFinite(t) ? t : undefined;
 	};
 	const seenAt = new Map<Animation, number>();
+	/** Found since the last paint. */
+	const fresh: Animation[] = [];
 	const add = (a: Animation) => {
 		if (known.has(a)) return;
 		known.add(a);
 		found.push(a);
+		fresh.push(a);
 		seenAt.set(a, performance.now());
 		if (typeof CSSTransition !== 'undefined' && a instanceof CSSTransition) {
 			const effect = a.effect as KeyframeEffect | null;
@@ -112,6 +115,11 @@ export function armMotion(pause: boolean): void {
 	let paints = 0;
 	const afterPaint = new MessageChannel();
 	afterPaint.port1.onmessage = () => {
+		// Nor did an animation: a dialog moved to its place in the page before the first paint starts its own again there, and only that one shows.
+		for (const a of fresh.splice(0)) if (typeof CSSAnimation !== 'undefined' && a instanceof CSSAnimation && a.playState === 'idle') {
+			unpainted.add(a);
+			if (paused.includes(a)) paused.splice(paused.indexOf(a), 1);
+		}
 		for (const r of ran) if (r.at === paints && r.anim?.playState === 'idle' && !r.unpainted) (r.unpainted = true), unpainted.add(r.anim);
 		paints++;
 	};
