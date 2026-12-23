@@ -128,7 +128,7 @@ export async function loadTrackedList(kind: Kind, teamId: string, search: string
 }
 export type TrackedListView = Awaited<ReturnType<typeof loadTrackedList>>;
 
-async function headerOf(kind: Kind, id: string, home: string, shareToken?: string) {
+export async function headerOf(kind: Kind, id: string, home: string, shareToken?: string) {
 	const { one, param } = OF[kind];
 	const { name, url = '', slug } = await ask(one, { [param]: id }, {}, shareToken);
 	return {
