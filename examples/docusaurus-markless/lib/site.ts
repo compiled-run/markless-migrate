@@ -798,9 +798,10 @@ function updateWordWrap(): void {
 		if (!scrollable && button) button.remove();
 	}
 }
-// React renders a page reached by a link with its <details> laid out, and closes them after its code blocks were measured.
-function measureInDetails(): void {
-	const closed = [...document.querySelectorAll<HTMLDetailsElement>('details[data-collapsed="true"]:not([open])')].flatMap((details) => {
+// React renders a page reached by a link, and on any page what is in tabs, with its <details> laid out, and closes them
+// after their code blocks were measured.
+function measureInDetails(within: string): void {
+	const closed = [...document.querySelectorAll<HTMLDetailsElement>(`${within}details[data-collapsed="true"]:not([open])`)].flatMap((details) => {
 		const content = details.querySelector<HTMLElement>(':scope > summary + div');
 		return content?.querySelector('.theme-code-block') ? [{ details, content, display: content.style.display }] : [];
 	});
@@ -1272,7 +1273,10 @@ function boom(button: HTMLElement): void {
 		text.className = cls('ErrorBoundary', 'errorBoundaryError');
 		main.innerHTML = '<main class="container margin-vert--xl"><div class="row"><div class="col col--6 col--offset-3"><h1 class="hero__title">This page crashed.</h1><div class="margin-vert--lg"><button type="button" class="button button--primary shadow--lw">Try again</button></div><hr><div class="margin-vert--md"></div></div></div></main>';
 		main.querySelector('.margin-vert--md')!.append(text);
-		main.querySelector('button')!.addEventListener('click', () => main.replaceChildren(...savedMain));
+		main.querySelector('button')!.addEventListener('click', () => {
+			main.replaceChildren(...savedMain);
+			updateTocHighlight();
+		});
 		return;
 	}
 	const outside = [...root.children].filter((el) => el.contains(button));
@@ -1370,6 +1374,12 @@ function siteClick(event: Event): void {
 	const youtube = closest(event, 'article.yt-lite');
 	if (youtube) return playYoutube(youtube);
 	if (idealClick(event)) return;
+	// CssCarousel (the 2.0 announcement): its arrows move it by its own width.
+	const arrow = closest(event, '[class^="cssCarouselSlider_"] > button');
+	if (arrow) {
+		const slider = arrow.parentElement!;
+		return slider.scrollBy({ left: arrow.className.includes('navButtonNext_') ? slider.offsetWidth : -slider.offsetWidth, behavior: 'smooth' });
+	}
 	const authors = closest(event, `button.${cls('ChangelogAuthors', 'toggleButton')}`);
 	if (authors) return toggleChangelogAuthors(authors);
 	const alerting = closest(event, 'button');
@@ -1447,7 +1457,7 @@ function pageInit(navigation?: Event): void {
 	applyDocsVersions();
 	applyWindowSize();
 	queueMicrotask(checkLazyImages);
-	if (navigation) measureInDetails();
+	measureInDetails(navigation ? '' : '.theme-tabs-container ');
 	updateWordWrap();
 	lastScrollY = window.scrollY;
 	if (navigation) {
