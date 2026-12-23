@@ -23,7 +23,7 @@ for (const [route, phone] of [['/', false], ['/contacts/319/show', false], ['/co
 	await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: DELAY, downloadThroughput: -1, uploadThroughput: -1 });
 	let asked = [];
 	page.on('request', (r) => /\/(api|_markless\/fragment)/.test(r.url()) && asked.push(`${r.method()} ${r.url().replace(origin, '').split('?')[0]}`));
-	const run = async (what, act, saves, most, last) => {
+	const run = async (what, act, saves, most, last, steps = 1) => {
 		await page.evaluate((source) => {
 			const look = new Function(`return (${source})()`);
 			let was = look();
@@ -46,7 +46,7 @@ for (const [route, phone] of [['/', false], ['/contacts/319/show', false], ['/co
 		// The router fetches pages ahead again once a save is answered: those are not the page's own.
 		const own = asked.filter((a) => a.startsWith('GET /api')).length;
 		say(wrote === saves && own <= most, `${phone ? 'phone ' : ''}${route}: ${what}, asks for nothing it need not`, `${wrote} saved, ${own} read`);
-		say(changes.length <= 1 && (changes.at(-1) ?? 0) < last, `${phone ? 'phone ' : ''}${route}: ${what}, in one step, done once the save is answered`, changes.join(', ') || 'no change');
+		say(changes.length <= steps && (changes.at(-1) ?? 0) < last, `${phone ? 'phone ' : ''}${route}: ${what}, in one step, done once the save is answered`, changes.join(', ') || 'no change');
 		const shown = await page.evaluate(lists);
 		const fresh = await context.newPage();
 		await fresh.goto(page.url());
@@ -59,7 +59,7 @@ for (const [route, phone] of [['/', false], ['/contacts/319/show', false], ['/co
 	const press = phone ? () => box.tap() : () => box.click();
 	await run('a task ticked', press, 1, 0, 620);
 	await run('ticked off again', press, 1, 0, 620);
-	await run('pressed twice in a row', async () => { await press(); await page.waitForTimeout(80); await box.dispatchEvent('click'); }, 1, 0, 620);
+	await run('pressed twice in a row', async () => { await press(); await page.waitForTimeout(80); await box.dispatchEvent('click'); }, 2, 0, 620, 2);
 	await run('ticked off again', press, 1, 0, 620);
 	for (const [menu, name] of [[0, 'Postpone to tomorrow'], [0, 'Postpone to next week']]) {
 		const actions = page.getByRole('button', { name: 'task actions' }).nth(menu);

@@ -36,6 +36,9 @@ let finger = false;
 const PATIENCE = 10_000;
 /** Popups asked to open and not placed yet. */
 const waiting = new Set<() => boolean>();
+/** Put into the page and not yet carried to its place, which waits a moment, still before the next paint: Markless looks for a
+ * popup's handlers where it has put it. */
+const entering = new Set<HTMLElement>();
 /** The trigger each open popup was placed against. */
 const triggers = new WeakMap<Element, HTMLElement>();
 const placeWaiting = () => {
@@ -133,7 +136,7 @@ export function placePopup(anchor: string, positioner: string, asked: 'bottom' |
 	const place = (): boolean => {
 		const target = document.getElementById(anchor);
 		const el = document.getElementById(positioner);
-		if (!target || !el) return false;
+		if (!target || !el || entering.has(el.closest<HTMLElement>(PORTAL)!)) return false;
 		const popup = (el.querySelector('[role=menu],[role=dialog],[role=listbox],[data-slot$=content]') ?? el) as HTMLElement;
 		if (!popup.getClientRects().length) return false;
 		// What catches a press outside leaves the trigger free (Base UI's InternalBackdrop), whose press closes it again.
@@ -400,7 +403,6 @@ export const popups = (_el: HTMLElement) => {
 			if (since && by instanceof HTMLElement && by !== document.body) since.set(portal, controlOf(by));
 		}
 		carry(portal);
-		openers.set(portal, document.activeElement);
 		if (portal.querySelector(MODAL) && !portal.hasAttribute('data-reopened')) focusInside(portal);
 		// The phone's filter sheet, drawn again with the list behind it, was open already.
 		if (!portal.querySelector(SLIDES) || portal.hasAttribute('data-reopened')) return;
@@ -445,13 +447,23 @@ export const popups = (_el: HTMLElement) => {
 		inside = (event.target as Element).closest<HTMLElement>(MODAL);
 	};
 	document.addEventListener('focusin', follow);
+	const comeIn = () => {
+		const now = [...entering];
+		entering.clear();
+		for (const portal of now) if (portal.isConnected) enter(portal);
+		if (waiting.size) placeWaiting();
+		settlePage();
+	};
 	const observer = new MutationObserver((changes) => {
 		let popupsChanged = false;
 		// All of them at once: an `@try`'s marks go one by one, the popup's place among them.
 		if (places.size) closeCarried(new Set(changes.flatMap((c) => [...c.removedNodes])));
 		for (const { type, target, oldValue, addedNodes, removedNodes } of changes) {
 			if (type === 'childList') {
-				for (const node of addedNodes) if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node)) enter(node);
+				for (const node of addedNodes) if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node) && !placeOf.has(node)) {
+					entering.add(node);
+					openers.set(node, document.activeElement);
+				}
 				// Only a popup taken out by itself: one that goes with its page goes at once.
 				for (const node of removedNodes)
 					if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node) && !placeOf.has(node) && !node.isConnected && !node.hidden) {
@@ -471,7 +483,8 @@ export const popups = (_el: HTMLElement) => {
 				if (oldValue !== null) openers.set(portal, document.activeElement);
 			}
 		}
-		if (waiting.size) placeWaiting();
+		if (entering.size) requestAnimationFrame(comeIn);
+		else if (waiting.size) placeWaiting();
 		if (popupsChanged) {
 			settlePage();
 		}

@@ -163,6 +163,11 @@ export async function mergeContacts(loserId: number, winnerId: number): Promise<
 	return (await request('/api/functions/v1/merge_contacts', { method: 'POST', body: JSON.stringify({ loserId, winnerId }) })).body;
 }
 
+/** A deal put in `stage`, in the place of the deal `at` (none: after the last). */
+export async function moveDeal(dealId: number, stage: string, at: number | null): Promise<void> {
+	await request('/api/functions/v1/move_deal', { method: 'POST', body: JSON.stringify({ dealId, stage, at }) });
+}
+
 export async function salesCreate(data: Row): Promise<Row> {
 	return (await request('/api/functions/v1/users', { method: 'POST', body: JSON.stringify(data) })).body.data;
 }

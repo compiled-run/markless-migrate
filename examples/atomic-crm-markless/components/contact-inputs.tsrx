@@ -1,25 +1,14 @@
-// acrm/contacts/ContactInputs.tsx: identity, position (company with inline create), emails and phones (up to 10 rows
-// each, added and removed in place), LinkedIn, background, newsletter, account manager. Used by the contact card form
+// acrm/contacts/ContactInputs.tsx: identity, position (company with inline create), emails and phones (rows
+// added and removed in place), LinkedIn, background, newsletter, account manager. Used by the contact card form
 // (components/contact-form.tsrx) and the contact sheet (components/contact-sheet.tsrx).
 import { state } from '@markless/core';
 import { ImageEditor } from './image-editor.tsrx';
 import { CompanyInput } from './company-input.tsrx';
-import { CirclePlusIcon } from './icons/circle-plus.tsrx';
-import { CircleXIcon } from './icons/circle-x.tsrx';
 import { SelectField } from './select-field.tsrx';
-import { field, setSelect } from '../lib/forms.ts';
+import { TypedList } from './typed-list.tsrx';
 import type { Row } from '../lib/data.ts';
-import { showRows } from '../lib/rows.ts';
-import { button, formLabel, input, radio, switchRoot, switchThumb, textarea } from '../lib/ui.ts';
+import { formLabel, input, radio, switchRoot, switchThumb, textarea } from '../lib/ui.ts';
 
-const SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-const EMAIL_SLOTS = SLOTS.map((i) => ({ i, select: `email_jsonb-${i}`, value: `email_jsonb.${i}.email`, type: `email_jsonb.${i}.type` }));
-const PHONE_SLOTS = SLOTS.map((i) => ({ i, select: `phone_jsonb-${i}`, value: `phone_jsonb.${i}.number`, type: `phone_jsonb.${i}.type` }));
-const TYPES = [
-	{ value: 'Work', label: 'Work' },
-	{ value: 'Home', label: 'Home' },
-	{ value: 'Other', label: 'Other' },
-];
 const GENDERS = [
 	{ value: 'male', label: 'He/Him' },
 	{ value: 'female', label: 'She/Her' },
@@ -27,7 +16,6 @@ const GENDERS = [
 ];
 const HIDDEN = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
 const SEP_V = 'shrink-0 bg-border data-horizontal:h-px data-horizontal:w-full data-vertical:w-px data-vertical:self-stretch flex-shrink-0';
-const ARRAY_LABEL = 'flex items-center gap-2 font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50 text-muted-foreground text-sm';
 const RADIO_LABEL = 'flex items-center gap-2 text-muted-foreground select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50 text-sm font-normal cursor-pointer';
 
 /** ContactInputs.tsx: the fields, in the form `formId` (a card form or the contact sheet). The form checks the names and
@@ -35,22 +23,9 @@ const RADIO_LABEL = 'flex items-center gap-2 text-muted-foreground select-none g
 export function ContactInputs({ contact, sales, companyName, meId, formId }: { contact: Row; sales: { value: string; label: string }[]; companyName: string; meId: number; formId: string }) @{
 	let gender = state(contact.gender ?? 'male');
 	let newsletter = state(Boolean(contact.has_newsletter));
-	let emails = state(Math.max(1, (contact.email_jsonb ?? []).length));
-	let phones = state(Math.max(1, (contact.phone_jsonb ?? []).length));
 	let errors = state<string[]>([]);
-	const emailValue = (i: number) => (contact.email_jsonb ?? [])[i]?.email ?? '';
-	const emailType = (i: number) => (contact.email_jsonb ?? [])[i]?.type ?? 'Work';
-	const phoneValue = (i: number) => (contact.phone_jsonb ?? [])[i]?.number ?? '';
-	const phoneType = (i: number) => (contact.phone_jsonb ?? [])[i]?.type ?? 'Work';
-	const removeRow = (prefix: string, key: string, i: number, count: number) => {
-		const form = document.getElementById(formId) as HTMLFormElement;
-		for (let j = i; j < count - 1; j++) {
-			(form.elements.namedItem(`${prefix}.${j}.${key}`) as HTMLInputElement).value = field(form, `${prefix}.${j + 1}.${key}`);
-			setSelect(`${prefix}-${j}`, field(form, `${prefix}.${j + 1}.type`));
-		}
-		(form.elements.namedItem(`${prefix}.${count - 1}.${key}`) as HTMLInputElement).value = '';
-		setSelect(`${prefix}-${count - 1}`, 'Work');
-	};
+	const emails = ((contact.email_jsonb ?? []) as { email: string; type: string }[]).map(({ email, type }) => ({ text: email, type }));
+	const phones = ((contact.phone_jsonb ?? []) as { number: string; type: string }[]).map(({ number, type }) => ({ text: number, type }));
 
 	// ContactInputs.tsx: a phone shows the picture alone. The forms a phone has are drawn in the browser.
 	const caption = typeof innerWidth === 'number' && innerWidth < 768 ? 'none' : 'bottom';
@@ -108,66 +83,8 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 			<div class="flex flex-col gap-10 flex-1">
 				<div class="flex flex-col gap-4">
 					<h6 class="text-lg font-semibold">Personal info</h6>
-					<div data-slot="form-item" class="ra-input ra-input-email_jsonb w-full flex flex-col gap-2" role="group" aria-labelledby={`${formId}-emails-label`}>
-						<label data-slot="label" class={ARRAY_LABEL} id={`${formId}-emails-label`}><span>Email addresses</span></label>
-						<div class="w-full [&>ul>li]:border-b-0 [&>ul>li]:pb-0">
-							<ul class="p-0 m-0 flex flex-col gap-2" attach={showRows(emails)}>
-								@for (const slot of EMAIL_SLOTS; key slot.i) {
-									<li class="flex flex-row items-start justify-between gap-2" hidden={slot.i >= emails}>
-										<div class="flex flex-1 flex-col sm:flex-row gap-2">
-											<div data-slot="form-item" class="grid gap-2 w-full" role="group">
-												<input data-slot="form-control" placeholder="Email" aria-invalid="false" class={input()} value={emailValue(slot.i)} name={slot.value} />
-											</div>
-											<SelectField id={slot.select} name={slot.type} text="" required={false} options={TYPES} initial={emailType(slot.i)} cls="grid gap-2 w-24 min-w-24" />
-										</div>
-										<div class="simple-form-iterator-item-actions flex flex-row items-center">
-											<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Remove" data-tip-plain="" class={button('ghost', 'icon', 'button-remove')} onClick={() => {
-												removeRow('email_jsonb', 'email', slot.i, emails);
-												emails = Math.max(0, emails - 1);
-											}}>
-												<CircleXIcon cls="h-5 w-5 text-red-500" />
-											</button>
-										</div>
-									</li>
-								}
-							</ul>
-							<div class="flex flex-row items-center gap-2">
-								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" data-tip-plain="" class={button('ghost', 'icon')} onClick={() => (emails = Math.min(SLOTS.length, emails + 1))}>
-									<CirclePlusIcon cls="h-5 w-5" />
-								</button>
-							</div>
-						</div>
-					</div>
-					<div data-slot="form-item" class="ra-input ra-input-phone_jsonb w-full flex flex-col gap-2" role="group" aria-labelledby={`${formId}-phones-label`}>
-						<label data-slot="label" class={ARRAY_LABEL} id={`${formId}-phones-label`}><span>Phone numbers</span></label>
-						<div class="w-full [&>ul>li]:border-b-0 [&>ul>li]:pb-0">
-							<ul class="p-0 m-0 flex flex-col gap-2" attach={showRows(phones)}>
-								@for (const slot of PHONE_SLOTS; key slot.i) {
-									<li class="flex flex-row items-start justify-between gap-2" hidden={slot.i >= phones}>
-										<div class="flex flex-1 flex-col sm:flex-row gap-2">
-											<div data-slot="form-item" class="grid gap-2 w-full" role="group">
-												<input data-slot="form-control" placeholder="Phone number" aria-invalid="false" class={input()} value={phoneValue(slot.i)} name={slot.value} />
-											</div>
-											<SelectField id={slot.select} name={slot.type} text="" required={false} options={TYPES} initial={phoneType(slot.i)} cls="grid gap-2 w-24 min-w-24" />
-										</div>
-										<div class="simple-form-iterator-item-actions flex flex-row items-center">
-											<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Remove" data-tip-plain="" class={button('ghost', 'icon', 'button-remove')} onClick={() => {
-												removeRow('phone_jsonb', 'number', slot.i, phones);
-												phones = Math.max(0, phones - 1);
-											}}>
-												<CircleXIcon cls="h-5 w-5 text-red-500" />
-											</button>
-										</div>
-									</li>
-								}
-							</ul>
-							<div class="flex flex-row items-center gap-2">
-								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" data-tip-plain="" class={button('ghost', 'icon')} onClick={() => (phones = Math.min(SLOTS.length, phones + 1))}>
-									<CirclePlusIcon cls="h-5 w-5" />
-								</button>
-							</div>
-						</div>
-					</div>
+					<TypedList formId={formId} name="email_jsonb" part="email" label="Email addresses" placeholder="Email" items={emails} />
+					<TypedList formId={formId} name="phone_jsonb" part="number" label="Phone numbers" placeholder="Phone number" items={phones} />
 					<div data-slot="form-item" class="grid gap-2" role="group">
 						<label data-slot="form-label" class={formLabel()} data-error="false" for={`${formId}-linkedin_url`}><span>LinkedIn URL</span></label>
 						<input id={`${formId}-linkedin_url`} data-slot="form-control" aria-invalid="false" class={input()} value={contact.linkedin_url ?? ''} name="linkedin_url" />

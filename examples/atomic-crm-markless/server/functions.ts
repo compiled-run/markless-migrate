@@ -177,6 +177,38 @@ export async function mergeContacts(db: Db, loserId: number, winnerId: number, s
 	});
 }
 
+// ---------- a deal moved on the board ----------
+
+/**
+ * DealListContent.tsx `updateDealStage`: the deals between a card's old place and its new one move up or down by one. The
+ * original reads both columns in the browser and sends an update a deal; here it is one request, so that two moves in a row
+ * cannot mix. `at` is the deal whose place it takes (none: after the last).
+ */
+export async function moveDeal(db: Db, dealId: number, toStage: string, at: number | null, sale: Sale): Promise<{ success: true }> {
+	return db.tx(async (tx) => {
+		const deal = await getById(tx, 'deals', dealId);
+		if (!deal) throw new FunctionError(404, 'Deal not found');
+		const column = async (stage: string) => (await list(tx, 'deals', new URLSearchParams({ select: 'id,index', stage: `eq.${stage}`, order: 'index.asc' }))).rows as { id: number; index: number }[];
+		const from = Number(deal.index);
+		const into = await column(toStage);
+		const to = Number(into.find((one) => one.id === at)?.index ?? into.length + 1);
+		const places = new Map<number, number>();
+		if (deal.stage === toStage) {
+			for (const { id, index } of into) {
+				if (from > to && index >= to && index < from) places.set(id, index + 1);
+				if (from <= to && index <= to && index > from) places.set(id, index - 1);
+			}
+		} else {
+			for (const { id, index } of await column(String(deal.stage))) if (index > from) places.set(id, index - 1);
+			for (const { id, index } of into) if (index >= to) places.set(id, index + 1);
+		}
+		const updates = [await prepareUpdate(tx, 'deals', new URLSearchParams({ id: `eq.${dealId}` }), { index: to, stage: toStage }, sale)];
+		for (const [id, index] of places) if (id !== dealId) updates.push(await prepareUpdate(tx, 'deals', new URLSearchParams({ id: `eq.${id}` }), { index }, sale));
+		for (const update of updates) await update.write();
+		return { success: true };
+	});
+}
+
 // ---------- users (sales) ----------
 
 const EMAIL_PATTERN = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;

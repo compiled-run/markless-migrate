@@ -18,20 +18,23 @@ const COLOR = 'w-9 h-9 shrink-0 cursor-pointer appearance-none rounded border bg
 export function ListEditor({ name, items, reorder, color }: { name: string; items: Item[]; reorder: boolean; color: boolean }) @{
 	let rows = state(items.map((item, key) => ({ key, value: item.value, label: item.label, color: item.color ?? '#000000' })));
 	let made = state(items.length);
+	/** Typed since, by row. Not drawn from: it is in its field, and goes into the rows as they are moved. */
+	let typed = state<Record<number, { label?: string; color?: string }>>({});
 	const shown = computed(() => rows.map((row, i) => ({ ...row, i, first: i === 0, last: i === rows.length - 1 })));
-	const change = (key: number, fields: { label?: string; color?: string }) => {
-		rows = rows.map((row) => (row.key === key ? { ...row, ...fields } : row));
+	const type = (key: number, fields: { label?: string; color?: string }) => {
+		typed = { ...typed, [key]: { ...typed[key], ...fields } };
 	};
+	const asTyped = () => rows.map((row) => ({ ...row, ...typed[row.key] }));
 	const add = () => {
-		rows = [...rows, { key: made, value: '', label: '', color: '#000000' }];
+		rows = [...asTyped(), { key: made, value: '', label: '', color: '#000000' }];
 		made++;
 		focusRow(name, rows.length - 1);
 	};
 	const remove = (key: number) => {
-		rows = rows.filter((row) => row.key !== key);
+		rows = asTyped().filter((row) => row.key !== key);
 	};
 	const move = (i: number, by: number) => {
-		const next = [...rows];
+		const next = asTyped();
 		next.splice(i + by, 0, ...next.splice(i, 1));
 		rows = next;
 		focusRow(name, i + by, by < 0 ? 'Move up' : 'Move down');
@@ -45,11 +48,11 @@ export function ListEditor({ name, items, reorder, color }: { name: string; item
 					<li class={LI}>
 						<div class={color ? 'flex flex-1 flex-col sm:flex-row gap-2' : 'flex flex-1 gap-2 flex-col'}>
 							<div data-slot="form-item" class={color ? 'grid gap-2 flex-1' : 'grid gap-2'} role="group">
-								<input data-slot="form-control" aria-invalid="false" class={input()} name={`${name}.${row.i}.label`} value={row.label} onInput={(event: Event) => change(row.key, { label: (event.target as HTMLInputElement).value })} />
+								<input data-slot="form-control" aria-invalid="false" class={input()} name={`${name}.${row.i}.label`} value={row.label} onInput={(event: Event) => type(row.key, { label: (event.target as HTMLInputElement).value })} />
 							</div>
 							<input type="hidden" name={`${name}.${row.i}.value`} value={row.value} />
 							@if (color) {
-								<input class={COLOR} type="color" name={`${name}.${row.i}.color`} value={row.color} onInput={(event: Event) => change(row.key, { color: (event.target as HTMLInputElement).value })} />
+								<input class={COLOR} type="color" name={`${name}.${row.i}.color`} value={row.color} onInput={(event: Event) => type(row.key, { color: (event.target as HTMLInputElement).value })} />
 							}
 						</div>
 						<div class="simple-form-iterator-item-actions flex flex-row h-9 items-center gap-1">

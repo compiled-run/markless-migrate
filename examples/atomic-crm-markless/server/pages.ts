@@ -151,7 +151,7 @@ export async function profile() {
 	const mine = await me();
 	const sale = await getOne('sales', mine.id);
 	const emails = ((sale.secondary_emails ?? []) as string[]).filter(Boolean);
-	return { me: mine, sale, secondary: emails.length ? emails.join(', ') : 'None', count: emails.length };
+	return { me: mine, sale, emails, secondary: emails.length ? emails.join(', ') : 'None' };
 }
 export async function settings() {
 	const [page, view] = await Promise.all([frame(), settingsView()]);

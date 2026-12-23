@@ -2,7 +2,7 @@
 // (acrm/companies/CompanyInputs.tsx: name required, website and context links URLs, LinkedIn URL from linkedin.com;
 // CompanyCreate.tsx and CompanyEdit.tsx put https:// before a website without a scheme).
 import type { Row } from './data.ts';
-import { field } from './forms.ts';
+import { field, rowsOf } from './forms.ts';
 
 const URL_PATTERN = /^(http:\/\/www\.|https:\/\/www\.|http:\/\/|https:\/\/)?[a-z0-9]+([-.]{1}[a-z0-9]+)*\.[a-z]{2,63}(:[0-9]{1,5})?(\/.*)?$/i;
 const isUrl = (url: string) => !url || URL_PATTERN.test(url);
@@ -17,8 +17,6 @@ const linkedinError = (url: string): string => {
 	}
 };
 
-export const LINK_SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({ i, name: `context_links.${i}` }));
-
 /** The errors to show, by field name ('' when none). */
 export function companyErrors(form: HTMLFormElement): Record<string, string> {
 	const errors: Record<string, string> = {};
@@ -30,7 +28,6 @@ export function companyErrors(form: HTMLFormElement): Record<string, string> {
 }
 
 export function companyFromForm(form: HTMLFormElement): Row {
-	const links = form.querySelectorAll('.ra-input-context_links li:not([hidden])').length;
 	const text = (name: string) => field(form, name) || null;
 	let website = field(form, 'website');
 	if (website && !website.startsWith('http')) website = `https://${website}`;
@@ -51,7 +48,7 @@ export function companyFromForm(form: HTMLFormElement): Row {
 		state_abbr: text('state_abbr'),
 		country: text('country'),
 		description: text('description'),
-		context_links: LINK_SLOTS.slice(0, links).map((s) => field(form, s.name)).filter(Boolean),
+		context_links: rowsOf(form, 'context_links').map((row) => row.text!).filter(Boolean),
 		sales_id: sales ? Number(sales) : null,
 	};
 }

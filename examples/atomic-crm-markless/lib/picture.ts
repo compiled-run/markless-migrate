@@ -12,11 +12,25 @@ export interface StoredPicture {
 	readonly type: string;
 }
 
+/** Held: let go, the browser may ask for it again. */
+let ahead: HTMLImageElement;
+/** Fetched while the record is saved, so that the page drawn with it has it at once, and the one before stands until then. */
+export const pictureAhead = (src: string): Promise<void> => {
+	ahead = new Image();
+	ahead.src = src;
+	return ahead.decode().catch(() => {});
+};
+
+/** The file a data URL holds. */
+function fileOf({ src, title }: Picture): File {
+	const [, type, data] = /^data:([^;,]*)(?:;[^,]*)?,(.*)$/s.exec(src)!;
+	return new File([Uint8Array.from(atob(data!), (char) => char.charCodeAt(0))], title, { type: type! });
+}
+
+/** Sent before anything is waited for: the save that follows is then of the same press, and the page is read again after both. */
 export async function storePicture(picture: Picture): Promise<StoredPicture> {
-	const blob = await (await fetch(picture.src)).blob();
-	const stored = await uploadFile(new File([blob], picture.title, { type: blob.type }));
-	// Fetched while the record is saved, so that the page drawn again has it at once.
-	new Image().src = stored.src;
+	const stored = await uploadFile(fileOf(picture));
+	void pictureAhead(stored.src);
 	return { title: picture.title, ...stored };
 }
 

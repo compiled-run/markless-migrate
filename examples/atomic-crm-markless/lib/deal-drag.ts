@@ -1,10 +1,8 @@
 // Dragging a deal card on the board (acrm/deals/DealListContent.tsx over @hello-pangea/dnd 18), with the mouse (after 5 px),
 // a finger (held for 120 ms) or the keyboard (space lifts and drops, the arrows move, escape puts it back). The card
 // itself follows, the others make room, each column it is over is marked, and every step is said to screen readers in the
-// library's words. A card dropped elsewhere is told to the board (`dealmove`), which shows it in its new place and writes the
-// move (components/deals/board.tsrx, `saveMove`).
-// `updateDealStage` writes the move as the original does: one update a deal whose index shifts, then the moved deal.
-import { getList, update } from './data.ts';
+// library's words. A card dropped elsewhere is told to the board (`dealmove`), which shows it in its new place and saves the
+// move (components/deals/board.tsrx).
 import type { Move } from './board-moves.ts';
 
 const OUT_OF_THE_WAY = '0.2s cubic-bezier(0.2, 0, 0, 1)';
@@ -75,14 +73,6 @@ const returned = (from: Spot) => `
   The item has returned to its starting position
   of ${from.index + 1}
 `;
-
-let writing: Promise<void> = Promise.resolve();
-/** Written one after another, however fast the moves come. One that fails does not hold up the next. */
-export function saveMove({ deal, from, to, at }: Move): Promise<void> {
-	const write = writing.then(() => updateDealStage(deal, from, to, at));
-	writing = write.catch(() => {});
-	return write;
-}
 
 /** How many boards are on the page: one drawn again takes over the texts below from the one before. */
 let boards = 0;
@@ -219,9 +209,10 @@ export const dragDeals = (board: HTMLElement) => {
 			d.style.remove();
 			if (!to || same) return settle(d);
 			// the deal at that position on the board before the move (the original's `destinationDeal`), if any
-			const before = [...to.column.el.querySelectorAll<HTMLElement>('[data-rfd-draggable-id]')][to.index];
+			const at = [...to.column.el.querySelectorAll<HTMLElement>('[data-rfd-draggable-id]')][to.index];
+			const next = to.column.cards[to.index]?.el;
 			const was = [...to.column.el.children].indexOf(d.card);
-			const detail: Move = { deal: Number(d.deal), from: d.from.column.stage, to: to.column.stage, at: before ? Number(before.dataset.rfdDraggableId) : null };
+			const detail: Move = { deal: Number(d.deal), to: to.column.stage, at: at ? Number(at.dataset.rfdDraggableId) : null, before: next ? Number(next.dataset.rfdDraggableId) : null };
 			// Down only once the board has it in its place: until then the card stays where the hand left it.
 			const there = () => {
 				const card = to.column.el.querySelector(`[data-rfd-draggable-id="${d.deal}"]`);
@@ -474,38 +465,3 @@ export const dragDeals = (board: HTMLElement) => {
 		},
 	};
 };
-
-const column = async (stage: string) =>
-	(await getList('deals', { sort: { field: 'index', order: 'ASC' }, pagination: { page: 1, perPage: 100 }, filter: { stage } })).data;
-
-/** DealListContent.tsx `updateDealStage`: the board's move as the original writes it. `at` is the deal the moved one
- * takes the place of (none: after the last). */
-export async function updateDealStage(dealId: number, fromStage: string, toStage: string, at: number | null): Promise<void> {
-	if (fromStage === toStage) {
-		const deals = await column(fromStage);
-		const source = deals.find((d) => d.id === dealId);
-		if (!source) return;
-		const destinationIndex = deals.find((d) => d.id === at)?.index ?? deals.length + 1;
-		if (source.index > destinationIndex) {
-			await Promise.all([
-				...deals.filter((d) => d.index >= destinationIndex && d.index < source.index).map((d) => update('deals', d.id, { index: d.index + 1 })),
-				update('deals', source.id, { index: destinationIndex }),
-			]);
-		} else {
-			await Promise.all([
-				...deals.filter((d) => d.index <= destinationIndex && d.index > source.index).map((d) => update('deals', d.id, { index: d.index - 1 })),
-				update('deals', source.id, { index: destinationIndex }),
-			]);
-		}
-		return;
-	}
-	const [sourceDeals, destinationDeals] = await Promise.all([column(fromStage), column(toStage)]);
-	const source = sourceDeals.find((d) => d.id === dealId);
-	if (!source) return;
-	const destinationIndex = destinationDeals.find((d) => d.id === at)?.index ?? destinationDeals.length + 1;
-	await Promise.all([
-		...sourceDeals.filter((d) => d.index > source.index).map((d) => update('deals', d.id, { index: d.index - 1 })),
-		...destinationDeals.filter((d) => d.index >= destinationIndex).map((d) => update('deals', d.id, { index: d.index + 1 })),
-		update('deals', source.id, { index: destinationIndex, stage: toStage }),
-	]);
-}

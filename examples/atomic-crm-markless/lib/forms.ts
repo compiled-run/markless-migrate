@@ -23,7 +23,15 @@ export function field(form: HTMLFormElement, name: string): string {
 	return el?.value ?? '';
 }
 
-/** Sets a SelectField's value from outside (a form reset, a row moved up). */
+/** What each row of a list holds, in order: its fields by the last part of their names (`email` of `email_jsonb.0.email`; the
+ * whole row's text is `text`). */
+export function rowsOf(form: HTMLFormElement, list: string): Record<string, string>[] {
+	return [...form.querySelectorAll(`[data-list="${list}"] > li`)].map((row) =>
+		Object.fromEntries([...row.querySelectorAll<HTMLInputElement>(`input[name^="${list}."]`)].map((el) => [el.name.split('.')[2] ?? 'text', el.value])),
+	);
+}
+
+/** Sets a SelectField's value from outside (a contact's status, changed elsewhere). */
 export function setSelect(id: string, value: string): void {
 	document.querySelector(`[data-select-field="${id}"]`)?.dispatchEvent(new CustomEvent('selectset', { detail: value }));
 }

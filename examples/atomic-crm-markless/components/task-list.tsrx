@@ -19,6 +19,7 @@ const HIDDEN_INPUT = 'clip-path: inset(50%); overflow: hidden; white-space: nowr
 function anyTasks(groups: { tasks: Row[] }[]): boolean {
 	return groups.some((g) => g.tasks.length > 0);
 }
+const byDate = (tasks: Row[]) => tasks.sort((a, b) => Date.parse(a.due_date) - Date.parse(b.due_date));
 const ITEM = 'cursor-pointer h-12 md:h-8 px-4 md:px-2 text-base md:text-sm';
 
 export interface Tasks {
@@ -52,7 +53,7 @@ export function TaskRows({ data, contactId, perPage, empty, grouped }: Shown & {
 	/** Deleted, their Undo still to be had. */
 	let gone = state<number[]>([]);
 	let limits = state<Record<string, number>>({});
-	const groups = computed(() => groupTasks(data.tasks.filter((t) => !gone.includes(t.id)).map((t) => ({ ...t, ...changed[t.id] })), byContact && !grouped, limits, perPage).map((g) => ({ ...g, visible: g.visible.slice(0, g.limit) })));
+	const groups = computed(() => groupTasks(byDate(data.tasks.filter((t) => !gone.includes(t.id)).map((t) => ({ ...t, ...changed[t.id] }))), byContact && !grouped, limits, perPage).map((g) => ({ ...g, visible: g.visible.slice(0, g.limit) })));
 	const change = async (id: number, fields: Partial<Row>) => {
 		changed = { ...changed, [id]: fields };
 		try {

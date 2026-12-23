@@ -15,8 +15,9 @@ import { FilterCategories } from './filter-categories.tsrx';
 import { FilterCompany } from './filter-company.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { asMoved, type Move } from '../../lib/board-moves.ts';
-import { DRAG_HELP_ID, dragDeals, saveMove } from '../../lib/deal-drag.ts';
+import { DRAG_HELP_ID, dragDeals } from '../../lib/deal-drag.ts';
 import { DEAL_DEFAULTS, type DealCard } from '../../lib/deals.ts';
+import { moveDeal } from '../../lib/data.ts';
 import { openDeal } from '../../lib/deal-dialogs.ts';
 import { listAddress } from '../../lib/list-memory.ts';
 import { ListSearch } from '../list-search.tsrx';
@@ -52,7 +53,7 @@ export function DealsBoard({ search, path }: { search: string; path: string }) @
 		const mine = (event as CustomEvent<Move>).detail;
 		moves = [...moves, mine];
 		try {
-			await saveMove(mine);
+			await moveDeal(mine.deal, mine.to, mine.at);
 		} finally {
 			moves = moves.filter((one) => one !== mine);
 		}
