@@ -29,7 +29,8 @@ async function notFoundPage() {
 		const response = await fetch(`http://127.0.0.1:${port}/no-page-has-this-address`);
 		const html = await response.text();
 		if (response.status !== 404 || !/<html/i.test(html)) throw new Error(`the Worker answers an unknown address with ${response.status}, not with a not-found page`);
-		return html;
+		// The page is the file /404.html, which is the address its own head names.
+		return html.replaceAll('/no-page-has-this-address', '/404.html');
 	} finally {
 		child.kill();
 	}
@@ -63,6 +64,12 @@ for (const { from, to, status } of read('lib/redirects.json', [])) {
 		}
 	} else if (/[*:]/.test(from)) throw new Error(`lib/redirects.json: no way to write ${from} out as files`);
 	else if (from !== to) add(from, to, status);
+}
+// Cloudflare sends an address with a character it writes encoded (/plugins/@scope/name) on to its encoded form, one more trip and
+// another address in the bar. A rule with status 200 answers it in place.
+const encoded = (path) => path.split('/').map(encodeURIComponent).join('/');
+for (const dir of new Set(built.map((file) => dirname(file)))) {
+	if (dir !== encoded(dir) && dir === encodeURI(dir)) add(`${dir}/*`, `${encoded(dir)}/:splat`, 200);
 }
 // Cloudflare drops rules past 2,000 without failing the upload.
 if (redirects.length > 2000) throw new Error(`${redirects.length} redirects; Cloudflare reads 2,000`);

@@ -280,6 +280,7 @@ function selectTab(tab: HTMLElement): void {
 	if (!container || tab.getAttribute('aria-selected') === 'true') return;
 	const value = tabValue(tab);
 	const info = tabsHint(container);
+	const top = tab.getBoundingClientRect().top;
 	if (info?.groupId) {
 		storage()?.setItem(TAB_KEY(info.groupId), value);
 		for (const other of document.querySelectorAll('.theme-tabs-container')) {
@@ -287,6 +288,9 @@ function selectTab(tab: HTMLElement): void {
 			if (otherInfo?.groupId === info.groupId && otherInfo.values.includes(value)) selectInContainer(other, value);
 		}
 	} else selectInContainer(container, value);
+	// Panels of the same group above it changed height too; the pressed tab stays where it was on the screen.
+	const moved = tab.getBoundingClientRect().top - top;
+	if (moved) window.scrollBy({ left: 0, top: moved });
 	const key = queryKey(info);
 	if (key) {
 		const url = new URL(window.location.href);
@@ -1107,7 +1111,13 @@ function playYoutube(article: HTMLElement): void {
 	const search = new URLSearchParams({ autoplay: '1' });
 	if (params) new URLSearchParams(params.startsWith('&') ? params.slice(1) : params).forEach((value, key) => search.append(key, value));
 	article.classList.add('lyt-activated');
-	article.insertAdjacentHTML('beforeend', `<iframe class="" title="${escapeHtml(title)}" width="560" height="315" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen="" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?${search}"></iframe>`);
+	// The picture is a player now, and its button is behind it.
+	article.removeAttribute('role');
+	article.removeAttribute('aria-label');
+	const button = article.querySelector('.lty-playbtn');
+	button?.setAttribute('tabindex', '-1');
+	button?.setAttribute('aria-hidden', 'true');
+	article.insertAdjacentHTML('beforeend', `<iframe class="" title="${escapeHtml(title)}" width="560" height="315" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen="" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?${search}" referrerpolicy="strict-origin-when-cross-origin"></iframe>`);
 }
 
 // The changelog's author avatars: a broken GitHub avatar shows a placeholder; the expand button shows them all.
@@ -1326,6 +1336,8 @@ function siteClick(event: Event): void {
 }
 
 function siteKeyDown(event: KeyboardEvent): void {
+	// The theme's button for a hidden sidebar opens it on any key pressed while it has the focus.
+	if (closest(event, `.${cls('DocRoot/Layout/Sidebar/ExpandButton', 'expandButton')}`)) return setSidebarHidden(false);
 	const toggle = closest(event, '.dropdown > a.navbar__link[role=button]');
 	if (toggle && (event.key === 'Enter' || event.key === ' ')) {
 		event.preventDefault();
@@ -1450,6 +1462,20 @@ function loadPlainPage(event: MouseEvent): void {
 	location.assign(url.href);
 }
 
+// A link to the page it is on goes to its top, and drops the address's #hash. The router leaves such a click alone.
+function followToTop(event: MouseEvent): void {
+	if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+	const link = closest(event, 'a[href]');
+	if (!(link instanceof HTMLAnchorElement) || (link.target && link.target !== '_self') || link.hasAttribute('download') || link.getAttribute('role') === 'button') return;
+	// A category's own link opens and closes it instead.
+	if (link.matches('li.theme-doc-sidebar-item-category > .menu__list-item-collapsible > a.menu__link--sublist')) return;
+	const url = new URL(link.href);
+	if (link.href.includes('#') || url.origin !== location.origin || !samePath(url.pathname, location.pathname) || url.search !== location.search) return;
+	event.preventDefault();
+	if (location.hash) history.pushState(history.state, '', url);
+	window.scrollTo(0, 0);
+}
+
 // The old theme's listeners exist once React hydrates, before the page's load event; these exist once this module has
 // loaded, so a click made in between reaches here through the root's onClick and is handled as they would have.
 export function siteBoot(event?: Event): void {
@@ -1467,6 +1493,7 @@ function startSite(): void {
 		if (choice() === null) applyColorMode(null);
 	});
 	document.addEventListener('click', siteClick);
+	document.addEventListener('click', followToTop);
 	window.addEventListener('click', loadPlainPage, true);
 	document.addEventListener('pointerover', (event) => (pointerTarget = event.target), { passive: true });
 	for (const type of ['mouseover', 'focusin', 'touchstart']) document.addEventListener(type, preloadSearch, { passive: true });
