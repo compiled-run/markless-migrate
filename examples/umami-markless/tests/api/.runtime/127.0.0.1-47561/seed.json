@@ -1,0 +1,83 @@
+{
+  "db": "postgres",
+  "createdAt": "2026-12-23T02:06:05.759Z",
+  "admin": {
+    "id": "41e2b680-648e-4b09-bcd7-3e2b10c06264",
+    "username": "admin",
+    "password": "umami",
+    "role": "admin"
+  },
+  "user": {
+    "username": "api-user",
+    "password": "api-user-password",
+    "role": "user",
+    "id": "9505386c-9b80-4c22-a727-25daf71260e7"
+  },
+  "viewer": {
+    "username": "api-viewer",
+    "password": "api-viewer-password",
+    "role": "view-only",
+    "id": "bb060051-7fa8-45d9-9c1e-3e96c7a69103"
+  },
+  "website": {
+    "id": "1e5a0000-0000-4000-8000-000000000001",
+    "name": "API Test Website",
+    "domain": "example.test"
+  },
+  "website2": {
+    "id": "1e5a0000-0000-4000-8000-000000000002",
+    "name": "API Test Website (user)",
+    "domain": "user.example.test"
+  },
+  "link": {
+    "id": "1e5a0000-0000-4000-8000-000000000003",
+    "name": "API Test Link",
+    "url": "https://umami.is/",
+    "slug": "apitestlink"
+  },
+  "pixel": {
+    "id": "1e5a0000-0000-4000-8000-000000000004",
+    "name": "API Test Pixel",
+    "slug": "apitestpixel"
+  },
+  "team": {
+    "id": "c9763b6d-8e0b-41c9-9237-cef2948cd1db",
+    "name": "API Test Team",
+    "accessCode": "team_vtd6nb4fbZ9INLvV"
+  },
+  "share": {
+    "id": "65a44d8c-0cae-41f9-af29-f8141e45690c",
+    "slug": "aVSnhIQLev2UTbT7"
+  },
+  "range": {
+    "startAt": 1797386765000,
+    "endAt": 1797991565454
+  },
+  "data": {
+    "hostname": "example.test",
+    "currency": "USD",
+    "pages": [
+      "/",
+      "/pricing",
+      "/blog/hello-world",
+      "/docs",
+      "/signup"
+    ],
+    "eventNames": [
+      "signup",
+      "purchase",
+      "download"
+    ],
+    "distinctIds": [
+      "user-alice",
+      "user-bob",
+      "user-carol"
+    ],
+    "expectedPageviews": 114,
+    "expectedWebsite2Pageviews": 10,
+    "sessionId": "3468ab2a-36a3-54fc-a440-2877a06e454d",
+    "eventId": "2382f6c1-7442-4b6c-b2c8-47d124c83060",
+    "replayVisitId": "106e7126-3fd6-5202-af18-6e75232a9de0",
+    "replaySessionId": "fe4f8832-7415-508a-9cca-ee794e296263"
+  }
+}

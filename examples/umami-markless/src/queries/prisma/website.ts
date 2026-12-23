@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Prisma, Website } from '@/generated/prisma/client';
 import { BOARD_TYPES } from '@/lib/boards';
+import { isSqlite } from '@/lib/sqlite';
 import prisma, { getSchema } from '@/lib/prisma';
 import redis from '@/lib/redis';
 import { sanitizeSortFilters } from '@/lib/sort';
@@ -61,9 +62,9 @@ async function deleteWebsiteDependentData(tx: any, websiteId: string) {
   await tx.$executeRawUnsafe(
     `
       delete from event_data
-      using website_event
-      where event_data.website_event_id = website_event.event_id
-        and website_event.website_id = $1
+      where website_event_id in (
+        select event_id from website_event where website_id = ${isSqlite() ? '?' : '$1::uuid'}
+      )
     `,
     websiteId,
   );
@@ -241,7 +242,7 @@ export async function transferWebsite(
       await tx.board.updateMany({
         where: {
           type: BOARD_TYPES.website,
-          parameters: { path: ['websiteId'], equals: websiteId },
+          parameters: { path: (isSqlite() ? '$.websiteId' : ['websiteId']) as any, equals: websiteId },
           ...(current.teamId
             ? { teamId: current.teamId }
             : { userId: current.userId, teamId: null }),

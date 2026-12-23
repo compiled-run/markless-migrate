@@ -4,6 +4,7 @@ import clickhouse from '@/lib/clickhouse';
 import { EVENT_TYPE } from '@/lib/constants';
 import { CLICKHOUSE, PRISMA, runQuery } from '@/lib/db';
 import prisma from '@/lib/prisma';
+import { isSqlite } from '@/lib/sqlite';
 
 const FUNCTION_NAME = 'getWebsiteListCharts';
 const DEFAULT_TIMEZONE = 'UTC';
@@ -80,6 +81,30 @@ async function relationalQuery(
           'YYYY-MM-DD HH24:00:00'
         )
       `;
+
+  if (isSqlite()) {
+    // The same rows as the grouping sets below: a count for each bucket, and one for the whole range.
+    return rawQuery(
+      `
+      with events as (
+        select
+          website_event.website_id as "websiteId",
+          pg_hours(website_event.created_at, '${timezone}', ${BUCKET_HOURS}) as x,
+          website_event.session_id
+        from website_event
+        where website_event.website_id = any({{websiteIds}})
+          ${eventTypeQuery}
+          and website_event.created_at between {{startDate}} and {{endDate}}
+      )
+      select "websiteId", x, count(distinct session_id) as y from events group by 1, 2
+      union all
+      select "websiteId", null, count(distinct session_id) from events group by 1
+      order by 1, 2 nulls last
+      `,
+      { websiteIds, startDate, endDate },
+      FUNCTION_NAME,
+    );
+  }
 
   return rawQuery(
     `

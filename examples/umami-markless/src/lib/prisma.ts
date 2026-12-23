@@ -1,7 +1,9 @@
+import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { readReplicas } from '@prisma/extension-read-replicas';
 import debug from 'debug';
 import { PrismaClient } from '@/generated/prisma/client';
+import { PrismaClient as SqlitePrismaClient } from '@/generated/prisma-sqlite/client';
 import {
   DATA_TYPE,
   DEFAULT_PAGE_SIZE,
@@ -10,6 +12,7 @@ import {
   SESSION_COLUMNS,
 } from './constants';
 import { filtersObjectToArray } from './params';
+import { isSqlite, runSqlite } from './sqlite';
 import type { Operator, PropertyFilter, QueryFilters, QueryOptions } from './types';
 
 const log = debug('umami:prisma');
@@ -94,14 +97,20 @@ function isUtcTimezone(timezone?: string) {
 }
 
 function getAddIntervalQuery(field: string, interval: string): string {
+  if (isSqlite()) return `pg_add(${field}, '${interval}')`;
+
   return `${field} + interval '${interval}'`;
 }
 
 function getDayDiffQuery(field1: string, field2: string): string {
+  if (isSqlite()) return `pg_days(${field1}, ${field2})`;
+
   return `${field1}::date - ${field2}::date`;
 }
 
 function getCastColumnQuery(field: string, type: string): string {
+  if (isSqlite()) return `cast(${field} as ${type})`;
+
   return `${field}::${type}`;
 }
 
@@ -109,6 +118,8 @@ function getDateSQL(field: string, unit: string, timezone?: string): string {
   // Explicit `at time zone` even for UTC — `date_trunc` without one falls back to the
   // DB session's ambient TimeZone setting, which this app never pins.
   const tz = timezone && !isUtcTimezone(timezone) ? timezone : 'UTC';
+
+  if (isSqlite()) return `pg_trunc('${unit}', ${field}, '${tz}')`;
 
   return `to_char(date_trunc('${unit}', ${field} at time zone '${tz}'), '${DATE_FORMATS[unit]}')`;
 }
@@ -122,11 +133,15 @@ function getDateStringSQL(
   const tz = isUtc ? 'UTC' : timezone;
   const format = isUtc ? DATE_STRING_FORMATS.utc : DATE_STRING_FORMATS[unit];
 
+  if (isSqlite()) return `pg_local(${field}, '${tz}') || 'Z'`;
+
   return `to_char(${field} at time zone '${tz}', '${format}')`;
 }
 
 function getDateWeeklySQL(field: string, timezone?: string) {
   const tz = timezone && !isUtcTimezone(timezone) ? timezone : 'UTC';
+
+  if (isSqlite()) return `pg_weekly(${field}, '${tz}')`;
 
   return `concat(extract(dow from (${field} at time zone '${tz}')), ':', to_char((${field} at time zone '${tz}'), 'HH24'))`;
 }
@@ -137,6 +152,13 @@ export function getTimestampSQL(field: string) {
 
 function getTimestampDiffSQL(field1: string, field2: string): string {
   return `floor(extract(epoch from (${field2} - ${field1})))`;
+}
+
+// The date of a stored property in a timezone.
+function localDate(timezone: string) {
+  return isSqlite()
+    ? `pg_date(date_value, ${timezone})`
+    : `(date_value at time zone ${timezone})::date`;
 }
 
 function getSearchSQL(column: string, param: string = 'search'): string {
@@ -391,8 +413,8 @@ function getPropertyFilterQuery(
         params[valParam] = value;
         const dateCol =
           timezone && !isUtcTimezone(timezone)
-            ? `(date_value at time zone {{timezone}})::date`
-            : `(date_value at time zone 'utc')::date`;
+            ? localDate('{{timezone}}')
+            : localDate(`'utc'`);
         const opMap: Record<string, string> = {
           [OPERATORS.before]: `${dateCol} < {{${valParam}::date}}`,
           [OPERATORS.after]: `${dateCol} > {{${valParam}::date}}`,
@@ -516,8 +538,8 @@ function getEventPropertyFilterQuery(
         params[valParam] = value;
         const dateCol =
           timezone && !isUtcTimezone(timezone)
-            ? `(date_value at time zone {{timezone}})::date`
-            : `(date_value at time zone 'utc')::date`;
+            ? localDate('{{timezone}}')
+            : localDate(`'utc'`);
         const opMap: Record<string, string> = {
           [OPERATORS.before]: `${dateCol} < {{${valParam}::date}}`,
           [OPERATORS.after]: `${dateCol} > {{${valParam}::date}}`,
@@ -642,8 +664,8 @@ function getSessionPropertyFilterQuery(
         params[valParam] = value;
         const dateCol =
           timezone && !isUtcTimezone(timezone)
-            ? `(date_value at time zone {{timezone}})::date`
-            : `(date_value at time zone 'utc')::date`;
+            ? localDate('{{timezone}}')
+            : localDate(`'utc'`);
         const opMap: Record<string, string> = {
           [OPERATORS.before]: `${dateCol} < {{${valParam}::date}}`,
           [OPERATORS.after]: `${dateCol} > {{${valParam}::date}}`,
@@ -749,6 +771,13 @@ async function executeRawQuery(
     return `$${params.length}${type ?? ''}`;
   });
 
+  if (isSqlite()) {
+    return runSqlite(
+      query.replace(/\$\d+/g, '?'),
+      params,
+    );
+  }
+
   const queryClient = getRawQueryClient(client, {
     useReplica: !!process.env.DATABASE_REPLICA_URL,
     write,
@@ -846,7 +875,7 @@ function getSearchParameters(query: string, filters: Record<string, any>[]) {
         typeof value === 'string'
           ? {
               [value]: query,
-              mode: 'insensitive',
+              ...(!isSqlite() && { mode: 'insensitive' }),
             }
           : parseFilter(value),
     };
@@ -872,6 +901,8 @@ export function getSchema() {
     throw new Error('DATABASE_URL is not set.');
   }
 
+  if (isSqlite(databaseUrl)) return null;
+
   const connectionUrl = new URL(databaseUrl);
 
   return connectionUrl.searchParams.get('schema');
@@ -884,6 +915,15 @@ function getClient() {
 
   if (!url) {
     throw new Error('DATABASE_URL is not set.');
+  }
+
+  if (isSqlite(url)) {
+    const client = new SqlitePrismaClient({
+      adapter: new PrismaBetterSqlite3({ url }),
+      errorFormat: 'pretty',
+    }) as unknown as PrismaClient;
+    globalThis[PRISMA] ??= client;
+    return client;
   }
 
   const schema = getSchema();

@@ -3,6 +3,7 @@ import { FIELD_LENGTH } from '@/lib/constants';
 import { CLICKHOUSE, PRISMA, runQuery } from '@/lib/db';
 import { truncateString } from '@/lib/format';
 import kafka from '@/lib/kafka';
+import { isSqlite, runSqlite, sqlite } from '@/lib/sqlite';
 import prisma, { getSchema } from '@/lib/prisma';
 import redis from '@/lib/redis';
 
@@ -23,6 +24,26 @@ async function relationalQuery({
 }: TryClaimAnonymousSessionArgs): Promise<boolean> {
   const { transaction } = prisma;
   const truncatedDistinctId = truncateString(distinctId, FIELD_LENGTH.distinctId);
+
+  if (isSqlite()) {
+    // One writer at a time: an immediate transaction does what the advisory lock below does.
+    return sqlite()
+      .transaction(() => {
+        const claims = runSqlite(
+          `select distinct_id as id from session_link where website_id = ? and session_id = ?
+           union select distinct_id from session where website_id = ? and session_id = ? and distinct_id is not null`,
+          [websiteId, sessionId, websiteId, sessionId],
+        );
+        if (claims.some(({ id }) => id !== truncatedDistinctId)) return false;
+        runSqlite(
+          `insert into session_link (website_id, session_id, distinct_id, created_at) values (?, ?, ?, ?)
+           on conflict (website_id, distinct_id, session_id) do nothing`,
+          [websiteId, sessionId, truncatedDistinctId, createdAt],
+        );
+        return true;
+      })
+      .immediate();
+  }
 
   // We use an interactive transaction to achieve true atomicity on PostgreSQL.
   // The transaction allows us to lock the session logic using a session-specific

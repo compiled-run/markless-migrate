@@ -2,6 +2,7 @@ import clickhouse from '@/lib/clickhouse';
 import { EVENT_TYPE } from '@/lib/constants';
 import { CLICKHOUSE, PRISMA, runQuery } from '@/lib/db';
 import prisma from '@/lib/prisma';
+import { isSqlite } from '@/lib/sqlite';
 import type { QueryFilters } from '@/lib/types';
 
 export interface AttributionParameters {
@@ -185,6 +186,27 @@ async function relationalQuery(
 ${jsonDimensions},
         'total', (select row_to_json(total_row) from total total_row)
     ) as result`;
+
+  if (isSqlite()) {
+    const lists = dimensions.map(
+      ([name]) => `'${name}', (select json_group_array(json_object('name', name, 'value', value) order by value desc) from ${name})`,
+    );
+    const rows = await rawQuery(
+      `
+    ${eventQuery}
+    ${getModelQuery(model)},
+    ${dimensionCtes},
+    total AS (${totalQuery}
+    )
+    select json_object(
+      ${lists.join(',\n')},
+      'total', (select json_object('pageviews', pageviews, 'visitors', visitors, 'visits', visits) from total)
+    ) as result`,
+      queryParams,
+    );
+
+    return JSON.parse(rows[0].result);
+  }
 
   return rawQuery(query, queryParams).then(result => result?.[0]?.result);
 }

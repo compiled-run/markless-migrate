@@ -12,6 +12,11 @@ export const KAFKA_PRODUCER = 'kafka-producer';
 export function getDatabaseType(url = process.env.DATABASE_URL) {
   const type = url?.split(':')[0];
 
+  // A SQLite file answers the same queries (see sqlite.ts).
+  if (type === 'file') {
+    return POSTGRESQL;
+  }
+
   if (type === 'postgres') {
     return POSTGRESQL;
   }

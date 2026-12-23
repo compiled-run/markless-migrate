@@ -1,6 +1,7 @@
 import clickhouse from '@/lib/clickhouse';
 import type { ErrorQuery, ErrorValuesQuery } from '@/lib/errors/schema';
 import prisma from '@/lib/prisma';
+import { isSqlite } from '@/lib/sqlite';
 
 export interface ErrorScope {
   websiteId: string;
@@ -111,7 +112,9 @@ export async function getErrorStats(scope: ErrorScope, filters: ErrorQuery, issu
   const { from, run, ch } = await queryContext(scope, filters, issueId);
   const day = ch
     ? "formatDateTime(created_at, '%Y-%m-%d', 'UTC')"
-    : "to_char(created_at at time zone 'UTC', 'YYYY-MM-DD')";
+    : isSqlite()
+      ? "pg_date(created_at, 'utc')"
+      : "to_char(created_at at time zone 'UTC', 'YYYY-MM-DD')";
   const [totals, series] = await Promise.all([
     run(`select count(*) as "occurrences", count(distinct visit_id) as "visits", count(distinct issue_id) as "issues",
       min(created_at) as "firstSeen", max(created_at) as "lastSeen" ${from}`),

@@ -3,6 +3,7 @@ import clickhouse from '@/lib/clickhouse';
 import { normalizeError } from '@/lib/errors/normalize';
 import type { ErrorPayload } from '@/lib/errors/schema';
 import prisma from '@/lib/prisma';
+import { isSqlite } from '@/lib/sqlite';
 
 export async function consumeErrorQuota(websiteId: string) {
   const configured = Number(process.env.ERRORS_PER_MINUTE || 120);
@@ -48,6 +49,17 @@ export async function saveError(
   };
   if (!clickhouse.enabled) {
     await prisma.transaction(async (tx: Prisma.TransactionClient) => {
+      if (isSqlite()) {
+        // SQLite's createMany has no skipDuplicates; an upsert that updates nothing is the same INSERT ON CONFLICT.
+        await tx.errorIssue.upsert({ where: { id: issueId }, create: issue, update: {} });
+        await tx.errorEvent.upsert({
+          where: { websiteId_id: { websiteId: event.websiteId, id: event.id } },
+          create: { ...event, frames: event.frames.map(frame => ({ ...frame })) },
+          update: {},
+        });
+        return;
+      }
+
       // INSERT ON CONFLICT handles simultaneous first occurrences without an
       // ORM read-before-create race, and preserves existing workflow state.
       await tx.errorIssue.createMany({ data: [issue], skipDuplicates: true });
