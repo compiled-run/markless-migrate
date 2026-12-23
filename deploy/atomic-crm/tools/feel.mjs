@@ -323,7 +323,7 @@ for (const [side, origin] of SIDES) for (let run = 0; run < RUNS; run++) {
 				await page.evaluate(arm, [kind, sel.replace(/:has-text.*| >> nth.*/, ''), quiet]);
 				await act(page);
 				const r = await Promise.race([page.evaluate(() => window.__feel), page.waitForTimeout(7000).then(() => ({ first: 'none', last: 'over 5 s' }))]);
-				if (row) ((out.get(row) ?? out.set(row, { kind }).get(row))[side] ??= []).push(r);
+				if (row) ((out.get(row) ?? out.set(row, { kind }).get(row))[side] ??= []).push(r ?? { first: 'not measured', last: 'the page was replaced' });
 			} catch (error) {
 				if (row) ((out.get(row) ?? out.set(row, { kind }).get(row))[side] ??= []).push({ first: 'failed', last: error.message.split('\n')[0].slice(0, 60) });
 			}
