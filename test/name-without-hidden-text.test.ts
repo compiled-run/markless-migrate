@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { readPage } from '../src/check/collect.ts';
+import { readReaction, watchReaction } from '../src/check/journeys.ts';
 
 let browser: Browser;
 before(async () => {
@@ -27,4 +28,20 @@ test('text that is not rendered is in no name', async () => {
 
 test('text in an element without a box of its own still shows, and is', async () => {
 	assert.deepEqual(await names('<button><span style="display: contents">Save</span></button>'), ['Save']);
+});
+
+test('nor in the name a change is told by after a press', async () => {
+	const changes = async (inside: string) => {
+		const page = await browser.newPage();
+		await page.setContent(`<!doctype html><html lang="en"><title>Page</title><main><button>Search</button><button id="user">${inside}</button></main><script>document.getElementById('user').onclick = (e) => e.currentTarget.setAttribute('aria-expanded', 'true');</script></html>`);
+		await page.evaluate(watchReaction);
+		await page.click('#user');
+		await page.waitForTimeout(100);
+		const read = await page.evaluate(readReaction);
+		await page.close();
+		return read.changes;
+	};
+	const picture = '<img alt="" width="20" height="20">';
+	assert.deepEqual(await changes(`${picture}<span hidden>J</span>`), await changes(picture), 'the initials not shown change nothing');
+	assert.match((await changes('<span>J</span>')).join(), /button "J" aria-expanded/, 'shown, they are the name');
 });
