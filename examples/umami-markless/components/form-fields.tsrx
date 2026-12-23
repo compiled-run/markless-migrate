@@ -102,7 +102,7 @@ export function CopyField({ name, label = '', value, area = false, test }: { nam
 					copied = true;
 					setTimeout(() => (copied = false), 2000);
 				}}>
-					<span class="inline-flex" hidden={copied}><lucide.copy class="w-4 h-4" /></span>
+					<span class="inline-flex" hidden={copied}><lucide.copy class="w-4 h-4 text-fg-muted" /></span>
 					<span class="inline-flex" hidden={!copied}><lucide.check class="w-4 h-4" /></span>
 				</button>
 			</div>

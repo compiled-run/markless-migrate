@@ -44,6 +44,8 @@ export async function loadShare(slug: string, section: string, search: string) {
 		websiteId,
 		base,
 		canFilter,
+		/** One visitor can be looked at only where the visitors are shared (the original's SessionModal). */
+		showsVisits: shows(share, 'sessions'),
 		search: `?${new URLSearchParams(query)}`.replace(/^\?$/, ''),
 		theme: (getShareTheme(parameters as never) ?? '') as string,
 		sections: websiteSections(base, section && section !== 'overview' ? `${base}/${section}` : base, kept, (id) => shows(share, id === 'funnel' ? 'funnels' : id)),

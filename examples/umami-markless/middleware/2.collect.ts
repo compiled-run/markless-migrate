@@ -18,7 +18,7 @@ const collected: Record<string, Handlers> = { '/api/send': send, '/api/batch': b
 /** Answers outside /api/ that are not pages, which have no file of their own either (LOG: finding 3). */
 const bySlug: Record<string, Handlers> = { q: link, p: pixel };
 
-export default function collect({ request, url }: MiddlewareHttpContext) {
+export default async function collect({ request, response, url }: MiddlewareHttpContext) {
 	const path = url.pathname.replace(/\/$/, '');
 	const slug = path.match(/^\/([qp])\/([^/]+)$/);
 	const handlers = collected[path] ?? (path === '/mcp' ? mcp : undefined) ?? (slug ? bySlug[slug[1]] : undefined);
@@ -28,5 +28,9 @@ export default function collect({ request, url }: MiddlewareHttpContext) {
 		| ((request: Request, context: { params: Promise<object> }) => Promise<Response>)
 		| undefined;
 	if (!handler) return new Response(null, { status: 405 });
-	return handler(request, { params: Promise.resolve(slug ? { slug: decodeURIComponent(slug[2]) } : {}) });
+	const answer = await handler(request, { params: Promise.resolve(slug ? { slug: decodeURIComponent(slug[2]) } : {}) });
+	// A Response goes out as it is, without what 1.headers.ts set: another site's page could then not read the answer
+	const headers = new Headers(response.headers);
+	answer.headers.forEach((value, name) => (name === 'set-cookie' ? headers.append(name, value) : headers.set(name, value)));
+	return new Response(answer.body, { status: answer.status, headers });
 }

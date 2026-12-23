@@ -46,3 +46,32 @@ export const onOpen = (open: boolean) => (element: HTMLElement) => {
 	update(open);
 	return { update };
 };
+
+/** Tells an element (`followed`) what a value is once the page is awake, and each time it changes. */
+export const follow = (first: string) => (element: HTMLElement) => {
+	let last = '';
+	const update = (next: string) => {
+		if (next === last) return;
+		last = next;
+		element.dispatchEvent(new CustomEvent('followed', { detail: next }));
+	};
+	update(first);
+	return { update };
+};
+
+/** Opens a popover beside the button that was pressed: on its right, or on its left where there is no room. */
+export function openBeside(id: string, button: HTMLElement | undefined): void {
+	const box = document.getElementById(id);
+	if (!box || !button) return;
+	box.showPopover();
+	const place = () => {
+		const { left, right, top, height } = button.getBoundingClientRect();
+		const { offsetWidth, offsetHeight } = box;
+		box.style.left = `${right + 8 + offsetWidth > innerWidth ? Math.max(8, left - 8 - offsetWidth) : right + 8}px`;
+		box.style.top = `${Math.min(Math.max(8, top + height / 2 - offsetHeight / 2), innerHeight - offsetHeight - 8)}px`;
+	};
+	place();
+	const observer = new ResizeObserver(place);
+	observer.observe(box);
+	box.addEventListener('toggle', (event) => (event as ToggleEvent).newState === 'closed' && observer.disconnect());
+}

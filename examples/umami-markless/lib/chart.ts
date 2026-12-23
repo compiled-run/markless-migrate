@@ -2,7 +2,7 @@
 // the numbers change, destroyed when the canvas goes. Settings are the original's (Chart.tsx, BarChart.tsx).
 import { BarController, BarElement, Chart, LinearScale, LineController, LineElement, PointElement, TimeSeriesScale, Tooltip, type ChartConfiguration, type Plugin } from 'chart.js';
 import 'chartjs-adapter-date-fns';
-import type { ChartView, Series } from '../server/pages/overview.ts';
+import type { ChartView, Series } from '../server/charts.ts';
 import { go } from './address.ts';
 import { longNumber } from './numbers.ts';
 import { moveTip, showTip } from './tip.ts';
@@ -11,18 +11,20 @@ Chart.register(BarController, BarElement, LineController, LineElement, PointElem
 Chart.defaults.font.family = 'Inter';
 
 const BLUE = (alpha: number) => `rgba(38, 128, 235, ${alpha})`;
-const LOOKS: Readonly<Record<Series['kind'], object>> = {
+const LOOKS: Readonly<Record<string, object>> = {
 	visitors: { type: 'bar', order: 3, backgroundColor: BLUE(0.6), borderColor: BLUE(0.9), hoverBackgroundColor: BLUE(0.9), hoverBorderColor: BLUE(1) },
 	views: { type: 'bar', order: 4, backgroundColor: BLUE(0.4), borderColor: BLUE(0.7), hoverBackgroundColor: BLUE(0.7), hoverBorderColor: BLUE(1) },
 	oldViews: { type: 'line', order: 1, borderWidth: 2, backgroundColor: '#8601B0', borderColor: '#8601B0' },
 	oldVisitors: { type: 'line', order: 2, borderWidth: 2, backgroundColor: '#f15bb5', borderColor: '#f15bb5' },
 };
+/** A series of its own colour, as every chart but the traffic's has them. */
+const lookOf = ({ kind, color }: Series): object => (color ? { backgroundColor: `rgba(${color}, 0.6)`, borderColor: `rgba(${color}, 0.7)` } : { barPercentage: 0.9, categoryPercentage: 0.9, ...LOOKS[kind] });
 const colors = () => (document.documentElement.dataset.theme === 'dark' ? { text: '#7b7b7b', line: '#3a3a3a' } : { text: '#838383', line: '#d9d9d9' });
 
 export type Marker = { readonly x: number; readonly y: number; readonly at: number };
 
-/** `attach={trafficChart(chart, hidden)}`; a `markers` event says where the days with notes stand after each layout. */
-export const trafficChart = (first: ChartView, firstHidden: string) => (canvas: HTMLCanvasElement) => {
+/** `attach={timeChart(chart, hidden)}`; a `markers` event says where the days with notes stand after each layout. */
+export const timeChart = (first: ChartView, firstHidden: string) => (canvas: HTMLCanvasElement) => {
 	const onOpen = (range: string) => go({ date: range, offset: undefined, unit: undefined });
 	let told = '[]';
 	const tell = (markers: readonly Marker[]) => {
@@ -34,7 +36,7 @@ export const trafficChart = (first: ChartView, firstHidden: string) => (canvas: 
 	let hidden = firstHidden;
 	let touched = -1;
 	const data = () => ({
-		datasets: view.series.map(({ kind, label, values }) => ({ label, data: values.map((y, i) => ({ x: +new Date(view.times[i]!), y })), borderWidth: 1, barPercentage: 0.9, categoryPercentage: 0.9, hidden: hidden.split(' ').includes(kind), ...LOOKS[kind] })),
+		datasets: view.series.map((series) => ({ label: series.label, data: series.values.map((y, i) => ({ x: +new Date(view.times[i]!), y })), borderWidth: 1, hidden: hidden.split(' ').includes(series.kind), ...lookOf(series) })),
 	});
 	const scales = (): any => {
 		const { text, line } = colors();
@@ -51,7 +53,7 @@ export const trafficChart = (first: ChartView, firstHidden: string) => (canvas: 
 				border: { color: line },
 				ticks: { color: text, autoSkip: false, maxRotation: 0, callback: (_: unknown, i: number, all: { value: number }[]) => names.get(all[i]!.value) ?? '' },
 			},
-			y: { type: 'linear', min: 0, beginAtZero: true, stacked: false, grid: { color: line }, border: { color: line }, ticks: { color: text, callback: (value: number) => (value > 1000 ? longNumber(value) : value) } },
+			y: { type: 'linear', min: 0, beginAtZero: true, stacked: view.stacked, grid: { color: line }, border: { color: line }, ticks: { color: text, callback: (value: number) => (value > 1000 ? longNumber(value) : value) } },
 		};
 	};
 	const markers: Plugin = {
@@ -95,7 +97,7 @@ export const trafficChart = (first: ChartView, firstHidden: string) => (canvas: 
 					external: ({ tooltip }) => {
 						const point = tooltip.opacity ? tooltip.dataPoints?.[0] : undefined;
 						const series = point && view.series[point.datasetIndex];
-						showTip(series ? { title: series.titles[point.dataIndex], text: `${longNumber(series.values[point.dataIndex] ?? 0)} ${series.label}`, color: String(tooltip.labelColors[0]?.borderColor ?? '') } : null, pointer);
+						showTip(series ? { title: series.titles[point.dataIndex], text: series.tips?.[point.dataIndex] ?? `${longNumber(series.values[point.dataIndex] ?? 0)} ${series.label}`, color: String(tooltip.labelColors[0]?.borderColor ?? '') } : null, pointer);
 					},
 				},
 			},

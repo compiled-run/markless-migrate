@@ -1,6 +1,6 @@
 import { computed, state } from '@markless/core';
 import { lucide, popover } from '@markless/ui';
-import { editorOf, operatorsOf, type Row, toggled, withOperator } from '../../lib/fields.ts';
+import { editorOf, operatorsOf, type Row, savedProperties, toggled, withOperator } from '../../lib/fields.ts';
 import { filterForm } from '../../lib/filter-form.tsrx';
 import type { Offered } from '../../server/pages/values.ts';
 import { t } from '../../lib/i18n.ts';
@@ -50,7 +50,7 @@ function ValuePicker({ row }: { row: Row }) @{
 	const ask = async (text: string) => {
 		find = text;
 		try {
-			const answer = await loadOffers({ website: form.website, of: row.source, name: row.name, dataType: String(row.dataType ?? ''), find: text });
+			const answer = await loadOffers({ website: form.website, of: row.source, name: row.name, dataType: String(row.dataType ?? ''), find: text, event: form.event, ...((form.event || form.scope) && { others: JSON.stringify(savedProperties(form.rows.filter((one) => one.id !== row.id), row.source)) }) });
 			if (find === text) offers = answer;
 		} catch {
 			failed = true;

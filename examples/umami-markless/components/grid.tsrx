@@ -1,22 +1,24 @@
+import type { Children } from '@markless/core';
 import { element, state } from '@markless/core';
 import { lucide } from '@markless/ui';
 import type { GridView } from '../server/grid.ts';
 import { openRowMenu, stepMenu } from '../lib/row-menu.ts';
 import { t } from '../lib/i18n.ts';
 import { button, cell, headCell, menuItem, menuPopup } from '../lib/ui.ts';
+import { LightningIcon } from './icons.tsrx';
 import { CardsButton, Pager, SearchField, SortLabel } from './data-grid.tsrx';
 
 const HEAD = `${headCell} head-cell`;
 const NO_PAGER = { records: '', pages: '', page: 1, first: true, last: true };
 
-/** The original's DataGrid: search, table or cards, pages. What a row offers is told by its action's and the row's id. */
-export function Grid({ grid, onAction }: { grid: GridView; onAction?: (pressed: { action: string; row: string }) => void }) @{
+/** The original's DataGrid: search, table or cards, pages; `bare` is the table and its pages alone. What a row offers is told by its action's and the row's id. */
+export function Grid({ grid, onAction, bare = false, children }: { grid: GridView; bare?: boolean; onAction?: (pressed: { action: string; row: string; button?: HTMLElement }) => void; children?: Children }) @{
 	let chosen = state('');
 	const menu = element<HTMLDivElement>();
-	<div class="flex flex-col gap-4" style="min-height:300px" data-grid data-cards={grid.cards ? '' : undefined}>
-		<div class="flex flex-row flex-wrap items-center gap-[var(--zen-gap)]">
+	<div class="flex flex-col gap-4" style={bare ? undefined : 'min-height:300px'} data-grid data-cards={grid.cards ? '' : undefined}>
+		<div class="flex flex-row flex-wrap items-center gap-[var(--zen-gap)]" hidden={bare}>
 			<div class="grid-search" hidden={!grid.canSearch}><SearchField value={grid.search} /></div>
-			<CardsButton />
+			<div class="grid-actions flex flex-row items-center gap-[var(--zen-gap)]">{children}<CardsButton /></div>
 		</div>
 		<div style="display:grid;grid-template-columns:minmax(0, 1fr);overflow-x:auto" hidden={!!grid.empty} onClick={(event: MouseEvent) => {
 			const pressed = (event.target as HTMLElement).closest<HTMLElement>('[data-action]');
@@ -25,7 +27,7 @@ export function Grid({ grid, onAction }: { grid: GridView; onAction?: (pressed: 
 			if (pressed.dataset.action === 'menu') {
 				chosen = row;
 				openRowMenu(menu, pressed);
-			} else onAction?.({ action: pressed.dataset.action ?? '', row });
+			} else onAction?.({ action: pressed.dataset.action ?? '', row, button: pressed });
 		}}>
 			<table data-slot="table" role="table" class="data-table grid w-full relative text-sm" style={`--grid-cols:${grid.template}`}>
 				<thead role="rowgroup">
@@ -47,8 +49,12 @@ export function Grid({ grid, onAction }: { grid: GridView; onAction?: (pressed: 
 							@for (const item of row.cells; key item.key) {
 								<td role="cell" class={cell} data-label={item.label} data-end={item.end ? '' : undefined}>
 									<div class="min-w-0 flex flex-row items-center gap-[var(--zen-gap)]" style="max-width:100%">
-										<img src={item.icon || undefined} width="16" height="16" alt="" hidden={!item.icon} />
-										<span class="text-sm truncate grid-text" title={item.title || item.text} data-look={item.look}><a href={item.href || undefined}>{item.text}</a></span>
+										<span class="flex flex-row items-center gap-2 shrink-0 text-sm text-nowrap" hidden={!item.lead}><CellGlyph glyph={item.glyph} />{item.lead}</span>
+										<a href={item.face ? item.href : undefined} class="shrink-0" hidden={!item.face}><img src={item.face ? `/api/view/avatar/${item.face}` : undefined} alt="Avatar" width="32" height="32" loading="lazy" style="border-radius:100%;width:32px" /></a>
+										<span class="inline-flex shrink-0" hidden={item.glyph !== 'help'}><lucide.circlequestionmark size={16} /></span>
+										<img src={item.icon || undefined} class={item.icon.includes('/country/') ? '' : 'grid-icon'} alt="" hidden={!item.icon} onError={(event: Event) => ((event.currentTarget as HTMLElement).style.visibility = 'hidden')} />
+										<span class="text-sm truncate grid-text" title={item.title || item.text} data-look={item.look} hidden={!!item.face}><a href={item.href || undefined} target={item.out ? '_blank' : undefined} rel={item.out ? 'noreferrer noopener' : undefined}>{item.text}</a></span>
+										<button type="button" class={button('quiet')} aria-label={t('label.properties')} data-action="data" data-row={item.data} hidden={!item.data}><lucide.filetext class="w-4 h-4" /></button>
 									</div>
 								</td>
 							}
@@ -75,4 +81,11 @@ export function Grid({ grid, onAction }: { grid: GridView; onAction?: (pressed: 
 			<button type="button" role="menuitem" tabindex="-1" class={menuItem} data-action="delete" data-test="link-button-delete"><span class="flex flex-row items-center gap-[var(--zen-gap)]"><lucide.trash class="w-4 h-4" />{t('label.delete')}</span></button>
 		</div>
 	</div>
+}
+
+function CellGlyph({ glyph }: { glyph: string }) @{
+	<span class="inline-flex items-center justify-center shrink-0">
+		<span class="inline-flex" hidden={glyph !== 'event'}><LightningIcon /></span>
+		<span class="inline-flex" hidden={glyph !== 'view'}><lucide.eye class="w-4 h-4" /></span>
+	</span>
 }

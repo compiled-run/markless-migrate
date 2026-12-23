@@ -17,6 +17,9 @@ export const filterForm = shared(() => {
 		bounce: false,
 		events: false,
 		only: false,
+		/** Filters of one property's own page: the event they are about, or the property every visit has to have. */
+		event: '',
+		scope: '',
 	});
 	return form;
 });

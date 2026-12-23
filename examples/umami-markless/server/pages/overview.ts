@@ -1,6 +1,6 @@
 // /websites/:websiteId (and a share link's overview): every number and chart of the page from one read, so a changed
 // range or filter changes them together. The original asks fifteen times when it opens and nine times per change.
-import { addDays, addHours, isSameDay, startOfDay, startOfWeek } from 'date-fns';
+import { addDays, addHours, startOfDay, startOfWeek } from 'date-fns';
 import { GET as activeRoute } from '@/app/api/websites/[websiteId]/active/route';
 import { GET as annotationsRoute } from '@/app/api/websites/[websiteId]/annotations/route';
 import { GET as rangeRoute } from '@/app/api/websites/[websiteId]/daterange/route';
@@ -10,16 +10,16 @@ import { GET as websiteRoute } from '@/app/api/websites/[websiteId]/route';
 import { GET as segmentRoute } from '@/app/api/websites/[websiteId]/segments/[segmentId]/route';
 import { GET as weeklyRoute } from '@/app/api/websites/[websiteId]/sessions/weekly/route';
 import { GET as statsRoute } from '@/app/api/websites/[websiteId]/stats/route';
-import { getAnnotationDateRangeValue } from '@/lib/annotations';
 import { ISO_COUNTRIES } from '@/lib/constants';
 import onMap from '@/generated/countries.json';
-import { alignCompareSeries, DATE_FUNCTIONS, formatDate, generateTimeSeries, minDate } from '@/lib/date';
+import { formatDate } from '@/lib/date';
 import { percentFilter } from '@/lib/filters';
 import { formatLongNumber, formatShortTime } from '@/lib/format';
 import { getDateLocale } from '@/lib/lang';
 import { t } from '../../lib/i18n.ts';
 import { ask, askMaybe } from '../ask.ts';
-import { dateControl, datesOf, rangeValue, type Dates } from '../dates.ts';
+import { chartOf } from '../charts.ts';
+import { dateControl, datesOf, type Dates } from '../dates.ts';
 import { filterQuery, filtersOf } from '../filters.ts';
 import { queryOf, type ListQuery } from '../lists.ts';
 import { metricRows, type Place } from '../metric-rows.ts';
@@ -71,83 +71,6 @@ export function metricsOf(stats: any, dates: Dates): Metric[] {
 		metric('bounce', t('label.bounce-rate'), bounce(visits, bounces), bounce(old.visits, old.bounces), 'percent', show, true),
 		metric('duration', t('label.visit-duration'), totaltime / visits, old.totaltime / old.visits, 'time', show),
 	];
-}
-
-export type Series = { readonly kind: 'visitors' | 'views' | 'oldViews' | 'oldVisitors'; readonly label: string; readonly values: readonly (number | null)[]; readonly titles: readonly string[] };
-export type ChartView = {
-	readonly unit: string;
-	/** The start of each bar's time, as a clock time; and what the axis writes under it. */
-	readonly times: readonly string[];
-	readonly labels: readonly string[];
-	/** Where a press on each bar goes, for a chart whose bars open. */
-	readonly opens: readonly string[];
-	readonly series: readonly Series[];
-	readonly marks: readonly { readonly at: number; readonly text: string; readonly date: string; readonly opens: string }[];
-	/** Each bar's time as the API is asked for it, for the notes written in it. */
-	readonly spans: readonly string[];
-};
-
-const TITLES: Readonly<Record<string, string>> = { millisecond: 'T', second: 'pp', minute: 'p', hour: 'p - PP', day: 'PPPP', week: 'PPPP', month: 'LLLL yyyy', quarter: 'qqq', year: 'yyyy' };
-
-function axisLabel(date: Date, unit: string, locale: string): string {
-	if (unit === 'minute' || unit === 'hour') return formatDate(date, 'p', locale);
-	if (unit === 'day') return formatDate(date, 'PP', locale).replace(/\W*20\d{2}\W*/, '');
-	return formatDate(date, unit === 'month' ? 'MMM' : 'yyyy', locale);
-}
-
-/** The bars between two clock times, one per unit, and nothing where the database had nothing. */
-export function timeline(dates: Dates, unit = dates.unit): Date[] {
-	const { add, start } = (DATE_FUNCTIONS as any)[unit];
-	const times: Date[] = [];
-	for (let time = start(dates.startDate); time <= start(dates.endDate); time = add(time, 1)) times.push(time);
-	return times;
-}
-
-export function chartOf(data: any, dates: Dates, notes: readonly any[] = []): ChartView {
-	const { locale } = prefs();
-	const { unit, startDate, endDate } = dates;
-	const times = timeline(dates);
-	const line = (kind: Series['kind'], label: string, rows: any[]): Series => {
-		const filled = generateTimeSeries(rows, startDate, endDate, unit, 'en-US') as { x: string; y: number | null; d?: string }[];
-		return {
-			kind,
-			label,
-			values: filled.map(({ y }) => (y === null ? null : Number(y))),
-			titles: filled.map(({ d }, i) => formatDate(d ? new Date(String(d).replace(/Z$/, '')) : times[i]!, TITLES[unit], locale)),
-		};
-	};
-	const until = minDate(dates.now, endDate);
-	const before = (rows: any[]) => alignCompareSeries(rows, dates.fromUtc(new Date(data.compare.startDate)), startDate, until, unit);
-	const { start, end } = (DATE_FUNCTIONS as any)[unit];
-	const open = unit !== 'hour' && unit !== 'minute';
-	const canOpen = open && !isSameDay(startDate, endDate);
-	return {
-		unit,
-		times: times.map((time) => formatDate(time, "yyyy-MM-dd'T'HH:mm:ss")),
-		labels: times.map((time) => axisLabel(time, unit, locale)),
-		opens: open ? times.map((time) => rangeValue(start(time), end(time))) : [],
-		series: [
-			line('visitors', t('label.visitors'), data.sessions),
-			line('views', t('label.views'), data.pageviews),
-			...(data.compare ? [line('oldViews', `${t('label.views')} (${t('label.previous')})`, before(data.compare.pageviews)), line('oldVisitors', `${t('label.visitors')} (${t('label.previous')})`, before(data.compare.sessions))] : []),
-		],
-		marks: notes
-			.filter(({ allDay }) => open || allDay === false)
-			.flatMap(({ date, note, allDay }) => {
-				const when = dates.fromUtc(new Date(date));
-				const at = times.findLastIndex((time) => time <= when);
-				if (at < 0) return [];
-				// Months hold notes of several days: a press opens the month
-				const opens = canOpen ? clockRange(when, allDay !== false) : '';
-				return [{ at, text: note as string, date: formatDate(when, allDay === false ? 'PP p' : 'PP', locale), opens }];
-			}),
-		spans: times.map((time) => `${+dates.toUtc(start(time))}:${+dates.toUtc(end(time))}`),
-	};
-}
-
-function clockRange(when: Date, allDay: boolean): string {
-	const [, from = '', to = ''] = getAnnotationDateRangeValue(when, allDay).split(':');
-	return rangeValue(new Date(+from), new Date(+to));
 }
 
 export type WeekView = { readonly days: readonly string[]; readonly hours: readonly string[]; readonly columns: readonly { readonly key: number; readonly cells: readonly { readonly key: number; readonly share: number; readonly tip: string }[] }[] };

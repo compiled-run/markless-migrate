@@ -1,6 +1,6 @@
 import type { NotesAnswer } from '../server/pages/notes.ts';
 
-import type { ChartView } from '../server/pages/overview.ts';
+import type { ChartView } from '../server/charts.ts';
 import type { Marker } from './chart.ts';
 
 /** The dots on the chart's axis: the notes of each bar that has any, and where a press on the dot goes. */

@@ -43,7 +43,7 @@ export function FieldFilters() @{
 /** Filters by what a site sends itself: properties of its events or of its visitors. */
 export function PropertyFilters({ source }: { source: 'event' | 'session' }) @{
 	const form = filterForm();
-	const names = computed(async ({ signal }) => (form.website ? loadOffers({ website: form.website, of: `${source}-fields` }, signal) : []));
+	const names = computed(async ({ signal }) => (form.website ? loadOffers({ website: form.website, of: `${source}-fields`, event: form.event, scope: form.scope }, signal) : []));
 	const rows = computed(() => form.rows.filter((row) => row.source === source));
 	<div style="min-height:120px;position:relative">
 		@try {

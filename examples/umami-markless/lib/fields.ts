@@ -89,7 +89,7 @@ export const propertyParams = (source: 'event' | 'session', rows: readonly Row[]
 
 /** The rows as a saved segment keeps them. */
 export const savedFields = (rows: readonly Row[]) => filled(rows, 'field').map(({ name, operator, values }) => ({ name, operator, value: values.join(',') }));
-export const savedProperties = (rows: readonly Row[]) => filled(rows, 'session').map(({ name, operator, values, dataType }) => ({ propertyName: name, dataType, operator, value: values.join(',') }));
+export const savedProperties = (rows: readonly Row[], source: Source = 'session') => filled(rows, source).map(({ name, operator, values, dataType }) => ({ propertyName: name, dataType, operator, value: values.join(',') }));
 
 export function toggled(row: Row, value: string, text: string): Row {
 	const at = row.values.indexOf(value);

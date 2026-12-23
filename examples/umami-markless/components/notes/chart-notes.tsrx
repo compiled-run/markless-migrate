@@ -1,6 +1,6 @@
 import { state } from '@markless/core';
 import { lucide } from '@markless/ui';
-import type { ChartView } from '../../server/pages/overview.ts';
+import type { ChartView } from '../../server/charts.ts';
 import { t } from '../../lib/i18n.ts';
 import { button } from '../../lib/ui.ts';
 import { Dialog } from '../dialog.tsrx';

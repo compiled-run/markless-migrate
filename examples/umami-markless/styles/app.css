@@ -506,3 +506,22 @@ select:is(:-webkit-autofill, :autofill):focus {
 .slider:is(:hover, :focus-visible)::-webkit-slider-thumb { box-shadow: 0 0 0 4px color-mix(in srgb, var(--zen-focus-ring) 50%, transparent); }
 .step { display: inline-flex; align-items: center; border-radius: 999px; font-weight: 500; font-size: 0.75rem; padding: 2px 8px; background: var(--zen-primary); color: var(--zen-primary-fg); }
 .backup-codes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; background: var(--zen-surface-sunken); border-radius: 8px; font-family: monospace; font-size: 0.9rem; }
+.grid-actions { margin-left: auto; }
+.grid-icon { width: 16px; height: 16px; }
+.grid-text[data-look='bold'] { font-weight: 700; max-width: 300px; }
+.grid-text[data-look='bold'] a { font-weight: inherit; }
+.badge[data-dot='off']::before { display: none; }
+.data-popover { position: fixed; inset: auto; margin: 0; }
+.property-picks { grid-template-columns: minmax(0, 1fr); width: 100%; }
+@media (min-width: 768px) { .property-picks { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); } .property-rows .data-table { min-width: var(--wide); } }
+.combo { anchor-scope: --combo; min-width: 0; }
+.combo > div { anchor-name: --combo; }
+.combo > [role='listbox'] { position: fixed; position-anchor: --combo; position-area: block-end span-all; justify-self: anchor-center; min-width: anchor-size(width); max-height: min(400px, calc(100dvh - 8rem)); position-try-fallbacks: flip-block; }
+/* One visitor over the page (SessionModal.module.css) */
+.session-box { width: min(calc(100dvw - 48px), 1320px); height: calc(100dvh - 80px); max-height: none; padding: 24px 40px 40px; }
+.session-wait { min-height: 300px; height: calc(100dvh - 160px); }
+.session-face { border-radius: 100%; width: 128px; height: 128px; }
+.session-id { width: 360px; min-width: 0; max-width: 360px; }
+.step-text { min-width: 0; max-width: 600px; }
+.step-text[href]:hover { text-decoration: underline; }
+@media (max-width: 1023px) { .grid-actions { width: 100%; justify-content: flex-start; } .session-box { padding: 24px; } .session-head { flex-wrap: wrap; } .session-face { width: 80px; height: 80px; } .session-id { width: 100%; } .step-text { max-width: 400px; } }

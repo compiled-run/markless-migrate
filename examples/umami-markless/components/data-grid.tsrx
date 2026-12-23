@@ -30,7 +30,7 @@ export function SearchInput({ value, placeholder = '', onInput }: { value: strin
 }
 
 export function CardsButton() @{
-	<div class="cards-button flex flex-row items-center gap-[var(--zen-gap)]" style="margin-left:auto">
+	<div class="cards-button flex flex-row items-center gap-[var(--zen-gap)]">
 		<button type="button" class={button('zero')} aria-label={t('label.switch-to-card-view')} onClick={(event: MouseEvent) => toggleCards(event.currentTarget as HTMLElement)}>
 			<span class="to-cards" title={t('label.switch-to-card-view')}><lucide.layoutgrid class="w-4 h-4" /></span>
 			<span class="to-table" title={t('label.switch-to-table-view')}><lucide.table2 class="w-4 h-4" /></span>

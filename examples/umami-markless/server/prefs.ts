@@ -16,6 +16,8 @@ export type Prefs = {
 	readonly clock: string;
 	readonly cards: boolean;
 	readonly mobile: boolean;
+	/** The tab last chosen on a page that has tabs. */
+	readonly tabs: { readonly events: string; readonly sessions: string };
 };
 
 export function prefs(): Prefs {
@@ -40,6 +42,7 @@ export function prefs(): Prefs {
 		clock,
 		cards: saved.cards === true,
 		mobile: saved.mobile === true,
+		tabs: { events: text('events'), sessions: text('sessions') },
 	};
 }
 

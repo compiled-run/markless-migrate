@@ -30,6 +30,8 @@ function boot(): void {
 			clock: saved('umami.timeFormat') || '',
 			cards: saved('umami.datagrid.displayMode') === 'cards',
 			mobile: small.matches,
+			events: saved('umami.events.tab') || '',
+			sessions: saved('umami.sessions.tab') || '',
 		};
 		const cookie = 'umami.prefs=' + encodeURIComponent(JSON.stringify(prefs));
 		const has = () => ('; ' + document.cookie + ';').includes('; ' + cookie + ';');

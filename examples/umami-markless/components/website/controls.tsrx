@@ -14,10 +14,10 @@ import { DateFilter } from '../date-filter.tsrx';
 const open = (query: string) => void navigate((location.pathname + (query ? `?${query}` : '')) as never);
 
 /** What a page about a site is narrowed to: its filters and its range. */
-export function Controls({ controls, compare, bounce }: { controls: ControlsView; compare?: boolean; bounce?: boolean }) @{
+export function Controls({ controls, compare, bounce, events }: { controls: ControlsView; compare?: boolean; bounce?: boolean; events?: boolean }) @{
 	<div class="flex flex-col gap-[var(--zen-gap)]">
 		<div class="grid gap-[var(--zen-gap)] cols" style="--cols:1fr;--cols-md:auto 1fr">
-			<div class="flex flex-row justify-start items-center gap-4" hidden={!controls.canFilter}><FilterButton filters={controls.filters} websiteId={controls.websiteId} bounce={bounce ?? false} without="event" events={false} only={false} /></div>
+			<div class="flex flex-row justify-start items-center gap-4" hidden={!controls.canFilter}><FilterButton filters={controls.filters} websiteId={controls.websiteId} bounce={bounce ?? false} without={events ? '' : 'event'} events={events ?? false} only={false} /></div>
 			<div class="flex flex-row justify-start md:justify-end items-center"><DateFilter date={controls.date} compare={compare ?? false} /></div>
 		</div>
 		<FilterBar filters={controls.filters} websiteId={controls.websiteId} />

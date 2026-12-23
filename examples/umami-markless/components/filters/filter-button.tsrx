@@ -29,6 +29,8 @@ export function FilterButton({ filters, websiteId, without, bounce, events, only
 		form.bounce = bounce;
 		form.events = events;
 		form.only = only;
+		form.event = '';
+		form.scope = '';
 		open = true;
 	};
 	const apply = () => {

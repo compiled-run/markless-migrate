@@ -27,3 +27,9 @@ export async function setPreference(key: string, value: string): Promise<void> {
 	saved();
 	await fetch('/api/view/prefs', { method: 'POST' });
 }
+
+/** The tab a page opens with next time. */
+export function keepTab(page: 'events' | 'sessions', tab: string): void {
+	setItem(`umami.${page}.tab`, tab);
+	saved();
+}

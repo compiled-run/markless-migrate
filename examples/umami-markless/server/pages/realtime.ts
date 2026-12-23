@@ -7,11 +7,12 @@ import { percentFilter } from '@/lib/filters';
 import { formatLongNumber } from '@/lib/format';
 import { t } from '../../lib/i18n.ts';
 import { ask } from '../ask.ts';
+import { chartOf } from '../charts.ts';
 import { datesOf } from '../dates.ts';
 import type { MetricRow } from '../metric-rows.ts';
 import { countryName, nameOf } from '../names.ts';
 import { prefs } from '../prefs.ts';
-import { chartOf, metric, worldOf } from './overview.ts';
+import { metric, worldOf } from './overview.ts';
 
 const ACTIVE = 5 * 60_000;
 

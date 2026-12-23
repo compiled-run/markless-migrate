@@ -7,6 +7,7 @@ import { GET as sessionFieldsRoute } from '@/app/api/websites/[websiteId]/sessio
 import { GET as sessionValuesRoute } from '@/app/api/websites/[websiteId]/session-data/values/route';
 import { GET as segmentsRoute } from '@/app/api/websites/[websiteId]/segments/route';
 import { GET as valuesRoute } from '@/app/api/websites/[websiteId]/values/route';
+import { serializePropertyFilters } from '@/lib/params';
 import { ask } from '../ask.ts';
 import { datesOf } from '../dates.ts';
 import { filterQuery } from '../filters.ts';
@@ -17,7 +18,7 @@ import { prefs } from '../prefs.ts';
 export type Offered = { readonly value: string; readonly text: string; readonly dataType?: number };
 
 export async function loadValues(params: URLSearchParams, shareToken?: string): Promise<Offered[]> {
-	const { website: websiteId = '', of = '', name = '', dataType, find = '', path = '', query: raw = '' } = Object.fromEntries(params) as Record<string, string | undefined>;
+	const { website: websiteId = '', of = '', name = '', dataType, find = '', path = '', query: raw = '', event = '', scope = '', others = '' } = Object.fromEntries(params) as Record<string, string | undefined>;
 	const query = queryOf(raw);
 	if (of === 'segment' || of === 'cohort') {
 		const { data } = await ask(segmentsRoute, { websiteId }, { type: of }, shareToken);
@@ -30,9 +31,9 @@ export async function loadValues(params: URLSearchParams, shareToken?: string): 
 		const rows = await ask(valuesRoute, { websiteId }, { type: name, startAt: +fromZonedTime(subMonths(today, 6), timezone), endAt: +fromZonedTime(today, timezone), search }, shareToken);
 		return rows.filter(({ value }: any) => value).map(({ value }: any) => ({ value, text: nameOf(value, name) }));
 	}
-	const asked = { ...datesOf(query).asked, ...filterQuery(query, { events: path.endsWith('/events') }), search: undefined };
+	const asked = { ...datesOf(query).asked, ...filterQuery(query, { events: path.endsWith('/events') }), search: undefined, ...(event && { eventName: event }), ...(others && serializePropertyFilters(JSON.parse(others))) };
 	if (of === 'event-fields' || of === 'session-fields') {
-		const rows = await ask(of === 'event-fields' ? eventFieldsRoute : sessionFieldsRoute, { websiteId }, asked, shareToken);
+		const rows = await ask(of === 'event-fields' ? eventFieldsRoute : sessionFieldsRoute, { websiteId }, { ...asked, ...(scope && { propertyName: scope }) }, shareToken);
 		// A property can be stored under several types; the first is the commonest
 		return [...new Map<string, Offered>(rows.toReversed().map(({ propertyName, dataType }: any) => [propertyName, { value: propertyName, text: propertyName, dataType: dataType ?? 1 }])).values()].toReversed();
 	}

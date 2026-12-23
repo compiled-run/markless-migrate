@@ -3,7 +3,25 @@ import { t } from '../lib/i18n.ts';
 import { pager, sortedBy, when, type ListQuery, type PagerView } from './lists.ts';
 import { prefs } from './prefs.ts';
 
-export type Cell = { readonly key: string; readonly text: string; readonly title: string; readonly href: string; readonly look: '' | 'muted' | 'code'; readonly icon: string; readonly label: string; readonly end: boolean };
+export type Cell = {
+	readonly key: string;
+	readonly text: string;
+	readonly title: string;
+	readonly href: string;
+	/** Its link leads to another site. */
+	readonly out: boolean;
+	readonly look: '' | 'muted' | 'code' | 'bold';
+	readonly icon: string;
+	/** Words before the text with their own sign: what kind of thing happened. */
+	readonly glyph: '' | 'event' | 'view' | 'help';
+	readonly lead: string;
+	/** A visitor's face, by their session; it leads to `href` instead of the text. */
+	readonly face: string;
+	/** The event whose data a button beside the text shows. */
+	readonly data: string;
+	readonly label: string;
+	readonly end: boolean;
+};
 /** What a row offers: the words of its edit and delete, and where its edit goes when that is a page. */
 export type Actions = { readonly edit?: string; readonly remove?: string; readonly href?: string };
 export type GridRow = { readonly key: string; readonly cells: readonly Cell[]; readonly menu: boolean } & Required<Actions>;
@@ -37,7 +55,7 @@ export function gridOf(list: { data: any[]; count?: number; page?: number; pageS
 					const value = shown[key];
 					const cell = value && typeof value === 'object' ? value : { text: String(value ?? '') };
 					const { date, ...rest } = cell as Partial<Cell> & { date?: string | Date };
-					return { key, label, end, text: '', href: '', look: '', icon: '', title: '', ...rest, ...(date && when(date)) };
+					return { key, label, end, text: '', href: '', out: false, look: '', icon: '', glyph: '', lead: '', face: '', data: '', title: '', ...rest, ...(date && when(date)) };
 				}),
 			};
 		}),
