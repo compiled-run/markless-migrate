@@ -1,0 +1,118 @@
+// chart.js on a canvas of the page, as its own documentation has it: made when the canvas arrives, given new data when
+// the numbers change, destroyed when the canvas goes. Settings are the original's (Chart.tsx, BarChart.tsx).
+import { BarController, BarElement, Chart, LinearScale, LineController, LineElement, PointElement, TimeSeriesScale, Tooltip, type ChartConfiguration, type Plugin } from 'chart.js';
+import 'chartjs-adapter-date-fns';
+import type { ChartView, Series } from '../server/pages/overview.ts';
+import { go } from './address.ts';
+import { longNumber } from './numbers.ts';
+import { moveTip, showTip } from './tip.ts';
+
+Chart.register(BarController, BarElement, LineController, LineElement, PointElement, LinearScale, TimeSeriesScale, Tooltip);
+Chart.defaults.font.family = 'Inter';
+
+const BLUE = (alpha: number) => `rgba(38, 128, 235, ${alpha})`;
+const LOOKS: Readonly<Record<Series['kind'], object>> = {
+	visitors: { type: 'bar', order: 3, backgroundColor: BLUE(0.6), borderColor: BLUE(0.9), hoverBackgroundColor: BLUE(0.9), hoverBorderColor: BLUE(1) },
+	views: { type: 'bar', order: 4, backgroundColor: BLUE(0.4), borderColor: BLUE(0.7), hoverBackgroundColor: BLUE(0.7), hoverBorderColor: BLUE(1) },
+	oldViews: { type: 'line', order: 1, borderWidth: 2, backgroundColor: '#8601B0', borderColor: '#8601B0' },
+	oldVisitors: { type: 'line', order: 2, borderWidth: 2, backgroundColor: '#f15bb5', borderColor: '#f15bb5' },
+};
+const colors = () => (document.documentElement.dataset.theme === 'dark' ? { text: '#7b7b7b', line: '#3a3a3a' } : { text: '#838383', line: '#d9d9d9' });
+
+export type Marker = { readonly x: number; readonly y: number; readonly at: number };
+
+/** `onMarkers` hears where the days with notes stand, each time the chart is laid out. */
+export function trafficChart(canvas: HTMLCanvasElement, first: ChartView, firstHidden: string, onMarkers: (markers: readonly Marker[]) => void) {
+	const onOpen = (range: string) => go({ date: range, offset: undefined, unit: undefined });
+	let view = first;
+	let hidden = firstHidden;
+	let touched = -1;
+	const data = () => ({
+		datasets: view.series.map(({ kind, label, values }) => ({ label, data: values.map((y, i) => ({ x: +new Date(view.times[i]!), y })), borderWidth: 1, barPercentage: 0.9, categoryPercentage: 0.9, hidden: hidden.split(' ').includes(kind), ...LOOKS[kind] })),
+	});
+	const scales = (): any => {
+		const { text, line } = colors();
+		const names = new Map(view.times.map((time, i) => [+new Date(time), view.labels[i]!]));
+		return {
+			x: {
+				type: 'timeseries',
+				stacked: true,
+				min: +new Date(view.times[0]!),
+				max: +new Date(view.times.at(-1)!),
+				offset: true,
+				time: { unit: view.unit },
+				grid: { display: false },
+				border: { color: line },
+				ticks: { color: text, autoSkip: false, maxRotation: 0, callback: (_: unknown, i: number, all: { value: number }[]) => names.get(all[i]!.value) ?? '' },
+			},
+			y: { type: 'linear', min: 0, beginAtZero: true, stacked: false, grid: { color: line }, border: { color: line }, ticks: { color: text, callback: (value: number) => (value > 1000 ? longNumber(value) : value) } },
+		};
+	};
+	const markers: Plugin = {
+		id: 'markers',
+		afterLayout(chart) {
+			const bars = chart.getDatasetMeta(0)?.data ?? [];
+			const { left, right, bottom } = chart.chartArea;
+			const at = [...new Set(view.marks.map((mark) => mark.at))];
+			onMarkers(at.flatMap((i) => (bars[i] && bars[i].x >= left && bars[i].x <= right ? [{ at: i, x: Math.round(bars[i].x), y: bottom }] : [])));
+		},
+	};
+	const chart = new Chart(canvas, {
+		type: 'bar',
+		data: data() as never,
+		plugins: [markers],
+		options: {
+			responsive: true,
+			maintainAspectRatio: false,
+			animation: { duration: 300 },
+			transitions: { resize: { animation: { duration: 0 } }, active: { animation: { duration: 0 } } },
+			scales: scales(),
+			onHover: (event, found) => {
+				(event.native?.target as HTMLElement).style.cursor = found.length && view.opens.length ? 'pointer' : 'default';
+			},
+			onClick: (event, found) => {
+				const at = found[0]?.index ?? -1;
+				// A finger's first tap shows the numbers, its second opens the bar
+				const finger = (event.native as PointerEvent | null)?.pointerType === 'touch' || matchMedia('(hover: none)').matches;
+				if (finger && touched !== at) touched = at;
+				else if (view.opens[at]) {
+					touched = -1;
+					onOpen(view.opens[at]);
+				}
+			},
+			plugins: {
+				tooltip: {
+					enabled: false,
+					intersect: true,
+					external: ({ tooltip }) => {
+						const point = tooltip.opacity ? tooltip.dataPoints?.[0] : undefined;
+						const series = point && view.series[point.datasetIndex];
+						showTip(series ? { title: series.titles[point.dataIndex], text: `${longNumber(series.values[point.dataIndex] ?? 0)} ${series.label}`, color: String(tooltip.labelColors[0]?.borderColor ?? '') } : null, pointer);
+					},
+				},
+			},
+		},
+	} as ChartConfiguration);
+	let pointer = { x: -1000, y: -1000 };
+	const follow = (event: PointerEvent) => moveTip((pointer = { x: event.clientX, y: event.clientY }));
+	const redraw = () => {
+		chart.options.scales = scales();
+		chart.update();
+	};
+	canvas.addEventListener('pointermove', follow, { capture: true });
+	document.addEventListener('umami:theme', redraw);
+	return {
+		update(next: ChartView, nextHidden: string) {
+			view = next;
+			hidden = nextHidden;
+			showTip(null);
+			chart.data = data() as never;
+			redraw();
+		},
+		cleanup() {
+			document.removeEventListener('umami:theme', redraw);
+			showTip(null);
+			chart.destroy();
+		},
+	};
+}

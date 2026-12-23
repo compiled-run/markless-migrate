@@ -24,6 +24,7 @@ function boot(): void {
 		const prefs = {
 			locale: saved('umami.locale') || '',
 			timezone: saved('umami.timezone') || Intl.DateTimeFormat().resolvedOptions().timeZone,
+			zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 			range: saved('umami.date-range') || '',
 			clock: saved('umami.timeFormat') || '',
 			cards: saved('umami.datagrid.displayMode') === 'cards',

@@ -1,0 +1,43 @@
+import { navigate } from '@markless/router';
+import { lucide } from '@markless/ui';
+import type { Chip, FiltersView } from '../../server/filters.ts';
+import type { ControlsView } from '../../server/pages/overview.ts';
+import { t } from '../../lib/i18n.ts';
+import { button } from '../../lib/ui.ts';
+import { DateFilter } from '../date-filter.tsrx';
+
+const open = (query: string) => void navigate((location.pathname + (query ? `?${query}` : '')) as never);
+
+/** What a page about a site is narrowed to: its filters and its range. */
+export function Controls({ controls, compare = false }: { controls: ControlsView; compare?: boolean }) @{
+	<div class="flex flex-col gap-[var(--zen-gap)]">
+		<div class="grid gap-[var(--zen-gap)] cols" style="--cols:1fr;--cols-md:auto 1fr">
+			<div class="flex flex-row justify-start items-center gap-4"></div>
+			<div class="flex flex-row justify-start md:justify-end items-center"><DateFilter date={controls.date} compare={compare} /></div>
+		</div>
+		<FilterBar filters={controls.filters} websiteId={controls.websiteId} />
+	</div>
+}
+
+/** The filters in force, each with its own way out. */
+export function FilterBar({ filters, websiteId }: { filters: FiltersView; websiteId: string }) @{
+	<div class="bg-surface-sunken p-2 flex flex-row flex-wrap justify-between items-center gap-[var(--zen-gap)]" hidden={filters.chips.length === 0}>
+		<div class="md:w-auto flex flex-row flex-wrap items-center gap-2">
+			@for (const chip of filters.chips; key chip.key) {
+				<div class="text-fg bg-interactive border border-edge rounded-[var(--zen-radius)] p-2 dark-theme flex flex-row justify-between items-center">
+					<div class="flex flex-row items-center gap-4">
+						<div class="flex flex-row items-center gap-2" style="max-width:min(500px, calc(100vw - 10rem));min-width:0;overflow:hidden">
+							<span class="text-sm font-bold text-fg">{chip.label}</span>
+							<span class="text-sm text-fg-muted">{chip.operator}</span>
+							<span class="text-sm font-bold text-fg truncate">{chip.value}</span>
+						</div>
+						<button type="button" class="inline-flex items-center justify-center shrink-0 bg-transparent border-0 p-0 cursor-pointer text-inherit" aria-label={`${t('label.remove')} ${chip.label}`} onClick={() => open(chip.without)}><lucide.x class="w-3 h-3" /></button>
+					</div>
+				</div>
+			}
+		</div>
+		<div class="flex flex-row items-center">
+			<button type="button" class={button('zero')} aria-label={t('label.clear-all')} title={t('label.clear-all')} onClick={() => open('')}><lucide.x class="w-4 h-4" /></button>
+		</div>
+	</div>
+}

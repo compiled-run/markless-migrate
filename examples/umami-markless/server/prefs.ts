@@ -10,6 +10,8 @@ import { messageFiles } from './messages.ts';
 export type Prefs = {
 	readonly locale: string;
 	readonly timezone: string;
+	/** The browser's own zone: a custom range in an address is written in it. */
+	readonly zone: string;
 	readonly range: string;
 	readonly clock: string;
 	readonly cards: boolean;
@@ -28,9 +30,12 @@ export function prefs(): Prefs {
 	const clock = text('clock');
 	// The original's date formats read the clock from a module variable: set before every use, never across an await
 	setHour12(clock === '12h' ? true : clock === '24h' ? false : undefined);
+	const zone = (key: string, otherwise: string) => (text(key) && isValidTimezone(text(key)) ? (TIMEZONE_LEGACY[text(key)] ?? text(key)) : otherwise);
+	const timezone = zone('timezone', 'UTC');
 	return {
 		locale,
-		timezone: isValidTimezone(text('timezone')) ? (TIMEZONE_LEGACY[text('timezone')] ?? text('timezone')) : 'UTC',
+		timezone,
+		zone: zone('zone', timezone),
 		range: text('range') || DEFAULT_DATE_RANGE_VALUE,
 		clock,
 		cards: saved.cards === true,

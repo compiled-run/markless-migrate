@@ -63,3 +63,6 @@ function argument(inside: string, values: Values, locale: string): string {
 	const text = arms.get(`=${value}`) ?? arms.get(pick) ?? arms.get('other') ?? '';
 	return fill(text.replaceAll('#', String(value)), values, locale);
 }
+
+/** The language on show. */
+export const locale = (): string => source().locale;

@@ -1,0 +1,45 @@
+import { computed } from '@markless/core';
+import { lucide, select } from '@markless/ui';
+import { popup, selectTrigger } from '../lib/ui.ts';
+
+export type Choice = { readonly value: string; readonly label: string; readonly divider?: boolean };
+const OPTION = 'choice flex items-center justify-between gap-3 text-sm py-2 px-3 min-w-[120px] cursor-pointer outline-none rounded text-fg focus:bg-interactive';
+const LABEL = 'flex items-center gap-2 text-sm leading-none font-semibold select-none mb-2';
+
+/** The kit's Select: one of a few. `text` is what the button says when it is not simply the chosen option. */
+export function Choose({ value, options, onChange, text = '', label = '', name = '', width = '', end = false, disabled = false, icon = '' }: {
+	value: string;
+	options: readonly Choice[];
+	onChange: (value: string) => void;
+	text?: string;
+	label?: string;
+	name?: string;
+	width?: string;
+	end?: boolean;
+	disabled?: boolean;
+	icon?: string;
+}) @{
+	const shown = computed(() => text || (options.find((one) => one.value === value)?.label ?? ''));
+	<select.root value={value} onChange={onChange} disabled={disabled} data-end={end ? '' : undefined}>
+		<select.label class={LABEL} hidden={!label}>{label}</select.label>
+		<select.trigger class={selectTrigger} style={width ? `width:${width}` : undefined} aria-label={label || name}>
+			<span class="flex flex-row items-center gap-3 truncate text-start">
+				<span class="inline-flex items-center justify-center shrink-0" hidden={icon !== 'calendar'}><lucide.calendar class="w-4 h-4" /></span>
+				<span class="truncate">{shown}</span>
+			</span>
+			<lucide.chevrondown class="w-4 h-4 text-fg-muted" />
+		</select.trigger>
+		<select.content class={popup}>
+			<div class="grid gap-1 p-1">
+				@for (const one of options; key one.value) {
+					<div class={one.divider ? 'border-t border-edge-muted pt-1' : ''} role="presentation">
+						<select.item value={one.value} class={OPTION}>
+							<select.itemlabel>{one.label}</select.itemlabel>
+							<select.itemindicator class="mark"><lucide.check class="w-4 h-4" /></select.itemindicator>
+						</select.item>
+					</div>
+				}
+			</div>
+		</select.content>
+	</select.root>
+}

@@ -19,7 +19,7 @@ const SIZES = {
 };
 
 export function button(variant: keyof typeof VARIANTS = 'default', size: keyof typeof SIZES = 'md', more = ''): string {
-	return `${BUTTON} ${VARIANTS[variant]} ${SIZES[size]} ${more}`.trim();
+	return `${variant === 'outline' ? BUTTON.replace('border-transparent ', '') : BUTTON} ${VARIANTS[variant]} ${SIZES[size]} ${more}`.trim();
 }
 
 const FIELD =
