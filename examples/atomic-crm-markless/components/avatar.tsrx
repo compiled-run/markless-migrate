@@ -9,7 +9,7 @@ export function Avatar({ src, first, second, cls, fallbackCls, title, size, logo
 	const text = `${first ?? ''}${second ?? ''}`;
 
 	<span data-slot="avatar" data-size="default" class={avatar(cls)} title={title} style={size}>
-		<img hidden alt={logoOf} data-slot="avatar-image" role={user ? 'presentation' : undefined} class={avatarImage(logoOf === undefined ? undefined : 'object-contain')} src={src || undefined} />
+		<img hidden alt={logoOf ?? ''} data-slot="avatar-image" role={user ? 'presentation' : undefined} class={avatarImage(logoOf === undefined ? undefined : 'object-contain')} src={src || undefined} />
 		<span data-slot="avatar-fallback" class={avatarFallback(text, fallbackCls)}>{first ?? ''}{second ?? ''}</span>
 	</span>
 }

@@ -5,7 +5,7 @@
 // parameter (`?&`) makes the address another one to the router and the same one to every reader of its parameters;
 // the address is put back once the page is in place.
 import { navigate } from '@markless/router';
-import { holdFocus } from './focus.ts';
+import { holdFocus, holdTyped } from './focus.ts';
 import { loading } from './loading.ts';
 import { send } from './page-memory.ts';
 
@@ -27,7 +27,28 @@ export function dropRedraw(): void {
 	history.replaceState(state, '', shown);
 }
 
+/** Whether a menu, a list or a dialog is open (lib/popups.ts says): the server's page has none, and would close it and lose what is
+ * typed in it. The page is then drawn again once all are closed. */
+let open = () => false;
+let owed = false;
+export const popupsOpen = (are: () => boolean): void => void (open = are);
+/** One opened while the page is on its way. */
+export function putOff(): void {
+	if (!running) return;
+	owed = true;
+	dropRedraw();
+}
+/** The last one closed. */
+export function catchUp(): void {
+	if (owed && !open()) void refresh();
+}
+
 export function refresh(): Promise<void> {
+	if (open()) {
+		owed = true;
+		return Promise.resolve();
+	}
+	owed = false;
 	again = true;
 	running ??= (async () => {
 		try {
@@ -36,10 +57,12 @@ export function refresh(): Promise<void> {
 				const shown = location.pathname + location.search + location.hash;
 				const asked = `${location.pathname}${location.search || '?'}&${location.hash}`;
 				const refocus = holdFocus();
+				const retype = holdTyped();
 				const forget = send();
 				try {
 					await loading(navigate(asked, { replace: true, scroll: false }));
 				} finally {
+					retype();
 					forget();
 					// Also when it failed; only when the visitor has not gone elsewhere meanwhile.
 					if (location.pathname + location.search + location.hash === asked) history.replaceState(history.state, '', shown);

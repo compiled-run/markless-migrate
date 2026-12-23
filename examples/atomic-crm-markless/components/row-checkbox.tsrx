@@ -10,7 +10,7 @@ export function RowCheckbox({ id }: { id: number }) @{
 
 	<div class="px-4 py-3 flex items-center cursor-pointer" data-row-checkbox="" data-row-id={String(id)} onRowset={(event: Event) => (checked = Boolean((event as CustomEvent<boolean>).detail))} onClick={(event: MouseEvent) => {
 		checked = !checked;
-		(event.currentTarget as HTMLElement | null)?.dispatchEvent(new CustomEvent('rowselect', { bubbles: true, detail: { id: Number((event.target as HTMLElement).closest('[data-row-id]')?.getAttribute('data-row-id')), checked } }));
+		(event.currentTarget as HTMLElement | null)?.dispatchEvent(new CustomEvent('rowselect', { bubbles: true, detail: { id: Number((event.target as HTMLElement).closest('[data-row-id]')?.getAttribute('data-row-id')), checked, range: event.shiftKey } }));
 	}}>
 		<span data-checked={checked ? '' : undefined} data-unchecked={checked ? undefined : ''} role="checkbox" tabindex="0" aria-checked={checked ? 'true' : 'false'} data-slot="checkbox" class={checkbox('cursor-pointer')}>
 			@if (checked) {

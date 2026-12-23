@@ -6,7 +6,7 @@ import { Avatar } from './avatar.tsrx';
 import { XIcon } from './icons/x.tsrx';
 import { t } from '../lib/i18n.ts';
 import { croppedPicture, imageEditor, type Picture } from '../lib/image-editor.ts';
-import { avatar, avatarImage, button, dialog } from '../lib/ui.ts';
+import { avatar, avatarImage, button, cn, dialog } from '../lib/ui.ts';
 
 const ROUND = '[data-round="true"] :is(.cropper-crop-box, .cropper-view-box) { border-radius: 50%; }';
 const BUTTON = 'items-center cursor-pointer rounded outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
@@ -48,7 +48,7 @@ function ImageEditorDialog({ id, src, round }: { id: string; src: string; round:
 	</div>
 }
 
-export function ImageEditor({ id, name, src, round, first, second, size, link, linkCls, background, fresh }: { id: string; name: string; src: string; round: boolean; first: string; second: string; size: string; link: 'right' | 'bottom' | 'none'; linkCls: string; background: string; fresh?: boolean }) @{
+export function ImageEditor({ id, name, src, round, first, second, size, link, linkCls, background, fresh, cls }: { cls?: string; id: string; name: string; src: string; round: boolean; first: string; second: string; size: string; link: 'right' | 'bottom' | 'none'; linkCls: string; background: string; fresh?: boolean }) @{
 	let open = state(false);
 	let changed = state(false);
 	let shown = state(src);
@@ -69,11 +69,11 @@ export function ImageEditor({ id, name, src, round, first, second, size, link, l
 	};
 
 	<div id={id} style="display: contents;" onEditorclose={() => (open = false)} onEditorsave={change}>
-		<button type="button" aria-label="Change" class={link === 'right' ? `flex flex-row gap-2 ${BUTTON}` : `flex flex-col gap-1 ${BUTTON}`} onClick={() => (open = true)}>
+		<button type="button" aria-label="Change" class={cn(link === 'right' ? `flex flex-row gap-2 ${BUTTON}` : `flex flex-col gap-1 ${BUTTON}`, cls)} onClick={() => (open = true)}>
 			<div class={background ? 'rounded p-4' : 'rounded p-0'} style={`background-color: ${background || 'transparent'};`}>
 				<img hidden={circle} class="object-cover" alt="" src={shown || undefined} style={size} />
 				<span hidden={!circle || changed}><Avatar src={src || null} first={first} second={second} size={size} /></span>
-				<span hidden={!circle || !changed} data-slot="avatar" data-size="default" class={avatar()} style={size}><img data-slot="avatar-image" class={avatarImage()} src={shown || undefined} /></span>
+				<span hidden={!circle || !changed} data-slot="avatar" data-size="default" class={avatar()} style={size}><img data-slot="avatar-image" alt="" class={avatarImage()} src={shown || undefined} /></span>
 			</div>
 			<span hidden={link === 'none'} class={linkCls}>Change</span>
 		</button>

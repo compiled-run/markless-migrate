@@ -43,13 +43,13 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 		trigger.focus();
 	};
 
-	<div data-slot="form-item" class={cls ?? 'grid gap-2 w-full min-w-20'} role={bare ? undefined : 'group'} data-select-field={id} onSelectset={(event: Event) => (value = String((event as CustomEvent<string>).detail ?? ''))}>
+	<div data-slot="form-item" class={bare ? 'contents' : (cls ?? 'grid gap-2 w-full min-w-20')} role={bare ? undefined : 'group'} data-select-field={id} onSelectset={(event: Event) => (value = String((event as CustomEvent<string>).detail ?? ''))}>
 		@if (text) {
 			<label data-slot="form-label" class={formLabel()} data-error="false" id={`${id}-label`} for={`${id}-trigger`}>
 				<span>{text}@if (required) { <span aria-hidden="true">{'\u2009*'}</span> }</span>
 			</label>
 		}
-		<div class="relative" onClick={clear}>
+		<div class={bare ? 'contents' : 'relative'} onClick={clear}>
 			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size={size ?? 'default'} data-placeholder={value ? undefined : ''} class={plain ? cn(PLAIN, trigger) : trigger ? cn(TRIGGER, trigger) : TRIGGER} onClick={(event: MouseEvent) => {
 				open = !open;
 				if (open) placePopup(`${key}-trigger`, `${key}-pos`, touched(event) ? 'bottom' : 'over', 'center');

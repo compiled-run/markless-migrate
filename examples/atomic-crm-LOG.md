@@ -626,6 +626,20 @@ once its handler has returned (`detached` in `lib/refresh.ts`), which Markless d
 shown as it was) are part of every round. Keeping the page left costs a request for each page opened by its address or changed since: 86 in the walk of
 `tools/asks.mjs`, before 77, each after the new page is there.
 
+### What a page put in place took from the visitor (2026-12-22, from the feel check's report and from the rounds)
+
+The original changes its lists under what a visitor is doing. Here the server's page is put over the page shown, and until now that took:
+
+- **Letters typed in a list's search** while its results came: with 300 ms added, "annabel" became "anabel", "anel" or "an" in 18 of 36 tries, on
+  contacts, companies and deals. What is typed or half written now stays, and so does the caret (`holdTyped` in `lib/focus.ts`; also a note begun
+  while the page is drawn again). `tools/typing.mjs`.
+- **A menu, list or dialog opened while the page was on its way**, with a task begun in it. A redraw now waits until it is closed (`putOff`,
+  `catchUp` in `lib/refresh.ts`; the deals' dialogs, which are drawn again themselves, are not waited for), and after a page for another address it
+  is opened again, with what was typed to search in it (`holdPopups` in `lib/popups.ts`). `tools/open-while.mjs`.
+- **The focus on "Edit" and "Cancel"** of `/profile`, which are one button in the original (`passFocus`).
+
+A range of contacts is ticked with Shift, as in the original.
+
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
 `tools/feel.mjs --steps` (and `--phone`) records, frame by frame, each time the text, the number of elements or the height of what
@@ -790,6 +804,7 @@ have no rate limit (GoTrue's has).
 | 31 | 2026-12-22 14:58, both databases, saves that answer at once, phone drawers and bar | as iteration 30, and rows 6, choices 17, forms 47, moves 108, saved forms 16; `round.sh` now says each tool's count: before, one that crashed or ended with an error in the page said nothing, and `choices` had ended with M43 in every round. `asks.mjs` 77 requests, none twice; page changes 42 to 49 ms after a pause, 49 to 65 ms at once with another project keeping the machine busy | no page check | |
 | 32 | 2026-12-22 17:50, both databases, pages in one step, the chart from the server, `/profile`, selects | as iteration 31, rows now 9 and each compared; one failure seen once in five rounds, with other builds running on the machine: a save that failed was said twice (`tools/save-edits.mjs`). 96 slowed-down tries sent one request and said it once each, so it is not explained; one error object is now said once | run 27 (15:21 to 17:40, admin): thrown away, see checker problem 12 | |
 | 33 | 2026-12-22 19:20, both databases, notes with Markdown, tasks and Back from the feel check, saves without a second reading | as iteration 32, and saved tasks 76, going back 10. On Postgres the deals' company filter failed once in the round and passed three times alone: a list opened while the page is on its way is closed when it lands (older than this, to be mended) | run 28 (admin) has judged no signed-in page yet | |
+| 34 | 2026-12-22 21:09, both databases, what is typed or open while a page comes | as iteration 33, and `tools/typing.mjs` 17 and `tools/open-while.mjs` 10 on SQLite. On Postgres, with another project keeping the machine busy, `typing.mjs` failed in 3 of its 9 searches: the letters typed at the moment the results land go before the ones there (`nabelan` for `annabel`). Before this change letters were lost in every such search; to be mended next | run 28 stopped by hand: the port had moved on. It judged `/companies/52/show` 33 (129 before) and `/profile` 239 | |
 
 ## Accepted differences
 

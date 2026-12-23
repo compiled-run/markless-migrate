@@ -1,8 +1,9 @@
 // ra-core's list parameters, kept in the address as ra-core keeps them (`?filter={...}&order=DESC&page=1&perPage=25&sort=last_seen`).
 // A change navigates to the new address, so the server renders the list for it (the port's lists are rendered on the
 // server: Markless cannot add rows a browser fetch brings, see the LOG, M11).
+import { holdPopups } from './popups.ts';
 import { navigate } from '@markless/router';
-import { holdFocus } from './focus.ts';
+import { holdFocus, holdTyped } from './focus.ts';
 import { rememberList } from './list-memory.ts';
 import { loading } from './loading.ts';
 
@@ -59,7 +60,11 @@ export function goTo(path: string, p: ListParams): Promise<void> {
 	// The page number pressed keeps the focus: drawn again, the numbers stand in other places.
 	const pressed = document.activeElement?.closest('[data-pagination] a')?.textContent?.trim();
 	const refocus = holdFocus();
+	const retype = holdTyped();
+	const reopen = holdPopups();
 	return loading(navigate(`${path}${search}`, { scroll: false })).then(() => {
+		retype();
+		reopen();
 		refocus();
 		if (pressed) [...document.querySelectorAll<HTMLElement>('[data-pagination] a')].find((a) => a.textContent?.trim() === pressed)?.focus({ preventScroll: true });
 	});

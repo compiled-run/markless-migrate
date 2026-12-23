@@ -7,6 +7,9 @@
 //    the focus goes back to what had it before;
 //  - open: the trigger says so (`aria-expanded`, `data-popup-open`, `data-pressed`), the page does not scroll under a
 //    menu, a select or a dialog, and what is behind a dialog is hidden from assistive technology.
+import { controlOf } from './focus.ts';
+import { catchUp, popupsOpen, putOff } from './refresh.ts';
+
 const PORTAL = '[data-base-ui-portal]';
 
 /** What stands in the place of each popup carried to the end of the body. */
@@ -193,8 +196,45 @@ const SLIDES = '[data-slot="drawer-popup"], [data-slot="sheet-content"]';
 const LOCKS = `${MODAL}, [data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-modal="true"] [data-slot="popover-content"]`;
 /** What closes before the dialog it was opened from. */
 const LIGHT = '[data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="popover-content"]';
+/** What a page put in place would close. */
+const HOLDS = `${MODAL}, ${LIGHT}`;
 const isOpen = (el: Element) => el.getClientRects().length > 0 && !el.closest('[data-closed]');
 let hidden: Element[] = [];
+/** A deal's dialog is a page's own and is drawn again with it. */
+const waits = (el: Element) => !closestHome(el, '#deal-dialogs');
+popupsOpen(() => typeof document !== 'undefined' && [...document.querySelectorAll(HOLDS)].some((el) => isOpen(el) && waits(el)));
+
+/** Opened since the visitor asked for another page, each with what finds the control that did it. */
+let since: Map<HTMLElement, () => HTMLElement | undefined> | undefined;
+/**
+ * A page for another address (a filter, a page number) closes what was opened while it was on its way, where the original's list
+ * changes under it: the function given back, called once that page is in place, opens it again.
+ */
+export function holdPopups(): () => void {
+	const mine = new Map<HTMLElement, () => HTMLElement | undefined>();
+	since = mine;
+	return () => {
+		if (since === mine) since = undefined;
+		const [portal, control] = [...mine].at(-1) ?? [];
+		if (!portal || !control) return;
+		// What was typed to search in it; a form's fields are of its own making, and a dialog with a form is not opened by one.
+		const search = '[cmdk-input], input[role="combobox"], input[type="search"]';
+		const typed = portal.querySelector<HTMLInputElement>(search)?.value;
+		requestAnimationFrame(() => {
+			if ([...document.querySelectorAll(HOLDS)].some(isOpen)) return;
+			control()?.click();
+			let frames = 60;
+			const fill = () => {
+				const field = [...document.querySelectorAll<HTMLInputElement>(search)].find((el) => el.closest(PORTAL) && el.getClientRects().length > 0);
+				if (!field) return void (frames-- && requestAnimationFrame(fill));
+				if (field.value) return;
+				field.value = typed!;
+				field.dispatchEvent(new Event('input', { bubbles: true }));
+			};
+			if (typed) fill();
+		});
+	};
+}
 
 /** Locks the page's scroll and hides what is behind the last open dialog, as the popups shown now ask for. */
 function settlePage(): void {
@@ -263,6 +303,7 @@ export const popups = (_el: HTMLElement) => {
 	/** The trigger no longer says it is open, and the focus goes back to it if it was in the popup. */
 	const leave = (portal: HTMLElement) => {
 		const trigger = triggers.get(portal);
+		since?.delete(portal);
 		triggers.delete(portal);
 		trigger?.setAttribute('aria-expanded', 'false');
 		if (trigger) for (const el of openMarks(trigger)) el.removeAttribute('data-popup-open');
@@ -357,6 +398,11 @@ export const popups = (_el: HTMLElement) => {
 	/** A popup an `@if` put into the page. */
 	const enter = (portal: HTMLElement) => {
 		if (placeOf.has(portal)) return;
+		if (portal.querySelector(HOLDS) && waits(portal)) {
+			putOff();
+			const by = triggers.get(portal) ?? document.activeElement;
+			if (since && by instanceof HTMLElement && by !== document.body) since.set(portal, controlOf(by));
+		}
 		carry(portal);
 		openers.set(portal, document.activeElement);
 		if (portal.querySelector(MODAL) && !portal.hasAttribute('data-reopened')) focusInside(portal);
@@ -426,7 +472,10 @@ export const popups = (_el: HTMLElement) => {
 			}
 		}
 		if (waiting.size) placeWaiting();
-		if (popupsChanged) settlePage();
+		if (popupsChanged) {
+			settlePage();
+			catchUp();
+		}
 		// Hidden, it keeps the focus until the page is next drawn.
 		setTimeout(() => {
 			if (inside && document.activeElement === document.body && inside.isConnected && isOpen(inside)) inside.focus({ preventScroll: true });

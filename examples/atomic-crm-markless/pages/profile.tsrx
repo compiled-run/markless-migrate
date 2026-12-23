@@ -20,6 +20,7 @@ import { markEmails, notifySalesError } from '../lib/my-profile.ts';
 import { notify, notifyInvalid } from '../lib/notify.ts';
 import { detached, refresh } from '../lib/refresh.ts';
 import { emptyRows, removeRow, showRows } from '../lib/rows.ts';
+import { passFocus } from '../lib/focus.ts';
 import { button, card, cardContent, formLabel, input } from '../lib/ui.ts';
 import { copyText } from '../lib/tooltips.ts';
 
@@ -52,6 +53,8 @@ export default function Profile({ url }: PageProps) @{
 		rows = page.count;
 		editing = !editing;
 		dirty = false;
+		// One button in the original, which keeps the focus; two here, so that all of the form changes in one step.
+		passFocus('profile-edit');
 	};
 	const save = (event: SubmitEvent) => {
 		event.preventDefault();
@@ -92,8 +95,8 @@ export default function Profile({ url }: PageProps) @{
 									<h2 class="text-xl font-semibold text-muted-foreground">Profile</h2>
 								</div>
 								<div class="space-y-4 mb-4">
-									<div>
-										<ImageEditor id="profile-avatar" name="avatar" src={page.me.avatar?.src ?? ''} round={true} first="" second="" size="width: 50px; height: 50px;" link="right" linkCls="text-xs underline hover:no-underline text-center" background="" />
+									<div class="contents">
+										<ImageEditor id="profile-avatar" cls="mb-4" name="avatar" src={page.me.avatar?.src ?? ''} round={true} first="" second="" size="width: 50px; height: 50px;" link="right" linkCls="text-xs underline hover:no-underline text-center" background="" />
 									</div>
 									@if (editing) {
 										<>
@@ -186,7 +189,7 @@ export default function Profile({ url }: PageProps) @{
 								<div class="flex flex-row justify-end gap-2">
 									@if (editing) {
 										<>
-											<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'flex items-center')} onClick={edit}>
+											<button type="button" tabindex="0" data-slot="button" id="profile-edit" class={button('ghost', 'default', 'flex items-center')} onClick={edit}>
 												<CircleXIcon />
 												Cancel
 											</button>
@@ -198,7 +201,7 @@ export default function Profile({ url }: PageProps) @{
 									} @else {
 										<>
 											<button type="button" tabindex="0" data-slot="button" class={button('outline')} onClick={changePassword}>Change password</button>
-											<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'flex items-center')} onClick={edit}>
+											<button type="button" tabindex="0" data-slot="button" id="profile-edit" class={button('outline', 'default', 'flex items-center')} onClick={edit}>
 												<PencilIcon />
 												Edit
 											</button>

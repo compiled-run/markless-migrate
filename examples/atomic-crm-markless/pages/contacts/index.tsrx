@@ -58,6 +58,8 @@ export default function Contacts({ url }: PageProps) @{
 	});
 	let selected = state<number[]>([]);
 	let allSelected = state(false);
+	/** The row ticked or unticked last. */
+	let last = state<number | null>(null);
 	let sortOpen = state(false);
 	let tagOpen = state(false);
 	let tagMode = state<'select' | 'create'>('select');
@@ -121,8 +123,16 @@ export default function Contacts({ url }: PageProps) @{
 		keepSelected(ids);
 	};
 	const onSelect = (event: Event) => {
-		const { id, checked } = (event as CustomEvent<{ id: number; checked: boolean }>).detail;
-		select(checked ? [...new Set([...selected, id])] : selected.filter((s) => s !== id));
+		const { id, checked, range } = (event as CustomEvent<{ id: number; checked: boolean; range: boolean }>).detail;
+		// With Shift held, all from the row pressed before to this one (ContactListContent.tsx).
+		const rows = [...document.querySelectorAll<HTMLElement>('[data-row-checkbox]')];
+		const at = (of: number | null) => rows.findIndex((row) => row.dataset.rowId === String(of));
+		const [from, to] = [at(last), at(id)].sort((a, b) => a - b) as [number, number];
+		const between = range && from >= 0 ? rows.slice(from, to + 1) : [];
+		for (const row of between) if (row.dataset.rowId !== String(id)) row.dispatchEvent(new CustomEvent('rowset', { detail: checked }));
+		const ids = between.length ? between.map((row) => Number(row.dataset.rowId)) : [id];
+		last = id;
+		select(checked ? [...new Set([...selected, ...ids])] : selected.filter((s) => !ids.includes(s)));
 	};
 	const setAll = (on: boolean) => {
 		for (const el of document.querySelectorAll('[data-row-checkbox]')) el.dispatchEvent(new CustomEvent('rowset', { detail: on }));
