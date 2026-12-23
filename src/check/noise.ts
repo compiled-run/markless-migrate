@@ -75,6 +75,7 @@ interface Drawn {
  * first did, came from the seed, not from the server or the clock. Without a third load the two cannot be told apart.
  * A word that sits alike but differs in every load, whose values are an id's alphabet (`isId`), is a random id the seed did
  * not make (a key from the platform's crypto, a value drawn at another point of the stream): it is a place too, as noise.
+ * Of two loads alone (a journey that arrives from another page has no third), only a long id says so by itself (`isLongId`).
  */
 // The still clock's start (freeze.ts) for the run being checked, when its pages load frozen.
 let clockStart: number | undefined;
@@ -90,8 +91,15 @@ const CLOCK_SPAN_MS = 24 * 60 * 60 * 1000;
  */
 const clockReadings = (values: readonly string[]) => clockStart !== undefined && values.every((v) => /^\d+$/.test(v) && Number(v) >= clockStart! && Number(v) <= clockStart! + CLOCK_SPAN_MS);
 
+const LONG_ID = 16;
+// Two values no page writes by hand: each long and mixing letters and digits, and alike in at most a quarter of their places.
+function isLongId(a: string, b: string): boolean {
+	const alike = [...a].filter((c, i) => c === b[i]).length;
+	return Math.min(a.length, b.length) >= LONG_ID && isId([a]) && isId([b]) && alike <= Math.min(a.length, b.length) / 4;
+}
+
 function drawnPlaces(a: string, others: readonly string[]): Drawn | undefined {
-	if (others.length < 2) return undefined;
+	if (!others.length) return undefined;
 	const words = (value: string): string[] => value.match(WORD) ?? [];
 	const ca = words(a);
 	const cb = words(others[0]!);
@@ -101,7 +109,9 @@ function drawnPlaces(a: string, others: readonly string[]): Drawn | undefined {
 	const swapped = cs.map((c) => swaps(ca, c));
 	const kept: { at: number[]; noise: boolean }[] = [];
 	for (const [i, j] of places) {
-		if (maps.every((map) => map[i] !== undefined)) {
+		if (!cs.length) {
+			if (isLongId(ca[i]!, cb[j]!)) kept.push({ at: [i, j], noise: true });
+		} else if (maps.every((map) => map[i] !== undefined)) {
 			const at = [i, j, ...maps.map((map) => map[i]!)];
 			if (!clockReadings([ca, cb, ...cs].map((c, k) => c[at[k]!]!))) kept.push({ at, noise: false });
 		}

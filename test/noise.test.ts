@@ -183,3 +183,14 @@ test("a reading of the still clock that the drawn seed's load read later (a time
 		stillClock(undefined);
 	}
 });
+
+test('of two OLD loads alone, a long id that differs is a random id at any length; what a page could write by hand is not', () => {
+	const at = (state: string) => `cookie github: (none) → code=MOCK_CODE&state=${state}`;
+	const random = template(at('fxecitnmwaqkyh1p9utm223m'), at('d1wxlv6xu4tvq8r790yqvyhh'));
+	for (const other of ['w5rhrzjxvhnk1lhg5nggdttx', 'i7sqx1krw2ik9doau15e02pw', 'ae63goielx40ja32e27wp1yta', '71b6f7556e01136dd800']) assert.ok(random.test(at(other)), other);
+	assert.ok(!random.test(at('')), 'an empty state is a difference');
+	assert.ok(!random.test('cookie github: (none) → code=OTHER_CODE&state=d1wxlv6xu4tvq8r790yqvyhh'), 'the rest of the line is exact');
+	// Short words, and long ones that are nearly the same, keep the narrow rule.
+	assert.ok(!template(at('step1'), at('step2')).test(at('done')));
+	assert.ok(!template(at('build-2026-12-21-a1'), at('build-2026-12-21-a2')).test(at('release-7-of-december')));
+});
