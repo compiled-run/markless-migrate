@@ -1,3 +1,4 @@
+import { LRUCache } from 'lru-cache';
 import { database } from './db.ts';
 
 // What each page shows and nothing more: everything returned here is written into a page everyone gets.
@@ -159,7 +160,7 @@ const FOUND = `SELECT p.slug, p.name, p.image_url, s.category_slug, b.slug AS su
 	FROM products p JOIN subcategories b ON b.slug = p.subcategory_slug JOIN subcollections s ON s.id = b.subcollection_id`;
 
 /** The original's search: the start of the name for one or two letters, whole-word prefixes for more; five at most. */
-export async function search(asked: string): Promise<Found[]> {
+async function searchNow(asked: string): Promise<Found[]> {
 	const db = await database();
 	// The original hands `'`, `&` or `!` to to_tsquery as typed and answers 500; here they only part words.
 	const words = asked.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -196,4 +197,49 @@ export async function search(asked: string): Promise<Found[]> {
 		image_url,
 		href: `/products/${category_slug}/${subcategory_slug}/${slug}`,
 	}));
+}
+
+/** Answers the original keeps for two hours too. One that fails is not kept. */
+const TWO_HOURS = 2 * 60 * 60 * 1000;
+const searches = new LRUCache<string, Found[]>({
+	max: 5000,
+	ttl: TWO_HOURS,
+	fetchMethod: (asked) => searchNow(asked),
+});
+export const search = async (asked: string): Promise<Found[]> =>
+	(await searches.fetch(asked)) ?? [];
+
+const pictures = new LRUCache<string, string[]>({
+	max: 5000,
+	ttl: TWO_HOURS,
+	fetchMethod: (path) => readPictures(path),
+});
+/** The small pictures a collection's, a category's or a shelf's page opens with; the names of the files only. */
+export const picturesOf = async (path: string): Promise<string[]> =>
+	(await pictures.fetch(path)) ?? [];
+
+async function readPictures(path: string): Promise<string[]> {
+	const parts = path.split('/').slice(1);
+	const db = await database();
+	const read = (sql: string, slug: string) => db.all<{ image_url: string | null }>(sql, [slug]);
+	let rows: { image_url: string | null }[] = [];
+	if (parts.length === 1)
+		rows = await read(
+			'SELECT image_url FROM categories WHERE collection_id = (SELECT id FROM collections WHERE slug = $1) ORDER BY slug LIMIT 15',
+			parts[0]!,
+		);
+	else if (parts[0] === 'products' && parts.length === 2)
+		rows = await read(
+			`SELECT b.image_url FROM subcategories b JOIN subcollections s ON s.id = b.subcollection_id
+			WHERE s.category_slug = $1 ORDER BY s.id, b.slug`,
+			parts[1]!,
+		);
+	else if (parts[0] === 'products' && parts.length === 3)
+		rows = await read(
+			'SELECT image_url FROM products WHERE subcategory_slug = $1 ORDER BY slug LIMIT 60',
+			parts[2]!,
+		);
+	return rows.flatMap(({ image_url }) =>
+		image_url ? [image_url.slice(image_url.lastIndexOf('/') + 1)] : [],
+	);
 }

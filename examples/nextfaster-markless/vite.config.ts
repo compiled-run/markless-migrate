@@ -21,7 +21,8 @@ const collections = [
 ];
 
 export default defineConfig({
-	plugins: [markless(), router()],
+	// Every link in view is fetched before it is pressed, as the original does; Markless's own default is six of them.
+	plugins: [markless(), router({ prefetch: { viewport: 'fast' } })],
 	nitro: {
 		// The order pages read the visitor's cookies through nitro's useRequest().
 		experimental: { asyncContext: true },

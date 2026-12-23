@@ -1,4 +1,5 @@
 import type { Children } from '@markless/core';
+import { quickLinks } from '../lib/ahead.ts';
 import { visitor } from '../lib/visitor.tsrx';
 import { welcome } from '../lib/welcome.ts';
 import { Account } from './account.tsrx';
@@ -9,7 +10,7 @@ export function Shell({ path, words, children }: { readonly path: string; readon
 	const me = visitor();
 
 	<>
-		<div>
+		<div attach={(shell) => quickLinks(shell)}>
 			<header class="fixed top-0 z-10 flex h-[90px] w-[100vw] flex-grow items-center justify-between border-b-2 border-accent2 bg-background p-2 pb-[4px] pt-2 sm:h-[70px] sm:flex-row sm:gap-4 sm:p-4 sm:pb-[4px] sm:pt-0">
 				<div class="flex flex-grow flex-col">
 					<Account />
