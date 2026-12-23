@@ -3,8 +3,8 @@ import { computed } from '@markless/core';
 import { Avatar } from '../avatar.tsrx';
 import { PlusIcon } from '../icons/plus.tsrx';
 import { UsersIcon } from '../icons/users.tsrx';
-import { hotContacts } from '../../lib/ahead.ts';
 import type { Row } from '../../lib/data.ts';
+import { hotContacts } from '../../server/pages.ts';
 import { button, card } from '../../lib/ui.ts';
 
 const position = (c: Row) => (c.title && c.company_name ? `${c.title} at ${c.company_name}` : c.title || c.company_name || '');

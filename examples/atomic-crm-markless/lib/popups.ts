@@ -8,7 +8,6 @@
 //  - open: the trigger says so (`aria-expanded`, `data-popup-open`, `data-pressed`), the page does not scroll under a
 //    menu, a select or a dialog, and what is behind a dialog is hidden from assistive technology.
 import { controlOf } from './focus.ts';
-import { catchUp, popupsOpen, putOff } from './refresh.ts';
 
 const PORTAL = '[data-base-ui-portal]';
 
@@ -202,7 +201,6 @@ const isOpen = (el: Element) => el.getClientRects().length > 0 && !el.closest('[
 let hidden: Element[] = [];
 /** A deal's dialog is a page's own and is drawn again with it. */
 const waits = (el: Element) => !closestHome(el, '#deal-dialogs');
-popupsOpen(() => typeof document !== 'undefined' && [...document.querySelectorAll(HOLDS)].some((el) => isOpen(el) && waits(el)));
 
 /** Opened since the visitor asked for another page, each with what finds the control that did it. */
 let since: Map<HTMLElement, () => HTMLElement | undefined> | undefined;
@@ -294,10 +292,6 @@ function focusInside(portal: HTMLElement, first?: HTMLElement | null): void {
 
 /** What had the focus as each popup opened. Kept through page changes: a dialog's own page can come while it is open. */
 const openers = new WeakMap<HTMLElement, Element | null>();
-/** Closes an open popup at once, whatever its component waits for: the element itself leaves the page's part of the body
- * and fades. For a dialog that is a page of its own, whose going away is the next page's, still to come. */
-export let takeAway: (portal: HTMLElement) => void = (portal) => portal.remove();
-
 let documentLoaded = true;
 export const popups = (_el: HTMLElement) => {
 	/** The first page of the document; the next ones come by the app's own navigation. */
@@ -326,9 +320,9 @@ export const popups = (_el: HTMLElement) => {
 		if (!parts.length) return remove(portal);
 		portal.style.setProperty('pointer-events', 'none');
 		// Opened again while it fades, the new one is looked for by the same ids: they are not this one's any more.
-		if (!portal.hasAttribute('data-taken')) for (const el of portal.querySelectorAll('[id]')) el.removeAttribute('id');
+		for (const el of portal.querySelectorAll('[id]')) el.removeAttribute('id');
 		// It was placed from the element that held it; now it is from the body.
-		for (const el of portal.isConnected && !portal.hasAttribute('data-taken') ? [] : portal.querySelectorAll<HTMLElement>('[role="presentation"]')) {
+		for (const el of portal.isConnected ? [] : portal.querySelectorAll<HTMLElement>('[role="presentation"]')) {
 			const spot = spots.get(el);
 			if (spot?.fixed) Object.assign(el.style, { left: `${spot.x}px`, top: `${spot.y}px` });
 			else if (spot) el.style.transform = `translate(${spot.x}px, ${spot.y}px)`;
@@ -346,7 +340,7 @@ export const popups = (_el: HTMLElement) => {
 		};
 		if (!slides) ending();
 		leavers.add(portal);
-		if (!portal.isConnected || portal.hasAttribute('data-taken')) document.body.append(portal);
+		if (!portal.isConnected) document.body.append(portal);
 		if (slides) {
 			void portal.offsetWidth;
 			ending();
@@ -356,21 +350,6 @@ export const popups = (_el: HTMLElement) => {
 			remove(portal);
 			leavers.delete(portal);
 		});
-	};
-	takeAway = (portal) => {
-		if (leavers.has(portal)) return;
-		portal.setAttribute('data-taken', '');
-		// A hidden copy keeps its place until the next page. Markless finds the parts of a page it has yet to wake by counting
-		// its nodes, and a page put in place a moment ago, its dialog closed at once, threw at every press ("Resume locator ...").
-		const place = portal.cloneNode(true) as HTMLElement;
-		// To everything else it is no dialog.
-		for (const el of [place, ...place.querySelectorAll('*')]) for (const name of ['role', 'id', 'data-open', 'data-base-ui-portal']) el.removeAttribute(name);
-		place.hidden = true;
-		place.style.display = 'none';
-		portal.after(place);
-		leave(portal);
-		playExit(portal);
-		settlePage();
 	};
 	/** An open popup stands at the end of the body, or of the dialog it was opened from, as the original's (React's portal),
 	 * with this in its place. The marks Markless finds an `@if`'s content by, from an event up, go with it, so its handlers and
@@ -417,7 +396,6 @@ export const popups = (_el: HTMLElement) => {
 	const enter = (portal: HTMLElement) => {
 		if (placeOf.has(portal)) return;
 		if (portal.querySelector(HOLDS) && waits(portal)) {
-			putOff();
 			const by = triggers.get(portal) ?? document.activeElement;
 			if (since && by instanceof HTMLElement && by !== document.body) since.set(portal, controlOf(by));
 		}
@@ -496,7 +474,6 @@ export const popups = (_el: HTMLElement) => {
 		if (waiting.size) placeWaiting();
 		if (popupsChanged) {
 			settlePage();
-			catchUp();
 		}
 		// Hidden, it keeps the focus until the page is next drawn.
 		setTimeout(() => {

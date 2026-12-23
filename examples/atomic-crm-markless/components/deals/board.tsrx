@@ -6,18 +6,17 @@ import { computed, state } from '@markless/core';
 import { InBrowser } from '../in-browser.tsrx';
 import { Avatar } from '../avatar.tsrx';
 import { CheckIcon } from '../icons/check.tsrx';
-import { ChevronsUpDownIcon } from '../icons/chevrons-up-down.tsrx';
 import { CircleMinusIcon } from '../icons/circle-minus.tsrx';
 import { DownloadIcon } from '../icons/download.tsrx';
 import { FunnelIcon } from '../icons/funnel.tsrx';
 import { PlusIcon } from '../icons/plus.tsrx';
-import { SearchIcon } from '../icons/search.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { FilterCategories } from './filter-categories.tsrx';
 import { FilterCompany } from './filter-company.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
-import { DRAG_HELP_ID, dragDeals } from '../../lib/deal-drag.ts';
-import { dealsBoard, DEAL_DEFAULTS, } from '../../lib/deals.ts';
+import { asMoved, type Move } from '../../lib/board-moves.ts';
+import { DRAG_HELP_ID, dragDeals, saveMove } from '../../lib/deal-drag.ts';
+import { DEAL_DEFAULTS, type DealCard } from '../../lib/deals.ts';
 import { openDeal } from '../../lib/deal-dialogs.ts';
 import { listAddress } from '../../lib/list-memory.ts';
 import { ListSearch } from '../list-search.tsrx';
@@ -25,10 +24,8 @@ import { exportList } from '../../lib/export.ts';
 import { FilterManager } from './filter-manager.tsrx';
 import { OnlyMine } from './only-mine.tsrx';
 import { goTo, readParams } from '../../lib/list-params.ts';
-import { activeSales } from '../../lib/sales.ts';
-import { button, cn, command, dialog, input, menu } from '../../lib/ui.ts';
-import { boardAddress, identity } from '../../lib/data.ts';
-import { focusSoon } from '../../lib/popups.ts';
+import { button, dialog, menu } from '../../lib/ui.ts';
+import { board } from '../../server/pages.ts';
 
 const CARD = 'group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(6)] has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(4)] *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl py-3 transition-all duration-200 shadow-sm hover:shadow-md';
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
@@ -41,12 +38,25 @@ const EMPTY_STYLE = 'height: calc(100dvh - 48px);';
 /** Under a deal's dialog, whose address says nothing of the board, it stays as it was left. `path` as it is, not a
  * comparison with it: with `behind={path !== '/deals'}` the browser asked for all of the board again on every page (LOG M42). */
 export function DealsBoard({ search, path }: { search: string; path: string }) @{
-	const page = computed(async () => {
-		const address = path !== '/deals' && !new URLSearchParams(search).has('filter') ? await boardAddress() : search;
-		const [board, sales, me] = await Promise.all([dealsBoard(address), activeSales(), identity()]);
-		const manager = sales.find((s) => s.value === String(board.params.filter.sales_id ?? ''));
-		return { board, sales, managerLabel: manager?.label ?? '', managerValue: manager?.value ?? '', admin: Boolean(me?.administrator), meId: me!.id, mine: board.params.filter.sales_id !== undefined, companyId: board.params.filter.company_id === undefined ? null : Number(board.params.filter.company_id), q: String(board.params.filter.q ?? '') };
-	});
+	const page = computed(async () => board(path, search));
+	/** Edited and moved here, and not in what was loaded yet (lib/board-moves.ts). */
+	let changed = state<Record<number, Partial<DealCard>>>({});
+	let moves = state<Move[]>([]);
+	const columns = computed(() => asMoved(page.board.columns, moves, changed, page.board.currency));
+	const change = (event: Event) => {
+		const { id, fields } = (event as CustomEvent<{ id: number; fields: Partial<DealCard> | null }>).detail;
+		const { [id]: _, ...rest } = changed;
+		changed = fields ? { ...rest, [id]: fields } : rest;
+	};
+	const move = async (event: Event) => {
+		const mine = (event as CustomEvent<Move>).detail;
+		moves = [...moves, mine];
+		try {
+			await saveMove(mine);
+		} finally {
+			moves = moves.filter((one) => one !== mine);
+		}
+	};
 	let archivedOpen = state(false);
 	let filterMenu = state(false);
 	// FilterButton: showing a filter adds it to `displayedFilters`; hiding it also drops its value
@@ -206,9 +216,9 @@ export function DealsBoard({ search, path }: { search: string; path: string }) @
 					</div>
 				}
 				@if (!page.board.empty) {
-					<div class="w-full" attach={dragDeals}>
+					<div class="w-full" data-board="" attach={dragDeals} onDealchange={change} onDealmove={move}>
 						<div class="flex gap-4" data-list-rows="">
-							@for (const column of page.board.columns; key column.stage) {
+							@for (const column of columns; key column.stage) {
 								<div class="flex-1 pb-8">
 									<div class="flex flex-col items-center">
 										<h3 class="text-base font-medium">{column.label}</h3>

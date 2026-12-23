@@ -5,15 +5,11 @@ import type { PageProps } from '@markless/router';
 import { Layout } from '../../components/layout.tsrx';
 import { MobileHeader } from '../../components/mobile/header.tsrx';
 import { MobileLayout } from '../../components/mobile/layout.tsrx';
-import { TasksByDueDate } from '../../components/tasks-by-due-date.tsrx';
-import { identity, isMobile } from '../../lib/data.ts';
-import { activeSales } from '../../lib/sales.ts';
+import { TaskList } from '../../components/task-list.tsrx';
+import { frame } from '../../server/pages.ts';
 
 export default function Tasks({ url }: PageProps) @{
-	const page = computed(async () => {
-		const [me, mobile] = await Promise.all([identity(), isMobile()]);
-		return { me: me!, mobile, sales: mobile ? await activeSales() : [] };
-	});
+	const page = computed(async () => frame());
 
 	@try {
 		@if (page.mobile) {
@@ -23,7 +19,7 @@ export default function Tasks({ url }: PageProps) @{
 				</MobileHeader>
 				<main class="max-w-screen-xl mx-auto pt-18 px-4 pb-24 min-h-screen overflow-y-auto" id="main-content">
 					<div class="flex flex-col gap-4">
-						<TasksByDueDate saleId={page.me.id} contactId={null} perPage={10} empty="Tasks added to your contacts will appear here." />
+						<TaskList saleId={page.me.id} contactId={null} perPage={10} empty="Tasks added to your contacts will appear here." />
 					</div>
 				</main>
 			</MobileLayout>

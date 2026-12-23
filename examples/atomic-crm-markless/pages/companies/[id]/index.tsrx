@@ -1,6 +1,5 @@
 // /companies/:id: acrm/companies/CompanyEdit.tsx: the company inputs in a card with Cancel and Save, beside the aside
 // (Show company, details, Delete). Saving updates the company and opens its page.
-import { detached } from '../../../lib/refresh.ts';
 import { computed } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { CompanyAside } from '../../../components/companies/company-aside.tsrx';
@@ -9,26 +8,18 @@ import { CircleXIcon } from '../../../components/icons/circle-x.tsrx';
 import { SaveIcon } from '../../../components/icons/save.tsrx';
 import { Layout } from '../../../components/layout.tsrx';
 import { companyErrors, companyFromForm } from '../../../lib/company-form.ts';
-import { companyPage } from '../../../lib/company-show.ts';
-import { getOne, identity } from '../../../lib/data.ts';
 import { saveEdit } from '../../../lib/undo-edit.ts';
 import { pictureFromForm } from '../../../lib/picture.ts';
 import { notifyInvalid } from '../../../lib/notify.ts';
-import { activeSales } from '../../../lib/sales.ts';
-import { configuration } from '../../../lib/configuration.ts';
 import { button, card, cardContent } from '../../../lib/ui.ts';
+import { companyForm } from '../../../server/pages.ts';
 
 const TOOLBAR = 'sticky flex pt-4 pb-4 md:pb-0 bottom-0 bg-linear-to-b from-transparent to-card to-10% flex-row justify-end gap-2';
 const FORM_ID = 'company-edit';
 
 export default function CompanyEdit({ url, params }: PageProps<{ id: string }>) @{
-	const page = computed(async () => {
-		const me = (await identity())!;
-		const id = Number(params.id);
-		const [company, sales, view, cfg] = await Promise.all([getOne('companies', id), activeSales('newest'), companyPage(id, me.id, 'none', { field: 'last_name', order: 'ASC' }), configuration()]);
-		return { me, company, sales, view, sectors: cfg.companySectors };
-	});
-	const save = (event: SubmitEvent) => {
+	const page = computed(async () => companyForm(Number(params.id)));
+	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const errors = companyErrors(form);
@@ -37,12 +28,10 @@ export default function CompanyEdit({ url, params }: PageProps<{ id: string }>) 
 			notifyInvalid();
 			return;
 		}
-		detached(async () => {
-			const logo = await pictureFromForm(form, 'logo');
-			const data = { ...companyFromForm(form), ...(logo === undefined ? {} : { logo }) };
-			await saveEdit('companies', page.company, data);
-			await navigate(`/companies/${page.view.id}/show`);
-		});
+		const logo = await pictureFromForm(form, 'logo');
+		const data = { ...companyFromForm(form), ...(logo === undefined ? {} : { logo }) };
+		await saveEdit('companies', page.company, data);
+		await navigate(`/companies/${page.view.id}/show`);
 	};
 
 	@try {

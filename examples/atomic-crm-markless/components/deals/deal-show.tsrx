@@ -2,6 +2,7 @@
 // and Delete once archived), closing date, budget, categories, stage, contacts, description, then its notes
 // (notes/NoteCreate.tsx, NotesIterator.tsx). Closing goes back to the board.
 import { computed, state } from '@markless/core';
+import { navigate } from '@markless/router';
 import { Avatar } from '../avatar.tsrx';
 import { InfinitePagination } from '../infinite-pagination.tsrx';
 import { NoteItem } from '../note-item.tsrx';
@@ -11,82 +12,34 @@ import { PencilIcon } from '../icons/pencil.tsrx';
 import { SaveIcon } from '../icons/save.tsrx';
 import { TrashIcon } from '../icons/trash.tsrx';
 import { XIcon } from '../icons/x.tsrx';
-import { create, getList, identity, update } from '../../lib/data.ts';
+import { create, getList, update } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
-import { dealView } from '../../lib/deals.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
 import { notify, notifyInvalid } from '../../lib/notify.ts';
 import { DATE, growNote, NOTE_TEXTAREA, SEP } from '../../lib/notes-ui.ts';
-import { detached, refresh } from '../../lib/refresh.ts';
 import { badge, button, dialog, input, separator, textarea } from '../../lib/ui.ts';
-import { closeDealDialog } from '../../lib/deal-dialogs.ts';
-import type { DealCard } from '../../lib/deals.ts';
+import { listAddress } from '../../lib/list-memory.ts';
+import { DEAL_CONTENT } from '../../lib/deal-dialogs.ts';
+import { deal } from '../../server/pages.ts';
 
-const CONTENT = 'lg:max-w-4xl p-4 overflow-y-auto max-h-9/10 top-1/20 translate-y-0';
 const ACTION = 'flex items-center gap-2 h-9';
 
-/** What the board knows of the deal, where it will stand, until the rest is there. */
-function DealHeading({ card }: { card: DealCard | null }) @{
-	let deal = state(card);
-	<div class="space-y-2">
-		@if (deal) {
-			<div class="flex-1">
-				<div class="flex justify-between items-start mb-8">
-					<div class="flex items-center gap-4">
-						@if (deal.hasCompany) {
-							<span>
-								<a href={`/companies/${deal.companyId}/show`}><Avatar src={deal.companyLogo} logoOf={deal.companyName} first={deal.companyInitial} cls="w-10 h-10" fallbackCls="text-sm" /></a>
-							</span>
-						}
-						<h2 class="text-xl font-semibold">{deal.title}</h2>
-					</div>
-				</div>
-				<div class="flex gap-8 m-4">
-					<div class="flex flex-col mr-10">
-						<span class="text-xs text-muted-foreground tracking-wide">Expected closing date</span>
-						<div class="flex items-center gap-2">
-							<span class="text-sm">{deal.closing}</span>
-							@if (deal.past) {
-								<span data-slot="badge" data-variant="destructive" class={badge('destructive')}>Past</span>
-							}
-						</div>
-					</div>
-					@if (deal.amount) {
-						<div class="flex flex-col mr-10">
-							<span class="text-xs text-muted-foreground tracking-wide">Budget</span>
-							<span class="text-sm">{deal.amount}</span>
-						</div>
-					}
-					@if (deal.categories) {
-						<div class="flex flex-col mr-10">
-							<span class="text-xs text-muted-foreground tracking-wide">Categories</span>
-							<span class="text-sm">{deal.categories}</span>
-						</div>
-					}
-					<div class="flex flex-col mr-10">
-						<span class="text-xs text-muted-foreground tracking-wide">Stage</span>
-						<span class="text-sm">{deal.stage}</span>
-					</div>
-				</div>
-			</div>
-		}
-	</div>
-}
-
-export function DealShow({ dealId, card }: { dealId: number; card: DealCard | null }) @{
-	const page = computed(async () => {
-		const me = (await identity())!;
-		return { me, view: await dealView(dealId, me.id) };
-	});
-	/** Opened from the board: what it knows, until the server's page takes this dialog's place. */
-	let known = state(card !== null);
+export function DealShow({ dealId }: { dealId: string }) @{
+	const page = computed(async () => deal(Number(dealId)));
+	const id = Number(dealId);
+	let open = state(true);
+	const close = () => {
+		open = false;
+		void navigate(listAddress('/deals'), { scroll: false });
+	};
 	let options = state(false);
 	let noteDate = state(toLocalInput(new Date()));
 	let noteMissing = state(false);
 	let saving = state(false);
-	// Nothing pressed after it is heard until a promise a handler returns has settled: this one is let go of.
-	const close = () => void closeDealDialog();
-	const addNote = (event: SubmitEvent) => {
+	/** Deleted notes: their Undo is still to be had, and what was loaded has them yet. */
+	let gone = state<number[]>([]);
+	const notes = computed(() => page.view.notes.filter((note) => !gone.includes(note.id)));
+	const addNote = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
@@ -96,59 +49,48 @@ export function DealShow({ dealId, card }: { dealId: number; card: DealCard | nu
 			return;
 		}
 		saving = true;
-		detached(async () => {
-			try {
-				const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
-				await create('deal_notes', { deal_id: dealId, text, date, sales_id: page.me.id, attachments: [] });
-				form.reset();
-				notify('resources.notes.added');
-				await refresh();
-				await update('deals', dealId, {});
-			} finally {
-				saving = false;
-			}
-		});
+		try {
+			const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
+			await create('deal_notes', { deal_id: id, text, date, sales_id: page.me.id, attachments: [] });
+			form.reset();
+			notify('resources.notes.added');
+			await update('deals', id, {});
+		} finally {
+			saving = false;
+		}
 	};
 	const deleteNote = (noteId: number) => {
-		deleted('deal_notes', [noteId], { message: 'resources.notes.deleted' });
-		void refresh();
+		gone = [...gone, noteId];
+		deleted('deal_notes', [noteId], { message: 'resources.notes.deleted', undo: () => (gone = gone.filter((one) => one !== noteId)) });
 	};
-	const archive = () =>
-		detached(async () => {
-			try {
-				await update('deals', dealId, { archived_at: new Date().toISOString() });
-				notify('resources.deals.archived.success', { type: 'info' });
-				await closeDealDialog();
-			} catch {
-				notify('resources.deals.archived.error', { type: 'error' });
-			}
-		});
-	const unarchive = () =>
-		detached(async () => {
-			try {
-				const deal = page.view.deal;
-				const column = await getList('deals', { filter: { stage: deal.stage }, sort: { field: 'index', order: 'ASC' }, pagination: { page: 1, perPage: 1000 } });
-				await Promise.all(column.data.map((d, i) => update('deals', d.id, { index: d.id === dealId ? 0 : i + 1, archived_at: d.id === dealId ? null : d.archived_at })));
-				notify('resources.deals.unarchived.success', { type: 'info' });
-				await closeDealDialog();
-			} catch {
-				notify('resources.deals.unarchived.error', { type: 'error' });
-			}
-		});
+	const archive = async () => {
+		try {
+			await update('deals', id, { archived_at: new Date().toISOString() });
+			notify('resources.deals.archived.success', { type: 'info' });
+			close();
+		} catch {
+			notify('resources.deals.archived.error', { type: 'error' });
+		}
+	};
+	const unarchive = async () => {
+		try {
+			const column = await getList('deals', { filter: { stage: page.view.deal.stage }, sort: { field: 'index', order: 'ASC' }, pagination: { page: 1, perPage: 1000 } });
+			await Promise.all(column.data.map((d, i) => update('deals', d.id, { index: d.id === id ? 0 : i + 1, archived_at: d.id === id ? null : d.archived_at })));
+			notify('resources.deals.unarchived.success', { type: 'info' });
+			close();
+		} catch {
+			notify('resources.deals.unarchived.error', { type: 'error' });
+		}
+	};
 	const deleteDeal = () => {
-		deleted('deals', [dealId]);
-		void closeDealDialog();
+		deleted('deals', [id]);
+		close();
 	};
 
+	@if (open) {
 	<div data-base-ui-portal="" data-slot="dialog-portal">
 		<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={close}></div>
-		<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content(CONTENT)} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
-			@if (known) {
-				<div style="display: contents;" data-deal={String(dealId)}>
-					<DealHeading card={card} />
-				</div>
-			}
-			@if (!known) {
+		<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content(DEAL_CONTENT)} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
 				@try {
 					<div class="space-y-2">
 						@if (page.view.archived) {
@@ -176,7 +118,7 @@ export function DealShow({ dealId, card }: { dealId: number; card: DealCard | nu
 										</button>
 									}
 									@if (!page.view.archived) {
-										<a class={button('outline')} href={`/deals/${dealId}`} aria-label="Edit">
+										<a class={button('outline')} href={`/deals/${id}`} aria-label="Edit">
 											<PencilIcon />
 											Edit
 										</a>
@@ -282,7 +224,7 @@ export function DealShow({ dealId, card }: { dealId: number; card: DealCard | nu
 									</div>
 								</form>
 								<div class="mt-4 space-y-4" onNotedelete={(event: Event) => deleteNote((event as CustomEvent<number>).detail)}>
-									@for (const note of page.view.notes; key note.id) {
+									@for (const note of notes; key note.id) {
 										<div class="space-y-4">
 											@if (!note.first) {
 												<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
@@ -299,11 +241,11 @@ export function DealShow({ dealId, card }: { dealId: number; card: DealCard | nu
 				} @pending {
 					<span></span>
 				}
-			}
 			<button type="button" tabindex="0" data-slot="dialog-close" class={button('ghost', 'icon-sm', 'absolute top-4 right-4')} onClick={close}>
 				<XIcon />
 				<span class="sr-only">Close</span>
 			</button>
 		</div>
 	</div>
+	}
 }

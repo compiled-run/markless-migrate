@@ -2,10 +2,10 @@
 // the desktop header (a link home), the mobile dashboard's header, the dark panel of the sign-in pages, and the
 // sign-up page's top line.
 import { computed } from '@markless/core';
-import { configuration } from '../lib/configuration.ts';
+import { brand as loadBrand } from '../server/pages.ts';
 
 export function Brand({ variant, cls }: { variant: 'header' | 'mobile' | 'panel' | 'signup'; cls?: string }) @{
-	const brand = computed(async () => configuration());
+	const brand = computed(async () => loadBrand());
 
 	@try {
 		@switch (variant) {

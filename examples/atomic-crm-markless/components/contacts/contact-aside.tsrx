@@ -1,7 +1,6 @@
 // acrm/contacts/ContactAside.tsx: Edit (on the contact's page) or Show (on its edit page); status, personal info,
 // background, tags (added and removed in place), tasks with "Add task"; on the edit page, Export to vCard, Merge and
 // Delete. Merge opens its dialog (components/contacts/merge-dialog.tsrx).
-import { detached, refresh } from '../../lib/refresh.ts';
 import { navigate } from '@markless/router';
 import { AddTask } from '../add-task.tsrx';
 import { DownloadIcon } from '../icons/download.tsrx';
@@ -12,7 +11,7 @@ import { TrashIcon } from '../icons/trash.tsrx';
 import { ContactBackgroundInfo, ContactPersonalInfo, ContactTags } from './contact-details.tsrx';
 import { MergeButton } from './merge-dialog.tsrx';
 import { SelectField } from '../select-field.tsrx';
-import { TasksByDueDate } from '../tasks-by-due-date.tsrx';
+import { TaskList } from '../task-list.tsrx';
 import type { contactPage } from '../../lib/contact-show.ts';
 import { update } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
@@ -26,18 +25,14 @@ const NONE = { value: '', label: 'None' };
 const DELETE = 'h-6 cursor-pointer hover:bg-destructive/10! text-destructive! border-destructive! focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40';
 
 export function ContactAside({ link, view, meId }: { link: string; view: Awaited<ReturnType<typeof contactPage>>; meId: number }) @{
-	const setStatus = (event: Event) => {
+	const setStatus = async (event: Event) => {
 		const value = String((event as CustomEvent<string>).detail ?? '');
-		detached(async () => {
-			try {
-				await update('contacts', view.contact.id, { status: value || null });
-			} catch (error) {
-				// Not saved: the field shows what is.
-				setSelect('aside-status', view.statusValue);
-				throw error;
-			}
-			await refresh();
-		});
+		try {
+			await update('contacts', view.contact.id, { status: value || null });
+		} catch (error) {
+			setSelect('aside-status', view.statusValue);
+			throw error;
+		}
 	};
 	const deleteContact = () => {
 		deleted('contacts', [view.contact.id], { list: '/contacts' });
@@ -95,7 +90,7 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 				<h3 class="font-medium pb-1">Tasks</h3>
 				<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
 				<div class="pt-2 flex flex-col gap-1">
-					<TasksByDueDate saleId={null} contactId={view.contact.id} perPage={1000} empty="" />
+					<TaskList saleId={null} contactId={view.contact.id} perPage={1000} empty="" />
 					<div class="my-2">
 						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-6 cursor-pointer')} onClick={() => document.querySelector<HTMLElement>('[data-task-creator]')?.dispatchEvent(new CustomEvent('opentask', { detail: { contactId: view.contact.id, contactName: view.name } }))}>
 							<PlusIcon cls="w-4 h-4" />

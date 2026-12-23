@@ -3,10 +3,10 @@ import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { CompanyShowView } from '../../../../components/companies/company-show.tsrx';
 import { Layout } from '../../../../components/layout.tsrx';
-import { identity } from '../../../../lib/data.ts';
+import { me } from '../../../../server/pages.ts';
 
 export default function CompanyShowTab({ url, params }: PageProps<{ id: string; tab: string }>) @{
-	const page = computed(async () => ({ me: (await identity())! }));
+	const page = computed(async () => ({ me: await me() }));
 
 	@try {
 		<Layout path={url.pathname} me={page.me}>

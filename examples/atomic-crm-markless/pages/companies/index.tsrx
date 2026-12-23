@@ -19,12 +19,12 @@ import { Layout } from '../../components/layout.tsrx';
 import { ListSearch } from '../../components/list-search.tsrx';
 import { Pagination } from '../../components/pagination.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
-import { companiesPage, COMPANY_DEFAULTS } from '../../lib/companies.ts';
-import { identity } from '../../lib/data.ts';
+import { COMPANY_DEFAULTS } from '../../lib/companies.ts';
 import { exportList } from '../../lib/export.ts';
 import { goTo, readParams, toggled } from '../../lib/list-params.ts';
-import { button, card, cn, menu } from '../../lib/ui.ts';
+import { button, card, menu } from '../../lib/ui.ts';
 import { ListEmpty } from '../../components/list-empty.tsrx';
+import { companies } from '../../server/pages.ts';
 
 const TOGGLE = 'cursor-pointer flex flex-row items-center gap-2 px-2.5 w-full justify-between';
 const toggleClass = (active: boolean) => button(active ? 'secondary' : 'ghost', 'sm', TOGGLE);
@@ -39,10 +39,7 @@ const SORT_FIELDS = [
 const PER_PAGE = [10, 25, 50, 100];
 
 export default function Companies({ url }: PageProps) @{
-	const page = computed(async () => {
-		const me = (await identity())!;
-		return { me, list: await companiesPage(url.search, me.id) };
-	});
+	const page = computed(async () => companies(url.search));
 	let sortOpen = state(false);
 	const current = () => readParams(location.search, COMPANY_DEFAULTS);
 	const setFilter = (value: Record<string, unknown>) => {

@@ -4,19 +4,38 @@ import { computed, state } from '@markless/core';
 import { Avatar } from './avatar.tsrx';
 import { LoaderIcon } from './icons/loader.tsrx';
 import { InfinitePagination } from './infinite-pagination.tsrx';
-import { activityPage } from '../lib/activity.ts';
+import { activityPage, type ActivityLine } from '../lib/activity.ts';
 import { separator, skeleton } from '../lib/ui.ts';
+import { latest } from '../server/pages.ts';
 
 export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: number; pageSize: number; companyId?: number; mobile?: boolean }) @{
-	let shown = state(pageSize);
-	/** Asked for by a press. Apart from `shown`, whose own change is drawn only once the lines are there. */
-	let asked = state(pageSize);
-	const page = computed(async () => activityPage(meId, shown, companyId, mobile));
+	const page = computed(async () => latest(meId, pageSize, companyId, mobile));
+	/** What "Load more" has brought, under the first ones, which come with the page. */
+	let older = state<ActivityLine[]>([]);
+	let pages = state(1);
+	let loading = state(false);
+	const lines = computed(() => {
+		const first = new Set(page.lines.map((line) => line.key));
+		const all = [...page.lines, ...older.filter((line) => !first.has(line.key))];
+		return all.map((line, i) => ({ ...line, last: i === all.length - 1 }));
+	});
+	const rest = computed(() => page.total > pages * pageSize);
+	const loadOlder = async () => {
+		if (loading || !rest) return;
+		loading = true;
+		try {
+			const next = await activityPage(meId, pageSize, companyId, mobile, pages + 1);
+			older = [...older, ...next.lines];
+			pages++;
+		} finally {
+			loading = false;
+		}
+	};
 	const inCompany = companyId !== undefined;
 
 	@try {
 		<div class="space-y-4">
-			@for (const line of page.lines; key line.key) {
+			@for (const line of lines; key line.key) {
 				<div class="space-y-4" style={line.last ? undefined : 'margin-bottom: 0px;'}>
 					@switch (line.kind) {
 						@case 'contactNote': {
@@ -172,25 +191,19 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 				</div>
 			}
 			@if (page.phone) {
-				<div class="flex justify-center" onLoadmore={() => {
-					if (page.total <= page.shown || page.shown !== asked) return;
-					asked = page.shown + pageSize;
-					setTimeout(() => (shown = asked));
-				}}>
+				<div class="flex justify-center" onLoadmore={loadOlder}>
 					<InfinitePagination more={true} />
 				</div>
 			} @else {
-				@if (page.total > page.shown) {
+				@if (rest) {
 					<a href="#" class="flex w-full justify-center text-sm underline hover:no-underline" onClick={(event: MouseEvent) => {
 						event.preventDefault();
-						if (page.shown !== asked) return;
-						asked = page.shown + pageSize;
-						setTimeout(() => (shown = asked));
+						void loadOlder();
 					}}>
-						@if (page.shown < asked) {
+						@if (loading) {
 							<span class="flex-col items-center justify-center flex"><LoaderIcon cls="animate-spin text-primary size-8" /></span>
 						}
-						{page.shown < asked ? '' : 'Load more activity'}
+						{loading ? '' : 'Load more activity'}
 					</a>
 				}
 			}

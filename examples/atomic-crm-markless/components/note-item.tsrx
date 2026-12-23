@@ -12,7 +12,6 @@ import type { Labeled } from '../lib/config.ts';
 import { update } from '../lib/data.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
 import { DATE, MARKDOWN, NOTE_TEXTAREA, noteCut } from '../lib/notes-ui.ts';
-import { detached, refresh } from '../lib/refresh.ts';
 import { button, input, textarea } from '../lib/ui.ts';
 
 export interface NoteView {
@@ -46,7 +45,7 @@ function NoteEditForm({ note, resource }: { note: NoteView; resource: string }) 
 	let error = state(false);
 	let saving = state(false);
 	const close = (el: Element) => el.closest('[data-note]')?.dispatchEvent(new CustomEvent('noteclose'));
-	const save = (event: SubmitEvent) => {
+	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text');
@@ -57,17 +56,14 @@ function NoteEditForm({ note, resource }: { note: NoteView; resource: string }) 
 		}
 		const at = field(form, 'date');
 		saving = true;
-		detached(async () => {
-			try {
-				// The field holds minutes: a date not touched keeps its seconds.
-				const date = at === toLocalInput(note.dateValue) ? note.dateValue : (fromLocalInput(at) ?? note.dateValue);
-				await update(resource, note.id, { text, date, ...(note.statuses.length ? { status: field(form, 'status') || null } : {}) });
-				close(form);
-				await refresh();
-			} finally {
-				saving = false;
-			}
-		});
+		try {
+			// The field holds minutes: a date not touched keeps its seconds.
+			const date = at === toLocalInput(note.dateValue) ? note.dateValue : (fromLocalInput(at) ?? note.dateValue);
+			await update(resource, note.id, { text, date, ...(note.statuses.length ? { status: field(form, 'status') || null } : {}) });
+			close(form);
+		} finally {
+			saving = false;
+		}
 	};
 
 	<form class="mt-1" onSubmit={save}>

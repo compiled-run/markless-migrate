@@ -16,7 +16,6 @@ import { DRAWER_CLOSE, DRAWER_OVERLAY, DRAWER_POPUP, DRAWER_SAVE } from '../../l
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
 import { notifyInvalid } from '../../lib/notify.ts';
 import { placePopup } from '../../lib/popups.ts';
-import { detached, refresh } from '../../lib/refresh.ts';
 import { button, formLabel, input, menu, textarea } from '../../lib/ui.ts';
 
 const DATE = 'ra-input ra-input-due_date scheme-light dark:scheme-dark relative [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:opacity-100 appearance-none';
@@ -30,7 +29,7 @@ export function TaskEditDrawer({ task, taskTypes }: { task: Row; taskTypes: Labe
 	let textError = state(false);
 	let dueError = state(false);
 	let saving = state(false);
-	const save = (event: SubmitEvent) => {
+	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text');
@@ -42,15 +41,12 @@ export function TaskEditDrawer({ task, taskTypes }: { task: Row; taskTypes: Labe
 			return;
 		}
 		saving = true;
-		detached(async () => {
-			try {
-				await update('tasks', task.id, { text, due_date: toLocalInput(task.due_date) === field(form, 'due_date') ? task.due_date : due, type: field(form, 'type') || 'none' });
-				form.dispatchEvent(new CustomEvent('editorclose', { bubbles: true }));
-				await refresh();
-			} finally {
-				saving = false;
-			}
-		});
+		try {
+			await update('tasks', task.id, { text, due_date: toLocalInput(task.due_date) === field(form, 'due_date') ? task.due_date : due, type: field(form, 'type') || 'none' });
+			form.dispatchEvent(new CustomEvent('editorclose', { bubbles: true }));
+		} finally {
+			saving = false;
+		}
 	};
 
 	<div data-base-ui-portal="" data-slot="drawer-portal">
@@ -107,7 +103,7 @@ export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: num
 	let error = state(false);
 	let saving = state(false);
 	let menuOpen = state(false);
-	const save = (event: SubmitEvent) => {
+	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const value = field(form, 'text');
@@ -117,15 +113,12 @@ export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: num
 			return;
 		}
 		saving = true;
-		detached(async () => {
-			try {
-				await update('contact_notes', noteId, { text: value });
-				form.dispatchEvent(new CustomEvent('editorclose', { bubbles: true }));
-				await refresh();
-			} finally {
-				saving = false;
-			}
-		});
+		try {
+			await update('contact_notes', noteId, { text: value });
+			form.dispatchEvent(new CustomEvent('editorclose', { bubbles: true }));
+		} finally {
+			saving = false;
+		}
 	};
 	const destroy = (event: MouseEvent) => {
 		menuOpen = false;

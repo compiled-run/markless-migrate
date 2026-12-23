@@ -1,6 +1,6 @@
 // acrm/tasks/TaskEdit.tsx: the "Edit task" dialog, opened by a `taskedit` event on its element (detail: the task, from
 // its menu): description, due date, type, Delete and Save. Saving says "Task updated" with Undo; Delete goes to the
-// list as `taskdelete` (components/tasks-by-due-date.tsrx).
+// list as `taskdelete` (components/task-list.tsrx).
 import { state } from '@markless/core';
 import { closestHome } from '../lib/popups.ts';
 import { SaveIcon } from './icons/save.tsrx';
@@ -14,7 +14,6 @@ import { type Row } from '../lib/data.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
 import { t } from '../lib/i18n.ts';
 import { notifyInvalid } from '../lib/notify.ts';
-import { detached, refresh } from '../lib/refresh.ts';
 import { saveEdit } from '../lib/undo-edit.ts';
 import { button, dialog, formLabel, input, textarea } from '../lib/ui.ts';
 
@@ -27,7 +26,7 @@ function TaskEditorDialog({ task, taskTypes }: { task: Row; taskTypes: Labeled[]
 	let dueError = state(false);
 	let saving = state(false);
 	const close = () => document.querySelectorAll('[data-task-editor]').forEach((el) => el.dispatchEvent(new CustomEvent('editorclose')));
-	const save = (event: SubmitEvent) => {
+	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const before = task;
@@ -42,16 +41,13 @@ function TaskEditorDialog({ task, taskTypes }: { task: Row; taskTypes: Labeled[]
 		// The field holds minutes: a date not touched keeps its seconds.
 		const data = { text, due_date: toLocalInput(before.due_date) === field(form, 'due_date') ? before.due_date : due, type: field(form, 'type') || 'none' };
 		saving = true;
-		detached(async () => {
-			try {
-				const written = saveEdit('tasks', before, data, 'resources.tasks.updated');
-				close();
-				await written;
-				await refresh();
-			} finally {
-				saving = false;
-			}
-		});
+		try {
+			const written = saveEdit('tasks', before, data, 'resources.tasks.updated');
+			close();
+			await written;
+		} finally {
+			saving = false;
+		}
 	};
 	const destroy = (event: MouseEvent) => {
 		closestHome(event.target as HTMLElement, '[data-task-editor]')?.dispatchEvent(new CustomEvent('taskdelete', { bubbles: true, detail: task.id }));

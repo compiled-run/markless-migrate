@@ -1,7 +1,6 @@
 // The server half of lib/data.ts: what a page's first render reads, in-process, as the visitor whose request the page
 // answers (nitro's request context). Imported only from inside `import.meta.env.SSR` branches.
 import { useRequest } from 'nitro/context';
-import { received } from '../lib/page-memory.ts';
 import { currentSale, type Sale } from './auth.ts';
 import { db } from '#db';
 import { activityLog } from './functions.ts';
@@ -67,8 +66,5 @@ export function mobileRequest(headers: Headers): boolean {
 	return /Mobi|Android/i.test(headers.get('user-agent') ?? '');
 }
 export const mobile = (): boolean => mobileRequest(useRequest().headers);
-
-/** What the page being drawn again held in the browser (lib/page-memory.ts). */
-export const kept = (key: string): unknown => received(cookies(), key);
 
 export const cookies = (): string => useRequest().headers.get('cookie') ?? '';

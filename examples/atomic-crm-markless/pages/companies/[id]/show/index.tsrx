@@ -4,21 +4,12 @@ import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { CompanyShowView } from '../../../../components/companies/company-show.tsrx';
 import { Layout } from '../../../../components/layout.tsrx';
-import { companyAhead } from '../../../../lib/ahead.ts';
-import { identity, isMobile } from '../../../../lib/data.ts';
-import { companyPage } from '../../../../lib/company-show.ts';
-import { activeSales } from '../../../../lib/sales.ts';
 import { MobileCompanyShow } from '../../../../components/mobile/company-show.tsrx';
 import { MobileLayout } from '../../../../components/mobile/layout.tsrx';
+import { company } from '../../../../server/pages.ts';
 
 export default function CompanyShow({ url, params }: PageProps<{ id: string }>) @{
-	const page = computed(async () => {
-		const [me, mobile] = await Promise.all([identity(), isMobile()]);
-		if (!mobile) await companyAhead(Number(params.id), me!.id);
-		if (!mobile) return { me: me!, mobile, sales: [], view: null };
-		const [sales, view] = await Promise.all([activeSales(), companyPage(Number(params.id), me!.id, 'contacts', { field: 'last_name', order: 'ASC' })]);
-		return { me: me!, mobile, sales, view };
-	});
+	const page = computed(async () => company(Number(params.id)));
 
 	@try {
 		@if (page.mobile) {

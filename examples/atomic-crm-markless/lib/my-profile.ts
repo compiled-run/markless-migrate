@@ -4,7 +4,6 @@
 import { getOne, identity, salesUpdate, type HttpError } from './data.ts';
 import { roleOf } from './my-picture.ts';
 import { notify } from './notify.ts';
-import { refresh } from './refresh.ts';
 
 const MESSAGE_BY_CODE: Record<string, string> = {
 	email_taken: 'crm.profile.email_taken',
@@ -57,5 +56,4 @@ export async function saveMyField(event: Event): Promise<void> {
 	} catch (error) {
 		notifySalesError(error);
 	}
-	await refresh();
 }

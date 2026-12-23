@@ -56,7 +56,7 @@ export async function contactPage(id: number, meId: number) {
 		followedBy: contact.sales_id == null ? '' : contact.sales_id === meId ? 'Followed by you' : `Followed by ${saleName.get(contact.sales_id) ?? ''}`,
 		linkedin: contact.linkedin_url ?? '',
 		tags: tags.data.filter((t) => mine.has(t.id)).map((t) => ({ id: t.id as number, name: t.name as string, color: t.color as string, style: tagStyle(t.color) })),
-		otherTags: tags.data.filter((t) => !mine.has(t.id)).map((t) => ({ id: t.id as number, name: t.name as string, style: tagStyle(t.color) })),
+		otherTags: tags.data.filter((t) => !mine.has(t.id)).map((t) => ({ id: t.id as number, name: t.name as string, color: t.color as string, style: tagStyle(t.color) })),
 		notes: notes.data.map((n, i) => {
 			const s = cfg.noteStatuses.find((x) => x.value === n.status);
 			return {

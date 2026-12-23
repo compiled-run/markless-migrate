@@ -1,6 +1,7 @@
 // acrm/layout/PullToRefresh.tsx: on a phone, pulling down from the top of the page shows a mark that follows the finger;
 // let go past the trigger distance, the page is read again. The browser's own is off (index.css: overscroll-behavior).
-import { refresh } from './refresh.ts';
+
+import { readAgain } from './again.ts';
 
 /** Finger travel below which a pull cannot be told from a tap. */
 const GESTURE_SLOP = 8;
@@ -60,7 +61,7 @@ export const pullToRefresh = (_el: HTMLElement) => {
 		refreshing = true;
 		moveTo(TRIGGER_DISTANCE);
 		try {
-			await refresh();
+			await readAgain();
 		} finally {
 			refreshing = false;
 			moveTo(0);

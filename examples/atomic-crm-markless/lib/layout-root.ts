@@ -1,4 +1,5 @@
 // What the layouts' root element does for the whole page (behaviour on <div id="root">).
+import { readAgain } from './again.ts';
 import { atOnce } from './at-once.ts';
 import { commandKeys } from './command-keys.ts';
 import { HttpError } from './data.ts';
@@ -8,7 +9,6 @@ import { menuKeys } from './menu-keys.ts';
 import { notify, replayToasts } from './notify.ts';
 import { pagesAhead } from './page-ahead.ts';
 import { popups } from './popups.ts';
-import { refresh } from './refresh.ts';
 import { scrollMemory } from './scroll-memory.ts';
 import { tabKeys } from './tab-keys.ts';
 import { tooltips } from './tooltips.ts';
@@ -17,7 +17,7 @@ import { tooltips } from './tooltips.ts';
  * useIsMobile swaps them. The boot script (document.tsrx), listening first, has set the cookies. */
 const followViewport = () => {
 	const narrow = matchMedia('(max-width: 767px)');
-	const redraw = () => void refresh();
+	const redraw = () => void readAgain();
 	narrow.addEventListener('change', redraw);
 	return () => narrow.removeEventListener('change', redraw);
 };

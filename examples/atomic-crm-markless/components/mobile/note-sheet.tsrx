@@ -2,7 +2,6 @@
 // `opennotesheet` (detail: the contact's id and name, from the mobile Create menu on a contact's page or the
 // stepper). Saving creates the note now, by the signed-in user, with the contact's status, marks the contact seen,
 // closes the drawer and opens the note (/contacts/:id/notes/:noteId).
-import { detached } from '../../lib/refresh.ts';
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { ContactPicker } from '../contact-picker.tsrx';
@@ -23,7 +22,7 @@ function NoteSheetDrawer({ meId, contactId, title }: { meId: number; contactId: 
 	let error = state(false);
 	let saving = state(false);
 	const close = () => document.querySelector('[data-note-sheet]')?.dispatchEvent(new CustomEvent('sheetclose'));
-	const save = (event: SubmitEvent) => {
+	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
@@ -35,17 +34,15 @@ function NoteSheetDrawer({ meId, contactId, title }: { meId: number; contactId: 
 			return;
 		}
 		saving = true;
-		detached(async () => {
-			try {
-				const contact = await getOne('contacts', contact_id);
-				const note = await create('contact_notes', { text: field(form, 'text'), contact_id, sales_id: meId, date: new Date().toISOString(), status: contact.status ?? null });
-				await update('contacts', contact_id, { last_seen: new Date().toISOString(), status: note.status });
-				close();
-				await navigate(`/contacts/${contact_id}/notes/${note.id}`);
-			} finally {
-				saving = false;
-			}
-		});
+		try {
+			const contact = await getOne('contacts', contact_id);
+			const note = await create('contact_notes', { text: field(form, 'text'), contact_id, sales_id: meId, date: new Date().toISOString(), status: contact.status ?? null });
+			await update('contacts', contact_id, { last_seen: new Date().toISOString(), status: note.status });
+			close();
+			await navigate(`/contacts/${contact_id}/notes/${note.id}`);
+		} finally {
+			saving = false;
+		}
 	};
 
 	<div data-base-ui-portal="" data-slot="drawer-portal">

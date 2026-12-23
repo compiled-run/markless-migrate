@@ -22,7 +22,7 @@ export function Toaster() @{
 	};
 	const cancel = (id: number) => {
 		toasts = toasts.filter((x) => x.id !== id);
-		undo(id);
+		return undo(id);
 	};
 
 	<section aria-label="Notifications alt+T" tabindex="-1" aria-live="polite" aria-relevant="additions text" aria-atomic="false" data-react-aria-top-layer="true" data-atomic-toaster="" attach={replayToasts} onAtomictoast={(event: Event) => add((event as CustomEvent<Toast>).detail)} onAtomictoastgone={(event: Event) => (toasts = toasts.filter((x) => x.id !== (event as CustomEvent<number>).detail))}>

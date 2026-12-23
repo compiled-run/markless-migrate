@@ -6,15 +6,11 @@ import { HistoryIcon } from '../components/icons/history.tsrx';
 import { SearchXIcon } from '../components/icons/search-x.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { MobileLayout } from '../components/mobile/layout.tsrx';
-import { identity, isMobile } from '../lib/data.ts';
-import { activeSales } from '../lib/sales.ts';
 import { button } from '../lib/ui.ts';
+import { frame } from '../server/pages.ts';
 
 export default function NotFound({ url }: PageProps) @{
-	const page = computed(async () => {
-		const [me, mobile] = await Promise.all([identity(), isMobile()]);
-		return { me: me!, mobile, bare: url.search === '?bare' || url.pathname.startsWith('/companies'), sales: mobile ? await activeSales() : [] };
-	});
+	const page = computed(async () => ({ ...(await frame()), bare: url.search === '?bare' || url.pathname.startsWith('/companies') }));
 
 	@try {
 		@if (page.mobile) {

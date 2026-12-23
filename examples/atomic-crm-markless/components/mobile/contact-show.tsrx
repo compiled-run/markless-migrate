@@ -7,7 +7,7 @@ import { Avatar } from '../avatar.tsrx';
 import { InfinitePagination } from '../infinite-pagination.tsrx';
 import { ChevronLeftIcon } from '../icons/chevron-left.tsrx';
 import { PencilIcon } from '../icons/pencil.tsrx';
-import { TasksByDueDate } from '../tasks-by-due-date.tsrx';
+import { TaskRows, type Tasks } from '../task-list.tsrx';
 import { ContactBackgroundInfo, ContactPersonalInfo, ContactStatusSelect, ContactTags, type ContactView } from '../contacts/contact-details.tsrx';
 import { ContactEditSheet } from './contact-edit-sheet.tsrx';
 import { MobileHeader } from './header.tsrx';
@@ -29,7 +29,7 @@ export interface MobileNote {
 	readonly text: string;
 }
 
-export function MobileContactShow({ contactId, meId, search, name, first, last, avatarSrc, position, hasCompany, companyId, companyName, companyLogo, companyInitial, taskCount, notes, view, sales }: { contactId: number; meId: number; search: string; name: string; first: string; last: string; avatarSrc: string | null; position: string; hasCompany: boolean; companyId: number; companyName: string; companyLogo: string | null; companyInitial: string; taskCount: string; notes: MobileNote[]; view: ContactView; sales: { value: string; label: string }[] }) @{
+export function MobileContactShow({ contactId, meId, search, name, first, last, avatarSrc, position, hasCompany, companyId, companyName, companyLogo, companyInitial, taskCount, notes, view, sales, tasks }: { tasks: Tasks; contactId: number; meId: number; search: string; name: string; first: string; last: string; avatarSrc: string | null; position: string; hasCompany: boolean; companyId: number; companyName: string; companyLogo: string | null; companyInitial: string; taskCount: string; notes: MobileNote[]; view: ContactView; sales: { value: string; label: string }[] }) @{
 	const requested = new URLSearchParams(search).get('tab') ?? '';
 	let tab = state(TABS.includes(requested) ? requested : 'notes');
 	const choose = (value: string) => {
@@ -126,7 +126,7 @@ export function MobileContactShow({ contactId, meId, search, name, first, last, 
 									<button type="button" tabindex="0" data-slot="button" class={button('outline')} onClick={() => document.querySelector('[data-task-sheet]')?.dispatchEvent(new CustomEvent('opentasksheet', { detail: { contactId, contactName: name } }))}>Add task</button>
 								</div>
 						}
-						<TasksByDueDate saleId={null} contactId={contactId} perPage={10} empty="" grouped={true} />
+						<TaskRows data={tasks} contactId={contactId} perPage={10} empty="" grouped={true} />
 					</div>
 				}
 				@if (tab === 'details') {

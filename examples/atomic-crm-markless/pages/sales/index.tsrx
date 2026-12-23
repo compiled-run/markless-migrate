@@ -9,10 +9,10 @@ import { PlusIcon } from '../../components/icons/plus.tsrx';
 import { Layout } from '../../components/layout.tsrx';
 import { ListSearch } from '../../components/list-search.tsrx';
 import { Pagination } from '../../components/pagination.tsrx';
-import { getList, identity } from '../../lib/data.ts';
 import { exportList } from '../../lib/export.ts';
-import { goTo, pageInfo, readParams } from '../../lib/list-params.ts';
+import { goTo, readParams } from '../../lib/list-params.ts';
 import { badge, button, table } from '../../lib/ui.ts';
+import { users } from '../../server/pages.ts';
 
 const DEFAULTS = { sort: 'first_name', order: 'ASC', perPage: 10 } as const;
 const SORT = '-ml-3 -mr-3 h-8 data-[state=open]:bg-accent cursor-pointer';
@@ -23,11 +23,7 @@ const COLUMNS = [
 ];
 
 export default function Sales({ url }: PageProps) @{
-	const page = computed(async () => {
-		const params = readParams(url.search, DEFAULTS);
-		const list = await getList('sales', { filter: params.filter, sort: { field: params.sort, order: params.order }, pagination: { page: params.page, perPage: params.perPage } });
-		return { me: (await identity())!, params, rows: list.data, info: pageInfo(params, list.total), q: String(params.filter.q ?? '') };
-	});
+	const page = computed(async () => users(url.search, DEFAULTS));
 	const current = () => readParams(url.search, DEFAULTS);
 	const sortBy = (field: string) => {
 		const p = current();

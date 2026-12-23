@@ -2,11 +2,8 @@
 // and the aside (edit, status, personal info, background, tags, tasks, delete).
 import { computed, state } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
-import { AddTask } from '../../../components/add-task.tsrx';
 import { Avatar } from '../../../components/avatar.tsrx';
 import { InfinitePagination } from '../../../components/infinite-pagination.tsrx';
-import { PencilIcon } from '../../../components/icons/pencil.tsrx';
-import { PlusIcon } from '../../../components/icons/plus.tsrx';
 import { SaveIcon } from '../../../components/icons/save.tsrx';
 import { ContactAside } from '../../../components/contacts/contact-aside.tsrx';
 import { Layout } from '../../../components/layout.tsrx';
@@ -14,36 +11,28 @@ import { MobileContactShow } from '../../../components/mobile/contact-show.tsrx'
 import { MobileLayout } from '../../../components/mobile/layout.tsrx';
 import { NoteItem } from '../../../components/note-item.tsrx';
 import { SelectField } from '../../../components/select-field.tsrx';
-import { TasksByDueDate } from '../../../components/tasks-by-due-date.tsrx';
-import { contactPage } from '../../../lib/contact-show.ts';
-import { create, identity, isMobile, update } from '../../../lib/data.ts';
+import { contact } from '../../../server/pages.ts';
+import { create, update } from '../../../lib/data.ts';
 import { deleted } from '../../../lib/deleted.ts';
-import { activeSales } from '../../../lib/sales.ts';
 import { field, fromLocalInput, toLocalInput } from '../../../lib/forms.ts';
 import { notify, notifyInvalid } from '../../../lib/notify.ts';
 import { trackContact } from '../../../lib/recent-contacts.ts';
-import { detached, refresh } from '../../../lib/refresh.ts';
-import { placePopup } from '../../../lib/behaviors.ts';
 import { DATE, growNote, NOTE_TEXTAREA, SEP } from '../../../lib/notes-ui.ts';
-import { button, card, cardContent, menu, textarea, input } from '../../../lib/ui.ts';
-import { contactAhead } from '../../../lib/ahead.ts';
+import { button, card, cardContent, textarea, input } from '../../../lib/ui.ts';
 import { listAddress } from '../../../lib/list-memory.ts';
 
 
 export default function ContactShow({ url, params }: PageProps<{ id: string }>) @{
-	const page = computed(async () => {
-		const [me, mobile] = await Promise.all([identity(), isMobile()]);
-		void contactAhead(Number(params.id));
-		const [view, sales] = await Promise.all([contactPage(Number(params.id), me!.id), mobile ? activeSales() : Promise.resolve([])]);
-		return { me: me!, mobile, sales, view };
-	});
+	const page = computed(async () => contact(Number(params.id)));
+	let gone = state<number[]>([]);
+	const notes = computed(() => page.view.notes.filter((note) => !gone.includes(note.id)));
 	let options = state(false);
 	let noteDate = state(toLocalInput(new Date()));
 	let noteMissing = state(false);
 	let saving = state(false);
 	const contactId = Number(params.id);
 
-	const addNote = (event: SubmitEvent) => {
+	const addNote = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
@@ -53,25 +42,20 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 			return;
 		}
 		saving = true;
-		detached(async () => {
-			try {
-				const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
-				const status = field(form, 'status') || null;
-				await create('contact_notes', { contact_id: contactId, text, date, status, sales_id: page.me.id, attachments: [] });
-				form.reset();
-				notify('resources.notes.added');
-				// The note first: a save under way makes the router ask for the page a second time.
-				await refresh();
-				await update('contacts', contactId, { last_seen: date, ...(status ? { status } : {}) });
-				await refresh();
-			} finally {
-				saving = false;
-			}
-		});
+		try {
+			const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
+			const status = field(form, 'status') || null;
+			await create('contact_notes', { contact_id: contactId, text, date, status, sales_id: page.me.id, attachments: [] });
+			form.reset();
+			notify('resources.notes.added');
+			await update('contacts', contactId, { last_seen: date, ...(status ? { status } : {}) });
+		} finally {
+			saving = false;
+		}
 	};
 	const deleteNote = (id: number) => {
-		deleted('contact_notes', [id], { message: 'resources.notes.deleted' });
-		void refresh();
+		gone = [...gone, id];
+		deleted('contact_notes', [id], { message: 'resources.notes.deleted', undo: () => (gone = gone.filter((one) => one !== id)) });
 	};
 	const deleteContact = () => {
 		deleted('contacts', [contactId], { list: '/contacts' });
@@ -81,7 +65,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 	@try {
 		@if (page.mobile) {
 			<MobileLayout path={url.pathname} meId={page.me.id} sales={page.sales} contactId={page.view.contact.id} contactName={page.view.name}>
-				<MobileContactShow contactId={page.view.contact.id} meId={page.me.id} search={url.search} name={page.view.name} first={page.view.first} last={page.view.last} avatarSrc={page.view.avatarSrc} position={page.view.position} hasCompany={page.view.hasCompany} companyId={page.view.companyId} companyName={page.view.companyName} companyLogo={page.view.companyLogo} companyInitial={page.view.companyInitial} taskCount={page.view.taskCount} notes={page.view.mobileNotes} view={page.view} sales={page.sales} />
+				<MobileContactShow tasks={page.tasks} contactId={page.view.contact.id} meId={page.me.id} search={url.search} name={page.view.name} first={page.view.first} last={page.view.last} avatarSrc={page.view.avatarSrc} position={page.view.position} hasCompany={page.view.hasCompany} companyId={page.view.companyId} companyName={page.view.companyName} companyLogo={page.view.companyLogo} companyInitial={page.view.companyInitial} taskCount={page.view.taskCount} notes={page.view.mobileNotes} view={page.view} sales={page.sales} />
 			</MobileLayout>
 		} @else {
 			<Layout path={url.pathname} me={page.me}>
@@ -145,7 +129,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 										</div>
 									</form>
 									<div class="mt-4 space-y-4" onNotedelete={(event: Event) => deleteNote((event as CustomEvent<number>).detail)}>
-										@for (const note of page.view.notes; key note.id) {
+										@for (const note of notes; key note.id) {
 											<div class="space-y-4">
 												@if (!note.first) {
 													<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>

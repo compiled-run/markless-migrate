@@ -7,13 +7,13 @@ import { SquareCheckBigIcon } from '../icons/square-check-big.tsrx';
 import { TrendingUpIcon } from '../icons/trending-up.tsrx';
 import { AddTask } from '../add-task.tsrx';
 import { DealsChartBox } from './deals-chart.tsrx';
-import { TasksByDueDate } from '../tasks-by-due-date.tsrx';
-import { dealsChart } from '../../lib/deals.ts';
+import { TaskList } from '../task-list.tsrx';
+import { chart as loadChart } from '../../server/pages.ts';
 import type { Labeled } from '../../lib/config.ts';
 import { button, card } from '../../lib/ui.ts';
 
 export function DealsChart() @{
-	const chart = computed(async () => dealsChart());
+	const chart = computed(async () => loadChart());
 
 	<div class="flex flex-col">
 		<div class="flex items-center mb-4">
@@ -61,7 +61,7 @@ export function UpcomingTasks({ meId, taskTypes }: { meId: number; taskTypes: La
 		</div>
 		<div data-slot="card" data-size="default" class={card('p-4 mb-2')}>
 			<div class="flex flex-col gap-4">
-				<TasksByDueDate saleId={meId} contactId={null} perPage={5} empty="Tasks added to your contacts will appear here." />
+				<TaskList saleId={meId} contactId={null} perPage={5} empty="Tasks added to your contacts will appear here." />
 			</div>
 		</div>
 		<AddTask meId={meId} taskTypes={taskTypes} pickContact={true} />

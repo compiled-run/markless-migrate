@@ -1,7 +1,6 @@
 // acrm/tags/TagDialog.tsx with TagForm.tsx and RoundButton.tsx: a tag's name and one of ten colours, for a new tag
 // (TagCreateModal) or an existing one (TagEditModal). Opened by `opentag` on [data-tag-dialog] ({ id, name, color }, or
 // nothing for a new tag); it saves the tag, then tells its page with `tagsaved` ({ id, created }).
-import { detached } from '../lib/refresh.ts';
 import { state } from '@markless/core';
 import { closestHome } from '../lib/popups.ts';
 import { SaveIcon } from './icons/save.tsrx';
@@ -32,7 +31,7 @@ export function TagDialog() @{
 		const chosen = (event.target as Element).closest<HTMLElement>('[data-color]')?.dataset.color;
 		if (chosen) color = chosen;
 	};
-	const save = (event: SubmitEvent) => {
+	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const data = { name: field(form, 'tag_name').trim(), color };
@@ -40,16 +39,14 @@ export function TagDialog() @{
 		const host = closestHome(form, '[data-tag-dialog]')!;
 		const known = id;
 		saving = true;
-		detached(async () => {
-			try {
-				const saved = known === null ? await createTag(data.name, data.color) : known;
-				if (known !== null) await update('tags', known, data);
-				open = false;
-				host.dispatchEvent(new CustomEvent('tagsaved', { bubbles: true, detail: { id: saved, created: known === null } }));
-			} finally {
-				saving = false;
-			}
-		});
+		try {
+			const saved = known === null ? await createTag(data.name, data.color) : known;
+			if (known !== null) await update('tags', known, data);
+			open = false;
+			host.dispatchEvent(new CustomEvent('tagsaved', { bubbles: true, detail: { id: saved, created: known === null } }));
+		} finally {
+			saving = false;
+		}
 	};
 
 	<span style="display: contents;" data-tag-dialog="" onOpentag={show}>

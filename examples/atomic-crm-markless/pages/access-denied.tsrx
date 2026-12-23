@@ -5,14 +5,10 @@ import type { PageProps } from '@markless/router';
 import { LockIcon } from '../components/icons/lock.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { MobileLayout } from '../components/mobile/layout.tsrx';
-import { identity, isMobile } from '../lib/data.ts';
-import { activeSales } from '../lib/sales.ts';
+import { frame } from '../server/pages.ts';
 
 export default function AccessDenied({ url }: PageProps) @{
-	const page = computed(async () => {
-		const [me, mobile] = await Promise.all([identity(), isMobile()]);
-		return { me: me!, mobile, sales: mobile ? await activeSales() : [] };
-	});
+	const page = computed(async () => frame());
 
 	@try {
 		@if (page.mobile) {

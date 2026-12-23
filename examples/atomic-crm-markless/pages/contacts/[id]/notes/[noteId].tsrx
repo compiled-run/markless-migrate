@@ -12,47 +12,16 @@ import { SearchXIcon } from '../../../../components/icons/search-x.tsrx';
 import { NoteEditDrawer } from '../../../../components/mobile/edit-drawer.tsrx';
 import { MobileHeader } from '../../../../components/mobile/header.tsrx';
 import { MobileLayout } from '../../../../components/mobile/layout.tsrx';
-import { NOTE_STATUSES } from '../../../../lib/config.ts';
 import { NoteBlocks } from '../../../../components/note-blocks.tsrx';
-import { noteBlocks } from '../../../../lib/note-blocks.ts';
-import { paragraphs, richText } from '../../../../lib/markdown.ts';
-import { hexToRgb } from '../../../../lib/contacts.ts';
-import { getOne, identity, isMobile } from '../../../../lib/data.ts';
-import { formatRelativeDate } from '../../../../lib/dates.ts';
+import { paragraphs } from '../../../../lib/markdown.ts';
 import { MARKDOWN } from '../../../../lib/notes-ui.ts';
-import { activeSales } from '../../../../lib/sales.ts';
 import { button, cn } from '../../../../lib/ui.ts';
+import { note } from '../../../../server/pages.ts';
 
 const TEXT = cn(MARKDOWN, 'text-sm');
 
-async function notePage(contactId: number, noteId: number, meId: number) {
-	const [note, contact] = await Promise.all([getOne('contact_notes', noteId), getOne('contacts', contactId)]);
-	const sale = note.sales_id != null && note.sales_id !== meId ? await getOne('sales', note.sales_id).catch(() => null) : null;
-	const blocks = (await noteBlocks([note.text]))(note.text);
-	const status = NOTE_STATUSES.find((s) => s.value === note.status);
-	return {
-		id: noteId,
-		text: (note.text ?? '') as string,
-		editTitle: `Edit note for ${contact.first_name} ${contact.last_name}`,
-		title: `Note for ${contact.first_name} ${contact.last_name}`,
-		who: note.sales_id === meId ? 'Me' : sale ? `${sale.first_name} ${sale.last_name}` : '',
-		hasStatus: Boolean(status),
-		statusLabel: status?.label ?? '',
-		statusColor: status ? `background-color: ${hexToRgb(status.color)};` : '',
-		date: formatRelativeDate(note.date),
-		paragraphs: blocks ? [] : paragraphs(note.text),
-		blocks,
-		rich: blocks ? '' : richText(note.text),
-	};
-}
-
 export default function NoteShow({ url, params }: PageProps<{ id: string; noteId: string }>) @{
-	const page = computed(async () => {
-		const [me, mobile] = await Promise.all([identity(), isMobile()]);
-		if (!mobile) return { me: me!, mobile, sales: [], contactId: Number(params.id), note: null, edit: { id: 0, text: '', title: '' } };
-		const [note, sales] = await Promise.all([notePage(Number(params.id), Number(params.noteId), me!.id), activeSales()]);
-		return { me: me!, mobile, sales, contactId: Number(params.id), note, edit: { id: note.id, text: note.text, title: note.editTitle } };
-	});
+	const page = computed(async () => note(Number(params.id), Number(params.noteId)));
 
 	let editing = state(false);
 

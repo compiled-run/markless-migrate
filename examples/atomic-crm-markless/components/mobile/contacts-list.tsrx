@@ -12,7 +12,7 @@ import { FunnelIcon } from '../icons/funnel.tsrx';
 import { PlusIcon } from '../icons/plus.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { MobileHeader } from './header.tsrx';
-import { loadMore, markFilterSheet, reopenFilterSheet } from '../../lib/behaviors.ts';
+import { markFilterSheet, reopenFilterSheet } from '../../lib/behaviors.ts';
 import { CONTACT_DEFAULTS, type ContactRow, type FilterButton } from '../../lib/contacts.ts';
 import { goTo, readParams, toggled } from '../../lib/list-params.ts';
 import { badge, button, cn, sheet } from '../../lib/ui.ts';

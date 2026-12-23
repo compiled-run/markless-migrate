@@ -1,6 +1,7 @@
 // /contacts: acrm/contacts/ContactList.tsx (desktop). The list follows its address (filter, sort, page, perPage):
 // a filter, a sort or a page navigates, and the server renders the rows. Rows can be selected for the bulk tag,
 // export and delete actions.
+import { readAgain } from '../../lib/again.ts';
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { InBrowser } from '../../components/in-browser.tsrx';
@@ -20,19 +21,18 @@ import { Pagination } from '../../components/pagination.tsrx';
 import { MobileContactFilterSheet, MobileContactsList } from '../../components/mobile/contacts-list.tsrx';
 import { MobileLayout } from '../../components/mobile/layout.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
-import { contactsPage, CONTACT_DEFAULTS } from '../../lib/contacts.ts';
-import { getList, identity, isMobile } from '../../lib/data.ts';
+import { CONTACT_DEFAULTS } from '../../lib/contacts.ts';
+import { getList } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
 import { exportList, exportTicked } from '../../lib/export.ts';
-import { activeSales } from '../../lib/sales.ts';
 import { goTo, paramsSearch, readParams, toggled } from '../../lib/list-params.ts';
 import { badge, button, card, cn, input, menu } from '../../lib/ui.ts';
-import { refresh } from '../../lib/refresh.ts';
 import { applyTag, createTag, TAG_COLORS } from '../../lib/tags.ts';
 import { hexToRgb } from '../../lib/contacts.ts';
 import { keepSelected, restoreSelection } from '../../lib/list-memory.ts';
 import { ListEmpty } from '../../components/list-empty.tsrx';
 import { focusSoon } from '../../lib/popups.ts';
+import { contacts } from '../../server/pages.ts';
 
 const TOGGLE = 'cursor-pointer flex flex-row items-center justify-between gap-2 px-2.5 w-full w-auto md:w-full justify-between h-10 md:h-8';
 const toggleClass = (active: boolean, extra = '') => button(active ? 'secondary' : 'ghost', 'sm', cn(TOGGLE, extra));
@@ -49,13 +49,9 @@ function withoutSearch(search: string): string {
 }
 
 export default function Contacts({ url }: PageProps) @{
-	const page = computed(async () => {
-		const [me, mobile] = await Promise.all([identity(), isMobile()]);
-		// The mobile list has no name search (ContactListLayoutMobile drops a `q` set elsewhere)
-		const search = mobile ? withoutSearch(url.search) : url.search;
-		const [list, sales] = await Promise.all([contactsPage(search, me!.id), mobile ? activeSales() : Promise.resolve([])]);
-		return { me: me!, mobile, sales, list };
-	});
+	const page = computed(async () => contacts(url.search));
+	let gone = state<number[]>([]);
+	const rows = computed(() => page.list.rows.filter((row) => !gone.includes(row.id)));
 	let selected = state<number[]>([]);
 	let allSelected = state(false);
 	/** The row ticked or unticked last. */
@@ -84,7 +80,6 @@ export default function Contacts({ url }: PageProps) @{
 			closeTag();
 			select([]);
 			setAll(false);
-			await refresh();
 		} finally {
 			tagBusy = false;
 		}
@@ -146,17 +141,23 @@ export default function Contacts({ url }: PageProps) @{
 		allSelected = true;
 	};
 	const deleteSelected = () => {
-		deleted('contacts', selected);
+		const ids = [...selected];
+		deleted('contacts', ids, { undo: () => {
+			gone = gone.filter((id) => !ids.includes(id));
+			void readAgain();
+		} });
+		gone = [...gone, ...ids];
 		select([]);
 		setAll(false);
-		void refresh();
+		// What comes after them on the list.
+		void readAgain();
 	};
 
 	@try {
 		@if (page.mobile) {
 			<>
 				<MobileLayout path={url.pathname} meId={page.me.id} sales={page.sales} contactId={0} contactName="">
-					<MobileContactsList rows={page.list.rows} hasNext={page.list.hasNext} perPage={page.list.params.perPage} activeCount={page.list.activeCount} activeFilters={page.list.activeFilters} lastSeen={page.list.lastSeen} statuses={page.list.statuses} tags={page.list.tags} withTasks={page.list.withTasks} managers={page.list.managers} admin={page.me.administrator} />
+					<MobileContactsList rows={rows} hasNext={page.list.hasNext} perPage={page.list.params.perPage} activeCount={page.list.activeCount} activeFilters={page.list.activeFilters} lastSeen={page.list.lastSeen} statuses={page.list.statuses} tags={page.list.tags} withTasks={page.list.withTasks} managers={page.list.managers} admin={page.me.administrator} />
 				</MobileLayout>
 				<MobileContactFilterSheet lastSeen={page.list.lastSeen} statuses={page.list.statuses} tags={page.list.tags} withTasks={page.list.withTasks} managers={page.list.managers} admin={page.me.administrator} />
 			</>
@@ -193,7 +194,7 @@ export default function Contacts({ url }: PageProps) @{
 						<div class="w-full flex flex-col gap-4">
 							<div data-slot="card" data-size="default" class={card('py-0')}>
 								<div class="md:divide-y" data-list-rows="" onRowselect={onSelect} onSelectionload={(event: Event) => (selected = (event as CustomEvent<number[]>).detail)} attach={restoreSelection}>
-									@for (const row of page.list.rows; key row.id) {
+									@for (const row of rows; key row.id) {
 										<div class="flex flex-row items-center pl-2 pr-4 py-2 hover:bg-muted transition-colors first:rounded-t-xl last:rounded-b-xl">
 											<RowCheckbox id={row.id} />
 											<a class="flex-1 flex flex-row gap-4 items-center" href={`/contacts/${row.id}/show`}>
@@ -228,7 +229,7 @@ export default function Contacts({ url }: PageProps) @{
 											</a>
 										</div>
 									}
-									@if (!page.list.rows.length) {
+									@if (!rows.length) {
 										<div class="p-4">
 											<div class="text-muted-foreground">No contacts found</div>
 										</div>

@@ -1,7 +1,6 @@
 // ra-core's RestoreScrollPosition (Resource.tsx) around every list: how far a list was scrolled is kept under its key in
 // localStorage, and a list come back to from a link or with the browser's back goes there once. After
 // a save (ra-core's redirect) it starts at the top. The deals board stays under its dialogs: they are the same list.
-import { redrawing } from './refresh.ts';
 
 const listOf = (path: string) => /^\/(?:(contacts|companies|sales)$|(deals)(?:\/|$))/.exec(path)?.slice(1).find(Boolean);
 
@@ -14,7 +13,7 @@ let waiting: ReturnType<typeof setTimeout> | undefined;
 export const scrollMemory = (_el: HTMLElement) => {
 	const here = listOf(location.pathname);
 	const key = `RaStoreCRM.${here}.list.scrollPosition`;
-	const entered = (here ?? location.pathname) !== page && !redrawing();
+	const entered = (here ?? location.pathname) !== page;
 	page = here ?? location.pathname;
 	// A document starts without its rows in the original: there is nothing to scroll to yet, and the place is forgotten.
 	if (entered && here && arrived === 'document') localStorage.removeItem(key);
@@ -29,7 +28,7 @@ export const scrollMemory = (_el: HTMLElement) => {
 	}
 	if (entered) arrived = 'redirect';
 	const scrolled = () => {
-		if (!here || redrawing()) return;
+		if (!here) return;
 		clearTimeout(waiting);
 		waiting = setTimeout(() => listOf(location.pathname) === here && localStorage.setItem(key, String(scrollY)), 250);
 	};

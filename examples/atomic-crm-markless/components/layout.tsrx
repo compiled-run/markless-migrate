@@ -1,16 +1,15 @@
 // acrm/layout/Layout.tsx and Header.tsx (desktop): the header with the logo, the four tabs, global search, the theme
 // menu, refresh and the user menu, then the page in <main>, then the notifications.
 import type { Children } from '@markless/core';
+import { readAgain } from '../lib/again.ts';
 import { state } from '@markless/core';
 import { loadingSign } from '../lib/loading.ts';
-import { refresh } from '../lib/refresh.ts';
 import { navigate } from '@markless/router';
 import { Avatar } from './avatar.tsrx';
 import { Brand } from './brand.tsrx';
 import { GlobalSearch, SearchDialog } from './global-search.tsrx';
 import { CheckIcon } from './icons/check.tsrx';
 import { FileTextIcon } from './icons/file-text.tsrx';
-import { ImportIcon } from './icons/import.tsrx';
 import { LogOutIcon } from './icons/log-out.tsrx';
 import { MoonIcon } from './icons/moon.tsrx';
 import { RotateCwIcon } from './icons/rotate-cw.tsrx';
@@ -80,7 +79,7 @@ export function Layout({ path, me, children }: { path: string; me: Identity; chi
 								<span class="sr-only">Toggle theme</span>
 							</button>
 							<span aria-owns={themeOpen ? 'portal-theme' : undefined} style={OWNS}></span>
-							<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'icon', 'hidden sm:inline-flex')} attach={loadingSign} onClick={() => void refresh()}>
+							<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'icon', 'hidden sm:inline-flex')} attach={loadingSign} onClick={() => void readAgain()}>
 								<RotateCwIcon />
 							</button>
 							<button type="button" tabindex="0" data-slot="dropdown-menu-trigger" aria-haspopup="menu" aria-expanded={userOpen ? 'true' : 'false'} data-popup-open={userOpen ? '' : undefined} id="base-ui-_r_d_" class={button('ghost', 'default', 'relative h-8 w-8 ml-2 rounded-full')} onClick={() => {

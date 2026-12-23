@@ -2,7 +2,7 @@
 // (ContactShow.tsx): ContactPersonalInfo.tsx, ContactBackgroundInfo.tsx, TagsListEdit.tsx with tags/TagChip.tsx, and the
 // phone's own status control (ContactStatusSelector on a phone: a native select under the kit's trigger).
 // The rows' clicks are read off `data-*` attributes: where the browser draws them they do not get their item (LOG M28).
-import { state } from '@markless/core';
+import { computed, state } from '@markless/core';
 import { SquarePenIcon } from '../icons/square-pen.tsrx';
 import { GenderIcon } from '../gender-icon.tsrx';
 import { LinkedinIcon } from '../icons/linkedin.tsrx';
@@ -12,7 +12,6 @@ import { placePopup } from '../../lib/behaviors.ts';
 import { hexToRgb } from '../../lib/contacts.ts';
 import type { contactPage } from '../../lib/contact-show.ts';
 import { update } from '../../lib/data.ts';
-import { detached, refresh } from '../../lib/refresh.ts';
 import { badge, button, menu } from '../../lib/ui.ts';
 
 export type ContactView = Awaited<ReturnType<typeof contactPage>>;
@@ -87,33 +86,41 @@ export function ContactBackgroundInfo({ view }: { view: ContactView }) @{
 
 export function ContactTags({ view }: { view: ContactView }) @{
 	let tagMenu = state(false);
-	const save = (tags: (of: number[]) => number[]) =>
-		detached(async () => {
-			await update('contacts', view.contact.id, { tags: tags(view.contact.tags as number[]) });
-			await refresh();
-		});
+	/** The contact's tags as chosen here, until they are loaded with it. */
+	let chosen = state<number[] | null>(null);
+	const all = computed(() => [...view.tags, ...view.otherTags].sort((a, b) => a.name.localeCompare(b.name)));
+	const ids = computed(() => chosen ?? view.tags.map((tag) => tag.id));
+	const tags = computed(() => all.filter((tag) => ids.includes(tag.id)));
+	const others = computed(() => all.filter((tag) => !ids.includes(tag.id)));
+	const save = async (next: number[]) => {
+		chosen = next;
+		try {
+			await update('contacts', view.contact.id, { tags: next });
+		} finally {
+			chosen = null;
+		}
+	};
 	const chip = (event: MouseEvent) => {
 		const el = (event.target as Element).closest<HTMLElement>('[data-tag]');
 		if (!el) return;
 		const id = Number(el.dataset.tag);
-		if ((event.target as Element).closest('[data-unlink]')) save((of) => of.filter((t) => t !== id));
+		if ((event.target as Element).closest('[data-unlink]')) return save(ids.filter((t) => t !== id));
 		else document.querySelector('[data-tag-dialog]')?.dispatchEvent(new CustomEvent('opentag', { detail: { id, name: el.dataset.tagName, color: el.dataset.tagColor } }));
 	};
 	const add = (event: MouseEvent) => {
 		const id = Number((event.target as Element).closest<HTMLElement>('[data-add]')?.dataset.add);
 		if (!id) return;
 		tagMenu = false;
-		save((of) => [...of, id]);
+		return save([...ids, id]);
 	};
 	const saved = (event: Event) => {
 		const { id, created } = (event as CustomEvent<{ id: number; created: boolean }>).detail;
-		if (created) save((of) => [...of, id]);
-		else void refresh();
+		if (created) return save([...ids, id]);
 	};
 
 	<span style="display: contents;" onTagsaved={saved}>
 		<div class="flex flex-wrap gap-2" onClick={chip}>
-			@for (const tag of view.tags; key tag.id) {
+			@for (const tag of tags; key tag.id) {
 				<div>
 					<div class="text-black inline-flex items-center gap-1 px-4 md:px-2 py-2 md:py-1 text-sm md:text-xs rounded-md cursor-pointer hover:opacity-80 transition-opacity" style={tag.style} data-tag={String(tag.id)} data-tag-name={tag.name} data-tag-color={tag.color}>
 						{tag.name}
@@ -140,7 +147,7 @@ export function ContactTags({ view }: { view: ContactView }) @{
 				<div role="presentation" class="isolate z-50 outline-none" id="add-tag-pos">
 					<div data-side="bottom" data-align="center" data-open="" tabindex="-1" role="menu" aria-labelledby="add-tag-trigger" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (tagMenu = false)}>
 						<div role="presentation" onClick={add}>
-						@for (const tag of view.otherTags; key tag.id) {
+						@for (const tag of others; key tag.id) {
 							<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} data-add={String(tag.id)}>
 								<span data-slot="badge" data-variant="secondary" class={badge('secondary', 'text-sm md:text-xs font-normal text-black')} style={tag.style}>{tag.name}</span>
 							</div>
@@ -169,19 +176,16 @@ export function ContactStatusSelect({ view }: { view: ContactView }) @{
 	let value = state(view.statusValue);
 	// State, not the prop: after the page is read again a change finds it gone (LOG M28).
 	let choices = state(view.noteStatuses);
-	const change = (event: Event) => {
+	const change = async (event: Event) => {
 		const was = value;
 		const next = (event.target as HTMLSelectElement).value;
 		value = next;
-		detached(async () => {
-			try {
-				await update('contacts', view.contact.id, { status: next || null });
-			} catch (error) {
-				value = was;
-				throw error;
-			}
-			await refresh();
-		});
+		try {
+			await update('contacts', view.contact.id, { status: next || null });
+		} catch (error) {
+			value = was;
+			throw error;
+		}
 	};
 
 	<div class="[&_button]:w-auto">

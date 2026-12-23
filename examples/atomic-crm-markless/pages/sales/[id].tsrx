@@ -3,17 +3,14 @@ import { computed } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { Layout } from '../../components/layout.tsrx';
 import { SalesForm } from '../../components/sales-form.tsrx';
-import { getOne, identity, salesUpdate } from '../../lib/data.ts';
+import { salesUpdate } from '../../lib/data.ts';
 import { notifySalesError } from '../../lib/my-profile.ts';
 import { notify } from '../../lib/notify.ts';
 import { listAddress } from '../../lib/list-memory.ts';
+import { user } from '../../server/pages.ts';
 
 export default function SalesEdit({ url, params }: PageProps<{ id: string }>) @{
-	const page = computed(async () => {
-		const me = (await identity())!;
-		const sale = await getOne('sales', Number(params.id));
-		return { me, sale, title: `Edit ${sale.first_name} ${sale.last_name}`, self: sale.id === me.id };
-	});
+	const page = computed(async () => user(Number(params.id)));
 	const save = async (event: Event) => {
 		try {
 			await salesUpdate(Number(params.id), (event as CustomEvent<Record<string, unknown>>).detail);

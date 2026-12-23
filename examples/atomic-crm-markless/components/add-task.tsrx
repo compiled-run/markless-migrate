@@ -11,7 +11,6 @@ import { readAhead } from '../lib/first-rows.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
 import { focusSoon } from '../lib/popups.ts';
 import { notify, notifyInvalid } from '../lib/notify.ts';
-import { detached, refresh } from '../lib/refresh.ts';
 import type { Labeled } from '../lib/config.ts';
 import { button, formLabel, textarea, input } from '../lib/ui.ts';
 
@@ -39,7 +38,7 @@ export function AddTask({ meId, taskTypes, pickContact }: { meId: number; taskTy
 		if (!contactId) readAhead();
 		focusSoon('#add-task-form textarea');
 	};
-	const save = (event: SubmitEvent) => {
+	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
@@ -53,17 +52,14 @@ export function AddTask({ meId, taskTypes, pickContact }: { meId: number; taskTy
 			return;
 		}
 		saving = true;
-		detached(async () => {
-			try {
-				const task = await create('tasks', { text, due_date: dueDate, type: field(form, 'type') || 'none', contact_id: contact, sales_id: meId });
-				open = false;
-				await update('contacts', task.contact_id, { last_seen: new Date().toISOString() });
-				notify('resources.tasks.added');
-				await refresh();
-			} finally {
-				saving = false;
-			}
-		});
+		try {
+			const task = await create('tasks', { text, due_date: dueDate, type: field(form, 'type') || 'none', contact_id: contact, sales_id: meId });
+			open = false;
+			await update('contacts', task.contact_id, { last_seen: new Date().toISOString() });
+			notify('resources.tasks.added');
+		} finally {
+			saving = false;
+		}
 	};
 
 	<div data-task-creator="" style="display: contents;" onOpentask={show}>

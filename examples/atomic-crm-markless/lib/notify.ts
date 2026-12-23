@@ -12,7 +12,7 @@ export interface Toast {
 
 interface Pending {
 	commit?: () => Promise<unknown> | void;
-	undo?: () => void;
+	undo?: () => Promise<unknown> | void;
 }
 
 let next = 1;
@@ -33,7 +33,7 @@ function guardLeaving(): void {
 /** The Toaster listens for this event on its own element (components/toaster.tsrx). */
 export const TOAST_EVENT = 'atomictoast';
 
-export function notify(message: string, options: { type?: ToastType; messageArgs?: Record<string, unknown>; undoable?: boolean; commit?: () => Promise<unknown> | void; undo?: () => void } = {}): number {
+export function notify(message: string, options: { type?: ToastType; messageArgs?: Record<string, unknown>; undoable?: boolean; commit?: () => Promise<unknown> | void; undo?: () => Promise<unknown> | void } = {}): number {
 	const id = next++;
 	if (options.commit || options.undo) pending.set(id, { commit: options.commit, undo: options.undo });
 	guardLeaving();
@@ -73,12 +73,12 @@ export async function settle(id: number): Promise<void> {
 	await p?.commit?.();
 }
 
-export function undo(id: number): void {
+export function undo(id: number): Promise<unknown> | void {
 	live.delete(id);
 	const p = pending.get(id);
 	pending.delete(id);
 	guardLeaving();
-	p?.undo?.();
+	return p?.undo?.();
 }
 
 /** What had the focus before a message's button took it: it has it back once the message is gone, as sonner does. */

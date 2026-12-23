@@ -1,9 +1,9 @@
-// ra-core's undoable delete: the record is gone from the page at once, "Element deleted" offers Undo, and the server is
-// told when that message goes. Meanwhile a cookie names what is gone, and the server leaves it out of what this browser
-// reads (server/gone.ts), so every page and its counts are drawn without it.
+// ra-core's undoable delete: "Element deleted" offers Undo, and the server is told when that message goes. What was loaded has the
+// record until then: the component that shows it lays the deletion over it (`undo` takes that away again), and a cookie names what
+// is gone, so that the server leaves it out of what this browser loads meanwhile (server/gone.ts).
+import { readAgain } from './again.ts';
 import { removeMany } from './data.ts';
 import { notify } from './notify.ts';
-import { refresh } from './refresh.ts';
 
 const COOKIE = 'atomic_gone';
 /** Longer than any message stays; a browser closed meanwhile has the record back. */
@@ -17,19 +17,14 @@ function write(): void {
 	document.cookie = value && value.length < LONGEST ? `${COOKIE}=${value};path=/;max-age=${SECONDS};samesite=lax` : `${COOKIE}=;path=/;max-age=0`;
 }
 
-/**
- * Deletes `ids` once their message goes. A page that stays calls `refresh` after it. `list`: the list the visitor is sent to
- * instead, which still shows them, as the original's (it reads them afresh), and is read again once they are deleted.
- */
-export function deleted(resource: string, ids: readonly number[], options: { message?: string; list?: string } = {}): void {
+/** Deletes `ids` once their message goes. `list`: the list the visitor is sent to instead, which still shows them, as the
+ * original's (it reads them afresh), and is read again once they are deleted. */
+export function deleted(resource: string, ids: readonly number[], options: { message?: string; list?: string; undo?: () => void } = {}): void {
 	const mine = {};
 	const release = () => {
 		held.delete(mine);
 		write();
 	};
-	// Off the page now, not when it is drawn again without it.
-	if (/_notes$/.test(resource)) for (const id of ids) document.querySelector<HTMLElement>(`[data-note="${id}"]`)?.parentElement?.setAttribute('hidden', '');
-	if (resource === 'tasks') for (const id of ids) document.getElementById(`checkbox-list-label-${id}`)?.parentElement?.parentElement?.setAttribute('hidden', '');
 	if (!options.list) held.set(mine, `${resource}.${ids.join('.')}`);
 	write();
 	notify(options.message ?? 'ra.notification.deleted', {
@@ -41,12 +36,11 @@ export function deleted(resource: string, ids: readonly number[], options: { mes
 			} finally {
 				release();
 			}
-			if (options.list === location.pathname) await refresh();
+			if (options.list === location.pathname) await readAgain();
 		},
 		undo: () => {
 			release();
-			// A form being filled in would lose what is in it; it does not show the record.
-			if (!/\/(create|\d+)$/.test(location.pathname)) void refresh();
+			options.undo?.();
 		},
 	});
 }

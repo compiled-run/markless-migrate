@@ -7,18 +7,14 @@ import { ChevronLeftIcon } from '../components/icons/chevron-left.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { MobileHeader } from '../components/mobile/header.tsrx';
 import { MobileLayout } from '../components/mobile/layout.tsrx';
-import { identity, isMobile } from '../lib/data.ts';
 import { MARKDOWN } from '../lib/notes-ui.ts';
-import { activeSales } from '../lib/sales.ts';
 import { button, card, cardContent } from '../lib/ui.ts';
+import { frame } from '../server/pages.ts';
 
 const HEADER = 'group/card-header @container/card-header grid auto-rows-min items-start gap-1 rounded-t-xl px-(--card-spacing) has-data-[slot=card-action]:grid-cols-[1fr_auto] has-data-[slot=card-description]:grid-rows-[auto_auto] [.border-b]:pb-(--card-spacing)';
 
 export default function Changelog({ url }: PageProps) @{
-	const page = computed(async () => {
-		const [me, mobile] = await Promise.all([identity(), isMobile()]);
-		return { me: me!, mobile, sales: mobile ? await activeSales() : [] };
-	});
+	const page = computed(async () => frame());
 
 	@try {
 		@if (page.mobile) {

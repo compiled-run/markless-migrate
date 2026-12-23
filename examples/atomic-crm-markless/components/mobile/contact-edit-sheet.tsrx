@@ -16,7 +16,6 @@ import { DRAWER_CLOSE, DRAWER_OVERLAY, DRAWER_POPUP, DRAWER_SAVE } from '../../l
 import { listAddress } from '../../lib/list-memory.ts';
 import { notify, notifyInvalid } from '../../lib/notify.ts';
 import { pictureFromForm } from '../../lib/picture.ts';
-import { detached, refresh } from '../../lib/refresh.ts';
 import { button, menu } from '../../lib/ui.ts';
 
 const FORM_ID = 'contact-edit-sheet';
@@ -37,18 +36,15 @@ function ContactEditDrawer({ sales, meId, contact, companyName, title }: { sales
 			return;
 		}
 		saving = true;
-		detached(async () => {
-			try {
-				const avatar = await pictureFromForm(form, 'avatar');
-				await update('contacts', id, avatar === undefined ? record : { ...record, avatar });
-				close();
-				await refresh();
-			} catch (error) {
-				notify((error as Error).message || 'ra.notification.http_error', { type: 'error' });
-			} finally {
-				saving = false;
-			}
-		});
+		try {
+			const avatar = await pictureFromForm(form, 'avatar');
+			await update('contacts', id, avatar === undefined ? record : { ...record, avatar });
+			close();
+		} catch (error) {
+			notify((error as Error).message || 'ra.notification.http_error', { type: 'error' });
+		} finally {
+			saving = false;
+		}
 	};
 	const destroy = () => {
 		const gone = id;

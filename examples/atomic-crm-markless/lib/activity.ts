@@ -22,15 +22,15 @@ export interface ActivityLine {
 	readonly companyLogo: string | null;
 	readonly hasCompany: boolean;
 	/** The mobile admin opens a contact's note on its own page and does not link deals. */
-	readonly last: boolean;
 	readonly phone: boolean;
 	readonly noteHref: string;
 }
 
 const plain = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
 
-export async function activityPage(meId: number, perPage: number, companyId?: number, phone = false) {
-	const page = await getList('activity_log', { pagination: { page: 1, perPage }, sort: { field: 'date', order: 'DESC' }, filter: companyId ? { company_id: companyId } : {} });
+/** `at`: which `perPage` of them, from 1. */
+export async function activityPage(meId: number, perPage: number, companyId?: number, phone = false, at = 1) {
+	const page = await getList('activity_log', { pagination: { page: at, perPage }, sort: { field: 'date', order: 'DESC' }, filter: companyId ? { company_id: companyId } : {} });
 	const rows = page.data;
 	const saleIds = [...new Set(rows.map((r) => r.sales_id).filter((id) => id != null && id !== meId))];
 	const contactIds = [...new Set(rows.flatMap((r) => (r.contact_note ? [r.contact_note.contact_id] : [])))];
@@ -68,5 +68,5 @@ export async function activityPage(meId: number, perPage: number, companyId?: nu
 			lines.push({ ...base, kind: 'deal', dealId: r.deal.id, dealName: r.deal.name });
 		}
 	}
-	return { lines: lines.map((line, i) => ({ ...line, last: i === lines.length - 1 })), total: page.total, phone, shown: perPage };
+	return { lines, total: page.total, phone };
 }

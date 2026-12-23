@@ -13,16 +13,16 @@ import { PencilIcon } from '../components/icons/pencil.tsrx';
 import { SaveIcon } from '../components/icons/save.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { SelectField } from '../components/select-field.tsrx';
-import { getOne, identity, salesUpdate, updatePassword } from '../lib/data.ts';
+import { salesUpdate, updatePassword } from '../lib/data.ts';
 import { roleOf, saveMyPicture } from '../lib/my-picture.ts';
 import { field } from '../lib/forms.ts';
 import { markEmails, notifySalesError } from '../lib/my-profile.ts';
 import { notify, notifyInvalid } from '../lib/notify.ts';
-import { detached, refresh } from '../lib/refresh.ts';
 import { emptyRows, removeRow, showRows } from '../lib/rows.ts';
 import { passFocus } from '../lib/focus.ts';
 import { button, card, cardContent, formLabel, input } from '../lib/ui.ts';
 import { copyText } from '../lib/tooltips.ts';
+import { profile } from '../server/pages.ts';
 
 const INBOUND_EMAIL = '2aff30e603e54dc3eb556bd9e03ee099@inbound.postmarkapp.com';
 const MCP_URL = 'http://127.0.0.1:54321/functions/v1/mcp';
@@ -39,12 +39,7 @@ function emailAt(sale: { secondary_emails?: string[] }, i: number): string {
 }
 
 export default function Profile({ url }: PageProps) @{
-	const page = computed(async () => {
-		const me = (await identity())!;
-		const sale = await getOne('sales', me.id);
-		const emails = ((sale.secondary_emails ?? []) as string[]).filter(Boolean);
-		return { me, sale, secondary: emails.length ? emails.join(', ') : 'None', count: emails.length };
-	});
+	const page = computed(async () => profile());
 	let editing = state(false);
 	/** Save waits for a change (react-hook-form's isDirty). */
 	let dirty = state(false);
@@ -56,21 +51,18 @@ export default function Profile({ url }: PageProps) @{
 		// One button in the original, which keeps the focus; two here, so that all of the form changes in one step.
 		passFocus('profile-edit');
 	};
-	const save = (event: SubmitEvent) => {
+	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		if (!markEmails(form)) return void notifyInvalid();
 		const secondary = SLOTS.slice(0, rows).map((s) => field(form, s.name).trim()).filter(Boolean);
-		detached(async () => {
-			try {
-				await salesUpdate(page.me.id, { ...roleOf(page.sale), first_name: field(form, 'first_name'), last_name: field(form, 'last_name'), email: field(form, 'email'), secondary_emails: secondary });
-				editing = false;
-				notify('crm.profile.updated');
-				await refresh();
-			} catch (error) {
-				notifySalesError(error);
-			}
-		});
+		try {
+			await salesUpdate(page.me.id, { ...roleOf(page.sale), first_name: field(form, 'first_name'), last_name: field(form, 'last_name'), email: field(form, 'email'), secondary_emails: secondary });
+			editing = false;
+			notify('crm.profile.updated');
+		} catch (error) {
+			notifySalesError(error);
+		}
 	};
 	const changePassword = async () => {
 		try {

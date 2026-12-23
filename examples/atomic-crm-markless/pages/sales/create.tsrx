@@ -3,13 +3,14 @@ import { computed } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { Layout } from '../../components/layout.tsrx';
 import { SalesForm } from '../../components/sales-form.tsrx';
-import { identity, salesCreate, type HttpError } from '../../lib/data.ts';
+import { salesCreate, type HttpError } from '../../lib/data.ts';
 import { notify } from '../../lib/notify.ts';
 import { notifySalesError } from '../../lib/my-profile.ts';
 import { listAddress } from '../../lib/list-memory.ts';
+import { me } from '../../server/pages.ts';
 
 export default function SalesCreate({ url }: PageProps) @{
-	const page = computed(async () => ({ me: (await identity())! }));
+	const page = computed(async () => ({ me: await me() }));
 	const save = async (event: Event) => {
 		try {
 			await salesCreate((event as CustomEvent<Record<string, unknown>>).detail);
