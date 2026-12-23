@@ -4,7 +4,8 @@ import { computed, state } from '@markless/core';
 import { Avatar } from './avatar.tsrx';
 import { LoaderIcon } from './icons/loader.tsrx';
 import { InfinitePagination } from './infinite-pagination.tsrx';
-import { activityPage, type ActivityLine } from '../lib/activity.ts';
+import type { ActivityLine } from '../lib/activity.ts';
+import { activity } from '../lib/data.ts';
 import { separator, skeleton } from '../lib/ui.ts';
 import { latest } from '../server/pages.ts';
 
@@ -24,7 +25,7 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 		if (loading || !rest) return;
 		loading = true;
 		try {
-			const next = await activityPage(meId, pageSize, companyId, mobile, pages + 1);
+			const next = await activity<{ lines: ActivityLine[] }>(pages + 1, pageSize, companyId, mobile);
 			older = [...older, ...next.lines];
 			pages++;
 		} finally {

@@ -803,6 +803,16 @@ in 117 to 144 ms.
 
 The phone's search and filter sheets had lost their slide in the rewrite; they have it again (466 and 265 ms, as the original's).
 
+### Found by the check of `/companies/52/show` (2026-12-23, build 014dec38's predecessor, admin and member)
+
+The check stopped at its limit of 2,400 s with 11 of 12 steps done, on a busy machine, so its counts are not final.
+
+- **"Load more activity"** read the log and then, in a second round trip, the records its lines name. It asks `GET /api/activity` now, once: 317 ms with 300 ms
+  added (about 600 before).
+- **About 20 of the administrator's failures are the checker's**: it names the user menu's button "J", from initials that are hidden beside the picture. The
+  browser gives it no name on either side. Fix on branch `check/names-without-hidden-text`.
+- Still to look at: the Search dialog's opening, the menu "Toggle theme" as Dark is chosen, the header's sign that turns.
+
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
 `tools/feel.mjs --steps` (and `--phone`) records, frame by frame, each time the text, the number of elements or the height of what

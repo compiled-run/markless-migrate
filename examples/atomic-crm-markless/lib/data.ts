@@ -158,6 +158,11 @@ export async function mergeContacts(loserId: number, winnerId: number): Promise<
 	return (await request('/api/functions/v1/merge_contacts', { method: 'POST', body: JSON.stringify({ loserId, winnerId }) })).body;
 }
 
+/** A further page of the activity log: `at` counts from 1. */
+export async function activity<Page>(at: number, count: number, companyId?: number, phone?: boolean): Promise<Page> {
+	return (await request(`/api/activity?at=${at}&count=${count}${companyId ? `&company=${companyId}` : ''}${phone ? '&phone=1' : ''}`)).body;
+}
+
 /** A note, with what adding it changes in its contact or deal. */
 export async function addNote(resource: 'contact_notes' | 'deal_notes', note: Row): Promise<Row> {
 	return (await request('/api/functions/v1/add_note', { method: 'POST', body: JSON.stringify({ resource, note }) })).body;
