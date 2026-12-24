@@ -74,6 +74,10 @@ export function armMotion(pause: boolean): void {
 		return typeof t === 'number' && Number.isFinite(t) ? t : undefined;
 	};
 	const seenAt = new Map<Animation, number>();
+	/** An outline of no style draws nothing, whatever width or colour it goes to. */
+	const undrawn = (cs: CSSStyleDeclaration, property: string) => /^outline-(width|color|offset)$/.test(property) && cs.outlineStyle === 'none';
+	// A transition cancelled before the frame after its run painted never moved on screen (a router turning transitions off on the nodes it kept).
+	const unpainted = new Set<Animation>();
 	/** Found since the last paint. */
 	const fresh: Animation[] = [];
 	const add = (a: Animation) => {
@@ -87,6 +91,7 @@ export function armMotion(pause: boolean): void {
 			const target = effect?.target;
 			if (target) {
 				const cs = getComputedStyle(target, effect.pseudoElement ?? undefined);
+				if (undrawn(cs, a.transitionProperty)) return void unpainted.add(a);
 				const list = (v: string) => v.split(',').map((x) => x.trim());
 				const props = list(cs.transitionProperty);
 				const at = props.indexOf(a.transitionProperty) >= 0 ? props.indexOf(a.transitionProperty) : props.lastIndexOf('all');
@@ -110,8 +115,6 @@ export function armMotion(pause: boolean): void {
 	// A transition that starts and ends inside one long task (an Escape handler blocking a busy runner for 300 ms) is gone before
 	// any frame can see it; its run event still names it, and its declared timing is read from the element's style.
 	const ran: { el: Element; property: string; pseudo: string; at: number; anim?: Animation; unpainted?: true }[] = [];
-	// A transition cancelled before the frame after its run painted never moved on screen (a router turning transitions off on the nodes it kept).
-	const unpainted = new Set<Animation>();
 	let paints = 0;
 	const afterPaint = new MessageChannel();
 	afterPaint.port1.onmessage = () => {
@@ -230,6 +233,7 @@ export function armMotion(pause: boolean): void {
 				if (r.unpainted || filmed.get(r.el)?.has(key)) continue;
 				filmed.set(r.el, (filmed.get(r.el) ?? new Set<string>()).add(key));
 				const cs = getComputedStyle(r.el, r.pseudo || undefined);
+				if (undrawn(cs, r.property)) continue;
 				const list = (v: string) => v.split(/,(?![^(]*\))/).map((x) => x.trim());
 				const props = list(cs.transitionProperty);
 				// A longhand runs under its shorthand's entry: border-top-color under border-color, padding-left under padding.

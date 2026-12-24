@@ -457,6 +457,26 @@ test('an animation cancelled before any frame paints it is not motion: a dialog 
 	}
 });
 
+test('an outline of no style that changes its width is not motion: it draws nothing', async () => {
+	const { armMotion } = await import('../src/check/motion.ts');
+	const motions = async (outline: string, pause: boolean) => {
+		const page = await browser.newPage({ reducedMotion: 'no-preference' });
+		try {
+			await page.goto(await serve(() => ({ body: html('<button id="go">Go</button>', `<style>#go { outline: ${outline} 3px red; transition: outline 100ms, color 100ms; } #go.on { outline-width: 1px; color: red; }</style>`).replace('</body>', `<script>document.getElementById('go').onclick = (e) => e.currentTarget.classList.add('on');</script></body>`) })));
+			await page.evaluate(armMotion, pause);
+			await page.click('#go');
+			await page.waitForTimeout(300);
+			return (await page.evaluate(() => (window as unknown as { __mmMotionRecorder: { records(): { name: string }[] } }).__mmMotionRecorder.records())).map((r) => r.name).sort();
+		} finally {
+			await page.close();
+		}
+	};
+	for (const pause of [false, true]) {
+		assert.deepEqual(await motions('none', pause), ['color']);
+		assert.deepEqual(await motions('solid', pause), ['color', 'outline-width'], 'drawn, it is');
+	}
+});
+
 test('what a poll\'s own follow-up timer changed is undone with the poll when it is held, so a page captured at another phase of it looks the same', async () => {
 	const { openPage } = await import('../src/check/browser.ts');
 	const { holdLoops } = await import('../src/check/loops.ts');
