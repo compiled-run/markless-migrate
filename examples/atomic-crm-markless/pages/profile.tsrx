@@ -1,46 +1,39 @@
-// /profile: acrm/settings/ProfilePage.tsx: the signed-in user's card (avatar, names, email, secondary emails, language)
+// /profile: acrm/settings/ProfilePage.tsx: the signed-in user's card (avatar, names, email, secondary emails)
 // with "Change password" (the reset email) and Edit, which turns the fields into inputs with Cancel and Save; then the
-// inbound email and MCP cards. Inbound email, MCP and translations are out of scope (LOG Scope): those cards show what
-// the original shows with its local settings, and the language selector lists the original's languages.
+// inbound email and MCP cards. Inbound email and MCP are out of scope (LOG Scope): those cards show what the original shows with
+// its local settings. So are translations: there is no choice of language, as in the original where it has one only.
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
+import { CopyButton } from '../components/copy-button.tsrx';
 import { ImageEditor } from '../components/image-editor.tsrx';
 import { CircleXIcon } from '../components/icons/circle-x.tsrx';
-import { CopyIcon } from '../components/icons/copy.tsrx';
 import { PencilIcon } from '../components/icons/pencil.tsrx';
 import { SaveIcon } from '../components/icons/save.tsrx';
 import { Layout } from '../components/layout.tsrx';
-import { SelectField } from '../components/select-field.tsrx';
 import { TextList } from '../components/text-list.tsrx';
 import { salesUpdate, updatePassword } from '../lib/data.ts';
 import { roleOf, saveMyPicture } from '../lib/my-picture.ts';
 import { field, rowsOf } from '../lib/forms.ts';
 import { markEmails, notifySalesError } from '../lib/my-profile.ts';
 import { notify, notifyInvalid } from '../lib/notify.ts';
-import { passFocus } from '../lib/focus.ts';
 import { button, card, cardContent, formLabel, input } from '../lib/ui.ts';
-import { copyText } from '../lib/tooltips.ts';
 import { profile } from '../server/pages.ts';
 
 const INBOUND_EMAIL = '2aff30e603e54dc3eb556bd9e03ee099@inbound.postmarkapp.com';
 const MCP_URL = 'http://127.0.0.1:54321/functions/v1/mcp';
-const LANGUAGES = [
-	{ value: 'en', label: 'English' },
-	{ value: 'fr', label: 'Français' },
-];
-const COPY = 'normal-case justify-between w-full';
 
 export default function Profile({ url }: PageProps) @{
 	const page = computed(async () => profile());
 	let editing = state(false);
-	/** Save waits for a change (react-hook-form's isDirty). */
+	/** Save waits for something that differs from what is stored (react-hook-form's isDirty): not after a change taken back. */
 	let dirty = state(false);
 	const edit = () => {
 		editing = !editing;
 		dirty = false;
-		// One button in the original, which keeps the focus; two here, so that all of the form changes in one step.
-		passFocus('profile-edit');
 	};
+	const differs = (form: HTMLFormElement, emails: string[]) =>
+		['first_name', 'last_name', 'email'].some((name) => field(form, name) !== (page.sale[name] ?? '')) || emails.join('\n') !== page.emails.join('\n') || emails.length !== page.emails.length;
+	const listEdited = (emails: string[]) => (dirty = differs(document.getElementById('profile-emails')!.closest('form')!, emails));
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
@@ -67,9 +60,10 @@ export default function Profile({ url }: PageProps) @{
 		<Layout path={url.pathname} me={page.me}>
 			<div class="max-w-lg mx-auto mt-8">
 				<form onSubmit={save} onInput={(event: InputEvent) => {
-					dirty = true;
-					markEmails((event.target as HTMLInputElement).form!, true);
-				}} onPicturechange={(event: Event) => saveMyPicture(event)}>
+					const { form } = event.target as HTMLInputElement;
+					dirty = differs(form!, rowsOf(form!, 'secondary_emails').map((row) => row.text!));
+					markEmails(form!, true);
+				}} onPicturechange={(event: Event) => saveMyPicture(event, page.sale)}>
 					<div class="space-y-4">
 						<div data-slot="card" data-size="default" class={card()}>
 							<div data-slot="card-content" class={cardContent()}>
@@ -96,7 +90,7 @@ export default function Profile({ url }: PageProps) @{
 												<label data-slot="form-label" class={formLabel()} data-error="false" for="profile-email"><span>Email</span></label>
 												<input id="profile-email" data-slot="form-control" aria-invalid="false" class={input()} name="email" value={page.sale.email ?? ''} />
 											</div>
-											<TextList id="profile-emails" name="secondary_emails" label="Secondary emails" placeholder="Email" items={page.emails} wrong="Must be a valid email" edited={() => (dirty = true)} />
+											<TextList id="profile-emails" name="secondary_emails" label="Secondary emails" placeholder="Email" items={page.emails} wrong="Must be a valid email" edited={listEdited} />
 										</>
 									} @else {
 										<>
@@ -126,31 +120,24 @@ export default function Profile({ url }: PageProps) @{
 												</div>
 										</>
 									}
-									<div class="space-y-2">
-										<p class="text-xs text-muted-foreground">Language</p>
-										<SelectField id="profile-language" name="language" text="" required={false} options={LANGUAGES} initial="en" cls="w-full" bare={true} plain={true} trigger="w-full mb-2" />
-									</div>
 								</div>
 								<div class="flex flex-row justify-end gap-2">
+									@if (!editing) {
+										<button type="button" tabindex="0" data-slot="button" class={button('outline')} onClick={changePassword}>Change password</button>
+									}
+									<button type="button" tabindex="0" data-slot="button" class={button(editing ? 'ghost' : 'outline', 'default', 'flex items-center')} onClick={edit}>
+										@if (editing) {
+											<CircleXIcon />
+										} @else {
+											<PencilIcon />
+										}
+										{editing ? 'Cancel' : 'Edit'}
+									</button>
 									@if (editing) {
-										<>
-											<button type="button" tabindex="0" data-slot="button" id="profile-edit" class={button('ghost', 'default', 'flex items-center')} onClick={edit}>
-												<CircleXIcon />
-												Cancel
-											</button>
-											<button type="submit" tabindex="0" data-slot="button" class={button('outline')} disabled={!dirty}>
-												<SaveIcon />
-												Save
-											</button>
-										</>
-									} @else {
-										<>
-											<button type="button" tabindex="0" data-slot="button" class={button('outline')} onClick={changePassword}>Change password</button>
-											<button type="button" tabindex="0" data-slot="button" id="profile-edit" class={button('outline', 'default', 'flex items-center')} onClick={edit}>
-												<PencilIcon />
-												Edit
-											</button>
-										</>
+										<button type="submit" tabindex="0" data-slot="button" class={button('outline')} disabled={!dirty}>
+											<SaveIcon />
+											Save
+										</button>
 									}
 								</div>
 							</div>
@@ -160,10 +147,7 @@ export default function Profile({ url }: PageProps) @{
 								<div class="space-y-4 justify-between">
 									<h2 class="text-xl font-semibold text-muted-foreground">Inbound email</h2>
 									<p class="text-sm text-muted-foreground">You can start sending emails to your server's inbound email address, e.g. by adding it to the Cc: field. Atomic CRM will process the emails and add notes to the corresponding contacts.</p>
-									<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Copy" class={button('ghost', 'default', COPY)} onClick={(event: MouseEvent) => copyText(event, INBOUND_EMAIL)}>
-										<span class="overflow-hidden text-ellipsis">{INBOUND_EMAIL}</span>
-										<CopyIcon cls="h-4 w-4 ml-2" /><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check h-4 w-4 ml-2" aria-hidden="true" hidden={true}><path d="M20 6 9 17l-5-5" /></svg>
-									</button>
+									<CopyButton text={INBOUND_EMAIL} />
 								</div>
 							</div>
 						</div>
@@ -172,10 +156,7 @@ export default function Profile({ url }: PageProps) @{
 								<div class="space-y-4 justify-between">
 									<h2 class="text-xl font-semibold text-muted-foreground">MCP Server</h2>
 									<p class="text-sm text-muted-foreground">Use this URL to connect your AI assistant to your CRM data via the Model Context Protocol (MCP).</p>
-									<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Copy" class={button('ghost', 'default', COPY)} onClick={(event: MouseEvent) => copyText(event, MCP_URL)}>
-										<span class="overflow-hidden text-ellipsis">{MCP_URL}</span>
-										<CopyIcon cls="h-4 w-4 ml-2" /><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check h-4 w-4 ml-2" aria-hidden="true" hidden={true}><path d="M20 6 9 17l-5-5" /></svg>
-									</button>
+									<CopyButton text={MCP_URL} />
 								</div>
 							</div>
 						</div>

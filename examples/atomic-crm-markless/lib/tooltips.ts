@@ -31,6 +31,8 @@ export const tooltips = (_el: HTMLElement) => {
 		arrow.style.left = `${center - 5}px`;
 		for (const part of [el, popup, arrow]) part.dataset.side = side;
 	};
+	/** Fading, each with its trigger: gone with it at once, as the original's, where the trigger goes meanwhile (a row's "Remove"). */
+	const fading = new Map<HTMLElement, () => void>();
 	const hide = () => {
 		if (!shown) return;
 		const { trigger, portal, words } = shown;
@@ -44,7 +46,9 @@ export const tooltips = (_el: HTMLElement) => {
 		const gone = () => {
 			words.disconnect();
 			portal.remove();
+			if (fading.get(trigger) === gone) fading.delete(trigger);
 		};
+		fading.set(trigger, gone);
 		if (running.length) void Promise.allSettled(running.map((animation) => animation.finished)).then(gone);
 		else gone();
 	};
@@ -103,6 +107,7 @@ export const tooltips = (_el: HTMLElement) => {
 	};
 	const gone = new MutationObserver(() => {
 		if (shown && !shown.trigger.isConnected) hide();
+		for (const [trigger, end] of fading) if (!trigger.isConnected) end();
 	});
 	gone.observe(document.body, { subtree: true, childList: true });
 	document.addEventListener('pointerover', over);
@@ -122,17 +127,3 @@ export const tooltips = (_el: HTMLElement) => {
 		document.removeEventListener('keydown', key, true);
 	};
 };
-
-/** Copies a text and says so for a moment (CopyPaste, CopyPasteRow): the words turn to "Copied!", the icon to a check. */
-export function copyText(event: MouseEvent, text: string): void {
-	const trigger = (event.target as Element).closest<HTMLElement>(TRIGGER)!;
-	void navigator.clipboard?.writeText(text);
-	const say = (done: boolean) => {
-		trigger.dataset.tip = done ? 'Copied!' : 'Copy';
-		const [copy, check] = trigger.querySelectorAll('svg');
-		copy?.toggleAttribute('hidden', done);
-		check?.toggleAttribute('hidden', !done);
-	};
-	say(true);
-	setTimeout(() => say(false), 1500);
-}

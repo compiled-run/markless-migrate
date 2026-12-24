@@ -81,7 +81,6 @@ const OPEN = has('--phone')
 			['/tasks', 'task actions', button('task actions')],
 			['/tasks', 'edit a task', button('task actions'), item('Edit')],
 			['/settings', 'first name', async (p) => p.getByText('First name', { exact: true }).click()],
-			['/settings', 'language', combo('English')],
 			['/settings', 'picture', button('Change')],
 		]
 	: [

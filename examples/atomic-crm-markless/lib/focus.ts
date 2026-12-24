@@ -118,15 +118,3 @@ export function holdTyped(): () => void {
 		requestAnimationFrame(look);
 	};
 }
-
-/** Gives the focus an element with this id loses, as another takes its place, to that one. */
-export function passFocus(id: string): void {
-	const had = document.getElementById(id);
-	if (!had || document.activeElement !== had) return;
-	let frames = 30;
-	const look = () => {
-		if (had.isConnected) return void (frames-- && requestAnimationFrame(look));
-		if (document.activeElement === document.body) document.getElementById(id)?.focus({ preventScroll: true });
-	};
-	requestAnimationFrame(look);
-}

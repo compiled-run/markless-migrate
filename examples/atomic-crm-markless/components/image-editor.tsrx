@@ -54,8 +54,6 @@ export function ImageEditor({ id, name, src, round, first, second, size, link, l
 	let shown = state(src);
 	/** What the dialog starts with: `fresh`, on the settings' logos, nothing until one is chosen (the original looks for a picture where only its address is). */
 	let editing = state(fresh ? '' : src);
-	// Shown and hidden, not `@if`s: in the contact drawer, itself drawn in the browser, a nested `@if` here failed at
-	// run time with `Unknown async symbol` (LOG M26).
 	let circle = state(round);
 	const change = (event: Event) => {
 		const picture = (event as CustomEvent<Picture | null>).detail ?? null;
@@ -71,11 +69,19 @@ export function ImageEditor({ id, name, src, round, first, second, size, link, l
 	<div id={id} style="display: contents;" attach={editorSoon} onEditorclose={() => (open = false)} onEditorsave={change}>
 		<button type="button" aria-label="Change" class={cn(link === 'right' ? `flex flex-row gap-2 ${BUTTON}` : `flex flex-col gap-1 ${BUTTON}`, cls)} onClick={() => (open = true)}>
 			<div class={background ? 'rounded p-4' : 'rounded p-0'} style={`background-color: ${background || 'transparent'};`}>
-				<img hidden={circle} class="object-cover" alt="" src={shown || undefined} style={size} />
-				<span hidden={!circle || changed}><Avatar src={src || null} first={first} second={second} size={size} /></span>
-				<span hidden={!circle || !changed} data-slot="avatar" data-size="default" class={avatar()} style={size}><img data-slot="avatar-image" alt="" class={avatarImage()} src={shown || undefined} /></span>
+				@if (!circle) {
+					<img class="object-cover" alt="" src={shown || undefined} style={size} />
+				} @else {
+					@if (changed) {
+						<span data-slot="avatar" data-size="default" class={avatar()} style={size}><img data-slot="avatar-image" alt="" class={avatarImage()} src={shown || undefined} /></span>
+					} @else {
+						<Avatar src={src || null} first={first} second={second} size={size} />
+					}
+				}
 			</div>
-			<span hidden={link === 'none'} class={linkCls}>Change</span>
+			@if (link !== 'none') {
+				<span class={linkCls}>Change</span>
+			}
 		</button>
 		<input type="hidden" name={name} data-picture="" />
 		@if (open) {

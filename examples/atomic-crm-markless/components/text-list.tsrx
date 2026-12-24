@@ -12,22 +12,25 @@ const LABEL = 'flex items-center gap-2 font-medium select-none group-data-[disab
 /** A row, its field named by its own key: it stays as it is when another row goes. */
 const named = (list: string, key: number, text: string) => ({ key, text, name: `${list}.${key}` });
 
-/** `wrong`: what a row says once the form has found it wrong. `edited`: a row was added or taken out. */
-export function TextList({ id, name, label, placeholder, items, wrong, edited }: { id: string; name: string; label: string; placeholder: string; items: string[]; wrong: string; edited: () => void }) @{
+/** `wrong`: what a row says once the form has found it wrong. `edited`: a row was added or taken out, with the texts there are now. */
+export function TextList({ id, name, label, placeholder, items, wrong, edited }: { id: string; name: string; label: string; placeholder: string; items: string[]; wrong: string; edited: (texts: string[]) => void }) @{
 	let rows = state(items.map((text, key) => named(name, key, text)));
 	let made = state(items.length);
+	/** What stands in the fields, but for a row that goes. */
+	const texts = (without?: number) =>
+		[...document.querySelectorAll<HTMLInputElement>(`#${CSS.escape(id)} [data-list] input`)].filter((field) => field.name !== `${name}.${without}`).map((field) => field.value);
 	const add = () => {
+		edited([...texts(), '']);
 		rows = [...rows, named(name, made, '')];
 		made++;
-		edited();
 	};
 	const remove = (key: number) => {
+		edited(texts(key));
 		rows = rows.filter((row) => row.key !== key);
-		edited();
 	};
 	const clear = () => {
+		edited([]);
 		rows = [];
-		edited();
 	};
 
 	<div data-slot="form-item" id={id} class={`ra-input ra-input-${name} w-full flex flex-col gap-2`} role="group" aria-labelledby={`${id}-label`} onRowsclear={clear}>
@@ -56,7 +59,9 @@ export function TextList({ id, name, label, placeholder, items, wrong, edited }:
 				<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" data-tip-plain="" class={button('ghost', 'icon', `button-add button-add-${name}`)} onClick={add}>
 					<CirclePlusIcon cls="h-5 w-5" />
 				</button>
-				<div hidden={!rows.length}><ClearRows list={id} /></div>
+				@if (rows.length) {
+					<ClearRows list={id} />
+				}
 			</div>
 		</div>
 	</div>

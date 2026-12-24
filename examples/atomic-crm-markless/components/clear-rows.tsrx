@@ -1,5 +1,5 @@
 // admin/simple-form-iterator.tsx's ClearArrayButton with admin/confirm.tsx: beside "Add" while a list has rows, it asks,
-// then tells the list's group (`list`, its id) with `rowsclear`.
+// then tells the list's group (`list`, its id) with `rowsclear`. It goes with the last row, and its dialog with it, at once.
 import { state } from '@markless/core';
 import { CircleAlertIcon } from './icons/circle-alert.tsrx';
 import { CircleCheckBigIcon } from './icons/circle-check-big.tsrx';
@@ -28,10 +28,7 @@ export function ClearRows({ list }: { list: string }) @{
 							<CircleAlertIcon cls="h-5 w-5" />
 							Cancel
 						</button>
-						<button type="button" tabindex="0" data-slot="button" class={button('default', 'default', 'gap-1')} onClick={() => {
-							asking = false;
-							document.getElementById(list)?.dispatchEvent(new CustomEvent('rowsclear'));
-						}}>
+						<button type="button" tabindex="0" data-slot="button" class={button('default', 'default', 'gap-1')} onClick={() => document.getElementById(list)?.dispatchEvent(new CustomEvent('rowsclear'))}>
 							<CircleCheckBigIcon cls="h-5 w-5" />
 							Confirm
 						</button>

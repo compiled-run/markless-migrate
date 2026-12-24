@@ -7,7 +7,7 @@ import { FieldMark } from './field-mark.tsrx';
 import { SearchIcon } from './icons/search.tsrx';
 import { XIcon } from './icons/x.tsrx';
 import { recentContacts } from '../lib/recent-contacts.ts';
-import { openSearch, searchShortcut } from '../lib/search-shortcut.ts';
+import { openSearch, searchShortcut, shortcutLabel } from '../lib/search-shortcut.ts';
 import { askSearch, recentGroup, searchResults, type SearchAnswer, type SearchGroup } from '../lib/search-view.ts';
 import { drawSearch } from '../lib/search-render.ts';
 import { focusSoon } from '../lib/popups.ts';
@@ -24,7 +24,7 @@ export function GlobalSearch() @{
 	<button type="button" tabindex="0" data-slot="button" aria-label="Search" aria-keyshortcuts="Control+K Meta+K" class={button('outline', 'default', 'mr-2 w-40 justify-start bg-background px-3 font-normal text-muted-foreground lg:w-64')} attach={searchShortcut} onClick={() => openSearch()}>
 		<SearchIcon />
 		<span class="flex-1 text-left">Search</span>
-		<kbd class="pointer-events-none hidden rounded border bg-muted px-1.5 font-sans text-[10px] font-medium lg:inline">⌘K</kbd>
+		<kbd class="pointer-events-none hidden rounded border bg-muted px-1.5 font-sans text-[10px] font-medium lg:inline">{shortcutLabel()}</kbd>
 	</button>
 }
 

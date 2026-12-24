@@ -1,6 +1,6 @@
 // Presses that change nothing, or change something softly, both sides: the tab one is on already (what was loaded into it stays, and
 // nothing is asked for again), a press that something else stopped (the page stays), and the theme's menu, which changes its colours
-// as it fades.
+// as it fades. And a text that must not change by itself: the key beside Search, named by the browser.
 //   node deploy/atomic-crm/tools/quiet.mjs [http://127.0.0.1:47360]
 import { launch } from './browser.mjs';
 import { HOSTS } from './pictures.mjs';
@@ -18,7 +18,30 @@ const reads = async (page, of, act) => {
 	page.off('request', see);
 	return seen.length;
 };
+/** Every text the key beside Search has had, from the first look at the page on, through a page change. */
+const keyShown = async (page, at) => {
+	await page.addInitScript(() => {
+		globalThis.keys = [];
+		const look = () => {
+			const text = document.querySelector('header kbd')?.textContent;
+			if (text && !globalThis.keys.includes(text)) globalThis.keys.push(text);
+			requestAnimationFrame(look);
+		};
+		look();
+	});
+	await page.goto(`${at}/companies/52/show`);
+	await page.waitForTimeout(2500);
+	await page.getByRole('link', { name: 'Contacts', exact: true }).first().click();
+	await page.waitForTimeout(1500);
+	return (await page.evaluate(() => globalThis.keys)).join(', then ');
+};
+/** The browser a case is asked with, if not this machine's own. */
+const AGENTS = {
+	'the key beside Search, on Windows': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
+	'the key beside Search, on a Mac': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
+};
 const CASES = {
+	...Object.fromEntries(Object.keys(AGENTS).map((what) => [what, keyShown])),
 	'the tab one is on: what "Load more activity" brought stays': async (page, at) => {
 		await page.goto(`${at}/companies/52/show`);
 		const rows = page.locator('main').getByText(/12\/\d+\/2026|11\/\d+\/2026|10\/\d+\/2026/);
@@ -69,7 +92,7 @@ let apart = 0;
 for (const [what, run] of Object.entries(CASES)) {
 	const ends = [];
 	for (const [, at] of SIDES) {
-		const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+		const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...(AGENTS[what] ? { userAgent: AGENTS[what] } : {}) });
 		await context.route(HOSTS, (route) => route.abort());
 		const page = await context.newPage();
 		await page.goto(`${at}/login`);

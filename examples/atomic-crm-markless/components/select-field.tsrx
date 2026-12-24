@@ -32,6 +32,10 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 	const clear = (event: MouseEvent) => {
 		if ((event.target as Element).closest('[data-clear]')) value = '';
 	};
+	/** A list that lies over its trigger closes as the focus comes back there (Base UI's `alignItemWithTrigger`). */
+	const focused = () => {
+		if (document.getElementById(`${key}-pos`)?.getAttribute('data-side') === 'none') open = false;
+	};
 	const pick = (event: MouseEvent) => {
 		const option = (event.target as Element).closest<HTMLElement>('[role="option"]');
 		if (!option) return;
@@ -50,7 +54,7 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 			</label>
 		}
 		<div class={bare ? 'contents' : 'relative'} onClick={clear}>
-			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size={size ?? 'default'} data-placeholder={value ? undefined : ''} class={plain ? cn(PLAIN, trigger) : trigger ? cn(TRIGGER, trigger) : TRIGGER} onClick={(event: MouseEvent) => {
+			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size={size ?? 'default'} data-placeholder={value ? undefined : ''} class={plain ? cn(PLAIN, trigger) : trigger ? cn(TRIGGER, trigger) : TRIGGER} onFocus={focused} onClick={(event: MouseEvent) => {
 				open = !open;
 				if (open) placePopup(`${key}-trigger`, `${key}-pos`, touched(event) ? 'bottom' : 'over', 'center');
 			}}>

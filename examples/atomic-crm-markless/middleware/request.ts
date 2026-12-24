@@ -8,6 +8,7 @@ import { configurationOf, mobileRequest, saleOf } from '../server/client.ts';
 import { db } from '#db';
 import { buildHeader, isPiece, ofAnotherBuild } from '../lib/build.ts';
 import { cutDeals, cutMain, cutRegions, rowsHeader } from '../lib/only-rows.ts';
+import '../server/agent.ts';
 import '../server/zone.ts';
 
 const OPEN = /^\/(login|sign-up|sign-up\/confirm|forgot-password|set-password|auth-callback)\/?$/;

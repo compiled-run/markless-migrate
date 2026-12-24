@@ -884,10 +884,42 @@ What stays, measured:
 | 4, 4 the ring of a dialog's Close, pressed by a key | the port gives the focus back as the dialog begins to fade, the original after it (some 100 ms); stays, "Accepted differences" |
 | 3, 0 the user's menu named "J" | the checker's (problem 18) |
 | 1, 1 a blank region while a page is put in place | the checker's (problem 19). Read frame by frame: from the dashboard to the company one of the two pages is always on show, also with the processor slowed four times |
-| 3, 2 times: Refresh's first press, the phone's Dashboard, the Activity tab's first press | see below |
+| 3, 2 first presses: Refresh, the phone's Dashboard, the Activity tab | see below |
 
 **The times of this check are not used.** The machine was overloaded for part of it (load average up to 47; the check itself was paused eight times). Refresh's code before
-the first idle time does not depend on time and stands. The Activity tab (38 ms against 16, administrator only) is to be measured again on a quiet machine, both sides.
+the first idle time does not depend on time and stands. The Activity tab had a cause of
+its own: the key beside Search was written "⌘K" by the server and put right in the first idle time, which the checker's press comes before, and that was the change it saw.
+On a Mac nothing shows; on Windows and Linux the text jumped from "⌘K" to "Ctrl K" after loading. The server writes the right one now, by the browser that asks
+(`server/agent.ts`), and a press on Activity changes nothing on either side (`tools/quiet.mjs`, two new cases, Windows apart on the build before).
+
+### Found by the check of `/profile` (2026-12-23, 21:08 to 24:02, SQLite, build 2f5dbf72 with the key beside Search)
+
+Signed out 3 failures (all in "Accepted differences"), administrator 137, member 126. The member's part stopped at its limit of 4,800 s, with 11 of 12 steps
+done, so its count is not final. No picture differs. Counted by a script, by cause:
+
+| Administrator, member | What | |
+| --- | --- | --- |
+| 39, 39 | the page in French, or the choice of it kept in the browser | translations are out of scope. The port offered "Français" and stayed English; the choice is taken out ("Left out on purpose") |
+| 14, 14 | the select of languages otherwise: the original keeps its closed list in the page, hidden; parts named by their number | gone with the select. The names are the checker's (problem 21). Its button, given the focus while the list lies over it, closes the list in the original: every select does now |
+| 28, 28 | Save, and `data-disabled` on it | `data-disabled` waits for Markless (M37). **Mended**: Save stayed on after a change was taken back (a letter deleted again, a row added and removed, the list cleared). It compares with what is stored now |
+| 8, 9 | the colours of Edit, Cancel and Save jumped | mended: Edit and Cancel are one button, as in the original, and Save goes on and off |
+| 7, 7 | "Remove" and "Clear the list" faded after what they belonged to was gone | mended: they go with it, at once |
+| 2, 2 | the copy buttons held both signs, one hidden | mended: one sign at a time (`components/copy-button.tsrx`) |
+| 1, 0 | the picture held three versions, two hidden | mended: one (`components/image-editor.tsrx`; the `@if`s of M26 build and work now) |
+| 9, 9 | "Change password": the original says it failed | the check's: it holds the request back and answers with nothing, which the original takes for a failure |
+| 7, 2 | the picture's dialog | one is the check's: its hidden file input (problem 22). Otherwise the port stores the picture first (`POST /api/files`). Mended: it asked who the user is before it saved, which the page knows |
+| 2, 0 | a strip of 16 px at the window's edge, on the original only | not repeated by hand: the page scrolls alike on both sides (`/profile` with scrollbars shown). To be looked for in the next check |
+| 1, 1 and 1, 1 | Cancel; an empty row | the original brings back what was typed before Cancel, and sends an empty address along; proposed in "Accepted differences" |
+| 6, 0 | times | measured on a busy machine (load about 20); not used |
+| the rest | browser storage, requests, `/config.js`, Logout, Refresh's sign, a ring after Escape | "Accepted differences" |
+
+`tools/my-profile.mjs` compares twelve of these on both sides; nine were apart on the build before.
+
+Page changes, the build before (f2f3dedd) and this one in turn, nine runs each, 2026-12-24 01:57 to 02:07, load average 5 to 15: after a pause 44 to 49 ms before, 42 to 50 ms
+now (the middle one 46 and 45); at once 44 to 48 and 43 to 50 ms (47 and 47).
+
+"Edit" pressed 2.5 s after loading, both sides in turn, eight times, load about 10: 33 ms on the original, 32 ms on the port. The check had 32 and 56 ms. It presses before the page's first
+idle time, which was not measured here, and ran on a machine with a load of about 20.
 
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
@@ -941,6 +973,8 @@ drawn, and the check reports them missing:
 - **Import data** in the dashboard's first-steps card is drawn, because the original's `onboarding.spec.ts` looks for it;
   it says "Importing data is not part of this version".
 - **Attachments**: the drop zone in the note forms and "Attach document" on phones.
+- **The choice of language** on `/profile` and in the phone's settings (translations; taken out 2026-12-24): "Français" was chosen and the
+  page stayed English. The original shows no choice either where it has one language.
 
 ## What keeps the dashboard red (admin, build ca3b6b31, 340 failures)
 
@@ -1082,6 +1116,9 @@ have no rate limit (GoTrue's has).
 | `load`, signed out: first painted frame on a slow line | a loading sign, after 0.77 s (3G, Chromium), 0.81 s (Firefox) | the sign-in form itself, after 1.45 s and 3.14 s | The port has no page with a sign to show first. To the form itself the port takes 1.8 and 3.4 s, the original 31 and 33 s from its uncompressed test server, and by the size of its script not less than 8 s compressed. Not the last word for Firefox: its 3.1 s would be shorter if the code were not preloaded beside the style sheet, which is Markless's to decide. |
 | `responsiveness`: Refresh, pressed before the page has been idle once | no code fetched | the router's code, 38 kB | Markless fetches the router's code in the first idle time after loading. Any later press has it. |
 | `responsiveness`: a link in the phone's bar, processor slowed four times, straight after loading | the page changes after 60 ms, before its data: it asks for its lines at about 150 ms, and for their names and companies until about 340, each 40 ms away | the whole next page after 225 ms (203 to 239 in the samples read) | The port changes pages in one step, and is complete sooner. To change as soon as the original it would have to show a page without its lines first. |
+| `behaviour`: `/profile`, Edit again after Cancel | what was typed before Cancel is back, unsaved, with Save on | the fields as stored, Save off | Cancel is taken at its word. |
+| `behaviour`: `/profile`, Save with an empty row among the secondary addresses | sends the empty address along | leaves it out | An empty address is none. |
+| `responsiveness`: "Change" at a picture, pressed before the page has been idle once | no code fetched | the cropper's code, 41.5 kB | As with Refresh: it is fetched in the first idle time. |
 | `motion`: a dialog's Close, pressed by Enter or Space | its ring begins to show while the dialog fades: the focus stays inside until it is gone | no ring: the focus goes back to what opened the dialog at once | A key pressed within those 100 ms reaches the page again; in the original it goes to a dialog that is closing. |
 | `motion`: the header's Refresh sign | does not turn in the check, whose copy answers in no time | turns while the page is on its way | Both turn it while they wait. |
 | `behaviour`: "Load more activity" | no request listed (it goes to the database's host, which the check does not list) | `GET /api/activity` | The same reading, from the port's own server. |
@@ -1157,7 +1194,7 @@ Markless 0.25.0. Each one names the build or runtime message and what the port d
 | M34 | No portal. A popup an `@if` drew can be carried to the end of `body` by a behaviour if something is left in its place: Markless then takes that away as the `@if` closes, and the behaviour removes the popup (moved without it, it stayed: 47 of 47, 2026-12-22 morning). Two things are lost by the move: the handlers of an arm built from compiled markup, found by their place in the page (4 of 47 popups; an arm holding a component keeps them), and every `@if` inside a carried popup, which never opens | every menu, select, popover and dialog | `lib/popups.ts` (`carry`) puts menus, lists and popovers at the end of `body`, or of the dialog they were opened from, as React's portal does; `components/in-browser.tsrx`, which draws nothing, makes a compiled arm one the browser runs; `closestHome` and `TOLD` go on from a popup to the elements around its component. Dialogs hold `@if`s of their own and are drawn where their component is, the search dialog and the header's menus beside the page (2026-12-22 10:00) |
 | M35 | `MARKLESS_CAPTURE_UNSUPPORTED_VALUE: Cannot capture "open" ...` at the parent's line: a child's own state is looked up in the parent, which has a function of that name | the board (`open`) and its manager filter | the parent's function renamed. Repro `~/.mm-pg/atomic-crm/markless-repro-name-clash/`, in `~/fleet/notes/port-markless-fix-branches.md` |
 | M36 | `Unknown async symbol c1:symbol:2` when pressed: a handler on a button inside an `@if` of a component the browser draws | "Clear value" in the select of the task dialog | heard on the element around it; the kin of M29. Repro `~/.mm-pg/atomic-crm/markless-repro-nested-arm/`, in the same notes. **Fix written** for M29 and M36 together (`fix/nested-arm-symbols`), draft #1816 |
-| M37 | No message. An attribute whose value is `undefined` for "not there" (`data-disabled={!dirty ? '' : undefined}`), on an element an `@if` draws in the browser, keeps its value the first time it should go: Save on the profile stayed `data-disabled`, and so unusable, after the first keystroke (seen by `tools/forms.mjs` before it was committed) | six buttons that start disabled in a dialog or an opened form | they have `disabled` only, without `data-disabled` (the same look and behaviour). Repro `~/.mm-pg/atomic-crm/markless-repro-arm-attribute/`. **Fix written** (`fix/first-change-to-nothing`), draft #1815 |
+| M37 | No message. An attribute whose value is `undefined` for "not there" (`data-disabled={!dirty ? '' : undefined}`), on an element an `@if` draws in the browser, keeps its value the first time it should go: Save on the profile stayed `data-disabled`, and so unusable, after the first keystroke (seen by `tools/forms.mjs` before it was committed) | six buttons that start disabled in a dialog or an opened form | they have `disabled` only, without `data-disabled` (the same look and behaviour). Repro `~/.mm-pg/atomic-crm/markless-repro-arm-attribute/`. **Fix written** (`fix/first-change-to-nothing`), draft #1815; in `integration/ready-3`. It mended the first change only: after the form was closed once, or in a dialog of a component the browser drew, the mark stayed and Save could not be pressed (`tools/forms.mjs`, 2026-12-24, before it was committed). **Second fix written** (`fix/change-to-nothing-again`), draft #1854. Once that is in `integration/ready-3`: `data-disabled` on Save of `/profile`, of the tag dialog and of the new tag on `/contacts`, and on Merge; until then a build without it would have a Save that cannot be pressed |
 | M38 | No message. In a row's `@if` on the component's prop, a handler ran only in the first row: "Move up" and "Move down" in the settings' lists did nothing from the second row on. Repro `~/.mm-pg/atomic-crm/markless-repro-row-if-handler/` | the settings' lists (`tools/row-moves.mjs`) | one handler on the list itself. `integration/ready` has mended it but for the first press after a load: draft #1823 |
 | M39 | No message. A handler that returns `navigate()`'s promise (also by an arrow's implicit return; awaited in an `async` one it is fine) shows none of its state changes until the next page is there | closing every dialog that has an address: 113 to 184 ms late, and no fade | let go of the promise (`void navigate(...)`); the deal dialogs take their own element away. Repro `~/.mm-pg/atomic-crm/markless-repro-close-then-navigate/`, in `~/fleet/notes/port-markless-fix-branches.md` |
 | M40 | At run time `Composed arm-scoped branch ... expected its own comment anchor pair inside this arm`, and the content never comes | a dialog drawn in the browser whose `@try` holds a list of components with `@if`s of their own: a deal with its notes | it opens with what the board knows, and the server's page brings the rest. No minimal repro yet |
@@ -1235,6 +1272,8 @@ opened.
 | 18 | Problem of `check/names-without-hidden-text` once more: a menu labelled by its button took the button's hidden initials into its name. | same branch, `9a8cf76e` | `test/name-without-hidden-text.test.ts` "nor in the name of what it labels" |
 | 19 | The frames of a page change counted the first `<main>` in the document, shown or not. A page left, emptied and hidden beside the next one read as a blank region; one hidden with nothing in its place did not. | `check/blank-region-unseen`, `751836e4` | `test/blank-region-shown.test.ts` |
 | 20 | A change in the width of an outline with `outline-style: none` counted as motion; it draws nothing. | `check/unseen-outline`, `7cfc2f51` (on `check/unpainted-animation`) | `test/checker-noise.test.ts` "an outline of no style" |
+| 21 | The probes of a control named a part with no role or name by its place in the widget around it: "span #10" on the original, "span #1" on a port with fewer wrappers in the form. Problem 9 in another reader. | `check/probe-part-names`, `4c8de5b4` and `dedff425` | `test/probe-part-names.test.ts` |
+| 22 | A drop zone's own file input, clipped to nothing by its own style, was taken for one that is covered: the check pressed Escape, which closed the dialog it was in, and then called it missing. It is hidden on both sides, which the check accepts by itself. | `check/clipped-by-itself`, `e8b6bff1` | `test/unreachable.test.ts` "clipped away by its own style" |
 
 ## Markless problems found
 
