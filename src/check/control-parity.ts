@@ -7,7 +7,7 @@ import { loadPage } from './infrastructure.ts';
 import { motionEnv } from './motion.ts';
 import { markUse, settle, settleCalm, settleDeferred, trackRequests, trackTimers, type Requests } from './settle.ts';
 import type { Viewport } from './types.ts';
-import { INPUT_VALUES, inputKind, isField, judgeControlParity, keySet, needsAgain, steadyPoints, usedControls, type ControlParityResult, type GridPoint, type Motion, type ParityControl, type ParityPair, type ParityRow, type ParityTrial, type TrialHead, type Use, type WidthRead } from './control-parity-compare.ts';
+import { INPUT_VALUES, inputKind, isField, judgeControlParity, keySet, needsAgain, steadyPoints, textStillOff, usedControls, type ControlParityResult, type GridPoint, type Motion, type ParityControl, type ParityPair, type ParityRow, type ParityTrial, type TrialHead, type Use, type WidthRead } from './control-parity-compare.ts';
 
 export interface ControlParityOptions {
 	/** Widths whose controls, boxes and hit points are compared; the first is where controls are used. */
@@ -165,6 +165,9 @@ export interface OldHalf {
 	read(width: number, sample: 0 | 1, observe: () => Promise<WidthHalf>): Promise<WidthHalf>;
 	use(key: string, engine: string, observe: () => Promise<Use>): Promise<Use>;
 }
+
+/** How often the original is asked again before a text a field ends as on the port alone is a difference. */
+const MORE_USES = 6;
 
 const LIVE: OldHalf = { read: (_width, _sample, observe) => observe(), use: (_key, _engine, observe) => observe() };
 
@@ -367,6 +370,7 @@ export async function observeControlParity(browser: Browser, sides: Sides, route
 
 	const trials: ParityTrial[] = [];
 	const occurrence = occurrences();
+	const steadyFields = new Set<string>();
 	// The old side first, then the port unless the original lacks the control; a second pair when the first differs.
 	const tryPair = async (trial: TrialHead, engine: Browser = browser): Promise<ParityPair> => {
 		const k = occurrence(trial);
@@ -376,7 +380,14 @@ export async function observeControlParity(browser: Browser, sides: Sides, route
 		};
 		const first = await pairOf(0, false);
 		const { again, calm } = needsAgain(trial, first, route);
-		trials.push({ ...trial, first, ...(again ? { second: await pairOf(1, calm) } : {}) } as ParityTrial);
+		const second = again ? await pairOf(1, calm) : undefined;
+		// The original, live, until it ends the field as the port does or has not in MORE_USES: a field that held still then is not asked again for its other values.
+		const more: Use[] = [];
+		if (trial.phase === 'input' && second && !steadyFields.has(trial.control.key)) {
+			while (more.length < MORE_USES && textStillOff(first, second, more)) more.push(await pages.trialUse(sides.old, trial, engine, calm));
+			if (textStillOff(first, second, more)) steadyFields.add(trial.control.key);
+		}
+		trials.push({ ...trial, first, ...(second ? { second } : {}), ...(more.length ? { more } : {}) } as ParityTrial);
 		return first;
 	};
 

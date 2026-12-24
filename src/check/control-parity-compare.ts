@@ -216,7 +216,8 @@ export interface WidthRead {
 	readonly portGrid?: readonly GridPoint[];
 }
 
-type Tried = { readonly first: ParityPair; readonly second?: ParityPair } | { readonly leftOut: true };
+// `more`: the original's further uses, taken where a typed value ends as another text on the port in both pairs.
+type Tried = { readonly first: ParityPair; readonly second?: ParityPair; readonly more?: readonly Use[] } | { readonly leftOut: true };
 
 /** What a trial uses: a click (filmed or not), a pop-up placed at a width in an engine, a key sequence, a typed value. */
 export type TrialHead =
@@ -271,6 +272,17 @@ const inputOff = (o: Use, p: Use) => {
 	const d = inputDifferences(o, p);
 	return d.length ? d : undefined;
 };
+
+const textOff = (o: Use, p: Use) => (o.field && p.field && o.field.value !== p.field.value ? true : undefined);
+/**
+ * Whether a field ends as one text on the original's two uses and as another on both of the port's, none of which the original
+ * ended as in `more`. A code field whose caret jumps between two keys ends as one text or another by when the next key comes: the
+ * original's two uses can agree by chance while the port's fall on what the original does at another time.
+ */
+export function textStillOff({ old, port }: ParityPair, second: ParityPair, more: readonly Use[] = []): boolean {
+	if (!textOff(old, port) || !textOff(second.old, second.port) || textOff(old, second.old)) return false;
+	return [port, second.port].some((p) => !more.some((o) => o.field?.value === p.field!.value));
+}
 const motions = (u: Use) => [u.motion, u.close?.motion] as const;
 const MOTIONS = ['opening', 'closing (Escape)'] as const;
 
@@ -427,7 +439,7 @@ export function judgeControlParity(route: string, row: ParityRow): ControlParity
 				fail('behaviour', 'field input', `${named}: the field takes it`, first.port.missing, HINTS.input);
 				continue;
 			}
-			for (const [what, expected, actual] of confirmed(inputOff) ?? []) fail('behaviour', `field input: ${what}`, `${named}: ${expected}`, actual, HINTS.input);
+			for (const [what, expected, actual] of confirmed(inputOff) ?? []) if (what !== 'value' || textStillOff(first, second!, trial.more)) fail('behaviour', `field input: ${what}`, `${named}: ${expected}`, actual, HINTS.input);
 			const threw = confirmed(thrown);
 			if (threw) fail('behaviour', 'errors after typing', `${named} throws ${first.old.errors?.join('; ') || 'nothing'}`, `throws ${threw}`, HINTS.error);
 		}
