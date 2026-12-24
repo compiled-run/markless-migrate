@@ -1,9 +1,10 @@
-// The options of every select and picker, their order and where the list stands, both sides.
+// The options of every select and picker, their order and where the list stands, both sides: the original without what the port
+// leaves out (local.sh old-without-left-out), as the choice of a language is one of these.
 //   node deploy/atomic-crm/tools/list-options.mjs [http://127.0.0.1:47360]
 import { devices, launch } from './browser.mjs';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:47360';
-const SIDES = [process.env.OLD ?? 'http://localhost:47350/#', origin];
+const SIDES = [process.env.OLD ?? 'http://localhost:47351/#', origin];
 const browser = await launch();
 const TRIGGERS = '[data-slot="select-trigger"], button[role="combobox"]';
 const LISTS = '[data-slot="select-content"], [data-slot="popover-content"], [data-slot="dropdown-menu-content"]';

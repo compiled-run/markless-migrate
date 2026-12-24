@@ -1,10 +1,14 @@
-/** Once the list is drawn: the focus in the row's first field, or on its button of that name (on nothing where that has become
- * unusable: the row can go no further). */
+/** As soon as the list is drawn: the focus in the row's first field, or on its button of that name (on nothing where that has
+ * become unusable: the row can go no further). Not a frame later: by then another field may have the focus, and be typed in. */
 export function focusRow(list: string, at: number, button?: string): void {
-	requestAnimationFrame(() => {
-		const row = document.querySelector(`[data-list="${list}"]`)?.children[at];
+	const drawn = document.querySelector(`[data-list="${list}"]`);
+	if (!drawn) return;
+	const seen = new MutationObserver(() => {
+		seen.disconnect();
+		const row = drawn.children[at];
 		const on = button ? row?.querySelector<HTMLButtonElement>(`button[aria-label="${button}"]`) : row?.querySelector<HTMLElement>('input:not([type="hidden"])');
 		if (on instanceof HTMLButtonElement && on.disabled) (document.activeElement as HTMLElement | null)?.blur();
 		else on?.focus({ preventScroll: Boolean(button) });
 	});
+	seen.observe(drawn, { childList: true });
 }

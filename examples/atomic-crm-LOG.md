@@ -745,8 +745,10 @@ Found by the rounds on the way, and mended:
 - **Back right after a deal was pressed** left its dialog standing. **A deal pressed again just after closing it** was lost in 3 of some 30 tries, where the
   page said it was awake before the dialogs' code listened: 48 of 48 now.
 - **Undo of a deleted deal** did not bring it back to the board: the board had been loaded without it. After an Undo the page is read again.
-- Seen once in about 200 tries on a busy machine and not explained: of two e-mail addresses typed right after pressing "Add" twice, the first was not saved
-  (`tools/rows.mjs`). The rows were never replaced in 40 tries watched for it.
+- Of two e-mail addresses typed right after pressing "Add" twice, the first was not saved: once in about 200 tries on a busy machine, and again in round 26.
+  Explained and mended for iteration 42: a new row was given the focus a frame after it was drawn, when the row above could already have it and be typed in,
+  so that the first address went into the second row and was written over there. The original gives the focus as it draws the row; `focusRow` (`lib/rows.ts`)
+  does so now, on a contact's lists and in the settings. `tools/rows.mjs` has a case for it with the frames made late, which fails on the build before.
 
 **Building on ready-3.** `package.json` still names the released 0.25.0, with which this branch does not build. Until a release has it: build Markless at
 `integration/ready-3`, `pnpm pack` its packages, and unpack them over `node_modules/@markless/*`. It needs #1843, #1844, #1848 and #1849, which ready-3 has
@@ -913,9 +915,9 @@ done, so its count is not final. No picture differs. Counted by a script, by cau
 | 6, 0 | times | measured on a busy machine (load about 20); not used |
 | the rest | browser storage, requests, `/config.js`, Logout, Refresh's sign, a ring after Escape | "Accepted differences" |
 
-`tools/my-profile.mjs` compares twelve of these on both sides; nine were apart on the build before.
+`tools/my-profile.mjs` compares twelve of these on both sides; eight were apart on the build before.
 
-Page changes, the build before (f2f3dedd) and this one in turn, nine runs each, 2026-12-24 01:57 to 02:07, load average 5 to 15: after a pause 44 to 49 ms before, 42 to 50 ms
+Page changes, the build before (f2f3dedd) and this one in turn, nine runs each, 2026-12-24 between 01:57 and 02:05, load average 5 to 15: after a pause 44 to 49 ms before, 42 to 50 ms
 now (the middle one 46 and 45); at once 44 to 48 and 43 to 50 ms (47 and 47).
 
 "Edit" pressed 2.5 s after loading, both sides in turn, eight times, load about 10: 33 ms on the original, 32 ms on the port. The check had 32 and 56 ms. It presses before the page's first
@@ -1095,6 +1097,7 @@ have no rate limit (GoTrue's has).
 | 39 | 2026-12-23 11:12, a window that crosses 768 px and comes back, Refresh as a plain `navigate()`, on Markless `integration/ready-3` 992655eec; merged into `port/atomic-crm` as 21d70140 | both databases: every count as in iteration 38, and `tools/widths.mjs` 24. Page changes 43 to 48 ms after a pause, 45 to 48 ms at once | no page check | |
 | 40 | 2026-12-23 14:20, the feel list's mends: styles before scripts, a fading dialog keeps the pointer, New Deal gives the focus back, the magnifier of the searches in popups, a form asked for ahead after 100 ms (build d142e81b) | both databases: every count as in iteration 39, but quick presses 26 and keys in dialogs 18 (new cases). One red in the round, on SQLite: "a company" deleted, 10 of 11, where the original had not come to its list after 1.2 s while other comparisons kept the machine busy; alone, 11 of 11 three times on each database. Page changes 44 to 50 ms after a pause, 43 to 49 ms at once (48 to 50 and 46 to 49 before) | no page check | |
 | 41 | 2026-12-23 18:40, the mends from the check of `/companies/52/show`: the chosen tab pressed again does nothing, the theme's menu fades in its old colours, a stopped press leaves the page, a popup is styled once, what is asked ahead waits for the idle time (build f2f3dedd) | both databases: every count as in iteration 40, nothing red, and `tools/quiet.mjs` 4 (new; all four apart on the build before). Page changes 44 to 48 ms after a pause, 46 to 49 ms at once (before 41 to 49 and 44 to 48) | `/companies/52/show`, SQLite, on the build before these mends (ca8dec95), came to its end: signed out 9 failures, administrator 95, member 73 | sorted under "Found by the check of `/companies/52/show`"; check it again on this build |
+| 42 | 2026-12-24 02:05, the mends from the check of `/profile` and the key beside Search (build 81a48be0), then a new row's focus as it is drawn | both databases: every count as in iteration 41, but `quiet.mjs` 6 (two new cases) and `my-profile.mjs` 12 (new). Two reds: `rows.mjs` on Postgres, a typed address lost, a defect of the port and mended (`focusRow`); and `list-options.mjs`, which compared the choice of a language, left out on purpose; it now compares with the original without what is left out. With both mended, on both databases, 03:52 to 04:31: specs, scenarios, features, the four comparisons and seven tools (`rows.mjs` 10 with its new case, `list-options.mjs` 30), nothing red; the other tools were not run again. Page changes, the build before and this one in turn, nine runs each, 03:44 to 03:52, load average 9 to 13: after a pause 43 to 49 ms (before 44 to 49), at once 41 to 48 ms (before 45 to 47), the middle one 46 each time | `/profile`, SQLite, on the build before (2f5dbf72 with the key beside Search): signed out 3, administrator 137, member 126 (stopped at its limit, 11 of 12 steps) | sorted under "Found by the check of `/profile`"; check it again on this build |
 
 ## Accepted differences
 

@@ -9,6 +9,22 @@ let failed=0; const errors=[]; p.on('pageerror',e=>errors.push(e.message.slice(0
 const step=async(n,f,wanted)=>{try{const got=String(await f());const ok=wanted.test(got);if(!ok)failed++;console.log(ok?'ok  ':'FAIL',n,'→',got,ok?'':`(wanted ${wanted})`)}catch(e){failed++;console.log('FAIL',n,'→',e.message.split('\n')[0])}};
 const rows=(l)=>l.locator('li').evaluateAll(a=>a.filter(e=>e.getClientRects().length).length);
 await step('contact emails: add two, fill, remove the first, save',async()=>{await go('/contacts/17');const g=p.getByRole('group',{name:'Email addresses'});const n0=await rows(g);await g.getByRole('button',{name:'Add'}).click();await g.getByRole('button',{name:'Add'}).click();const n1=await rows(g);await g.getByPlaceholder('Email').nth(n0).fill('second@x.dev');await g.getByPlaceholder('Email').nth(n0+1).fill('third@x.dev');await g.locator('button.button-remove:visible').first().click();const n2=await rows(g);await p.getByRole('button',{name:'Save',exact:true}).click();await p.waitForURL(/show/);await p.waitForTimeout(600);return `${n0} → ${n1} → ${n2}; stored ${JSON.stringify((await api('contacts?id=eq.17')).email_jsonb.map(e=>e.email))}`},/^1 → 3 → 2; stored \["second@x\.dev","third@x\.dev"\]$/);
+await step('contact emails: a new row has the focus as it is drawn, not a frame later', async () => {
+	await go('/contacts/17');
+	return p.evaluate(async () => {
+		// Frames come late here: on a busy machine they do.
+		const frame = requestAnimationFrame;
+		window.requestAnimationFrame = (then) => frame((at) => setTimeout(() => then(at), 200));
+		const list = document.querySelector('[data-list="email_jsonb"]');
+		const add = list.closest('[role="group"]').querySelector('button[aria-label="Add"]');
+		const drawn = new Promise((done) => new MutationObserver(done).observe(list, { childList: true }));
+		add.focus();
+		add.click();
+		await drawn;
+		await new Promise((done) => setTimeout(done));
+		return `${list.children.length} rows, focus in ${[...list.children].indexOf(document.activeElement.closest('li')) + 1}`;
+	});
+}, /^3 rows, focus in 3$/);
 await step('contact phones on a new contact: remove, add',async()=>{await go('/contacts/create');const g=p.getByRole('group',{name:'Phone numbers'});const a=await rows(g);await g.locator('button.button-remove:visible').first().click();const z=await rows(g);await g.getByRole('button',{name:'Add'}).click();return `${a} → ${z} → ${await rows(g)}`},/^1 → 0 → 1$/);
 await step('company links: add, fill, save',async()=>{await go('/companies/52');const u=p.locator('.ra-input-context_links');const a=await rows(u);await u.getByRole('button',{name:'Add'}).click();const z=await rows(u);await u.locator('input').nth(a).fill('https://example.com/new');await p.getByRole('button',{name:'Save',exact:true}).click();await p.waitForURL(/show/);await p.waitForTimeout(600);return `${a} → ${z}; stored ${JSON.stringify((await api('companies?id=eq.52')).context_links)}`},/^0 → 1; stored \["https:\/\/example\.com\/new"\]$/);
 await step('settings: add a sector, remove one, save',async()=>{await go('/settings');const u=p.locator('[data-list="companySectors"]');const scope=u.locator('..');const a=await rows(u.locator('..'));await scope.getByRole('button',{name:/Add/}).first().click();await p.waitForTimeout(200);const z=await rows(scope);await u.locator('li:not([hidden]) input[name$=".label"]').last().fill('Space');await u.locator('li').first().locator('button.button-remove:visible').click();await p.waitForTimeout(200);const y=await rows(scope);const first=await u.locator('li').first().locator('input:not([type=hidden])').first().inputValue();await p.getByRole('button',{name:'Save',exact:true}).click();await p.waitForTimeout(1500);const s=(await api('configuration?id=eq.1')).config.companySectors.map(x=>x.label);return `${a} → ${z} → ${y}; first shown "${first}"; stored ${s.length}: ${s[0]} … ${s.at(-1)}`},/^11 → 12 → 11; first shown "Consumer Discretionary"; stored 11: Consumer Discretionary … Space$/);

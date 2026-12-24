@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What is run after every change, on the build in examples/atomic-crm-markless/.output, on both databases: the original's
-# specs, the scenarios, the features, and the comparisons with the original (which must be up: local.sh db, local.sh old).
+# specs, the scenarios, the features, and the comparisons with the original (which must be up: local.sh db, old, old-without-left-out).
 # Each step has a fresh copy of the seed (nothing is deleted: ~/.mm-pg/atomic-crm/run-*.db, databases atomic_crm_run_*), served
 # on :47360 in place of local.sh new. It says only what is wrong, and each step's count.   deploy/atomic-crm/tools/round.sh [sqlite|pg]
 # TOOLS="choices forms" runs only those of the last part.
