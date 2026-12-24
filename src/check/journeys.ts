@@ -1108,11 +1108,20 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 		for (let at: Node | null = el; at; at = at.parentNode) if (inserted.has(at)) return true;
 		return false;
 	};
+	// A list kept in the page, hidden, between two openings (Base UI's select) appears and goes as one drawn anew each time does:
+	// what changes in it as the step shows or hides it is part of that.
+	const turned = new Set<Element>();
+	for (const [el, attrs] of watch.changed) if (attrs.has('hidden') && (attrs.get('hidden') === null) !== (el.getAttribute('hidden') === null)) turned.add(el);
+	const turnedWith = (el: Element | null) => {
+		for (let at = el; at; at = at.parentElement) if (turned.has(at)) return true;
+		return false;
+	};
 	for (const [el, attrs] of watch.changed) {
 		if (!el.isConnected) continue;
 		for (const [attr, was] of attrs) {
 			const now = el.getAttribute(attr);
 			if (now === was) continue;
+			if ((STATES.includes(attr) || attr === 'style') && turnedWith(el)) continue;
 			// A state first set on an element put in during the step (a submenu's trigger told it is collapsed as its menu mounts)
 			// is part of it appearing, as what appears reads it; one it then changes from a value it went in with is a change.
 			if (STATES.includes(attr)) {
@@ -1180,7 +1189,7 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 	};
 	for (const node of [...touched, ...retouched.map(([el]) => el)]) {
 		const el = node instanceof Element ? node : node.parentElement;
-		if (!el?.isConnected || used?.contains(el) || within(node)) continue;
+		if (!el?.isConnected || used?.contains(el) || within(node) || turnedWith(el.parentElement)) continue;
 		if (!el.checkVisibility() && !shownBox(el.parentElement)) continue;
 		affected.add(regionOf(el));
 	}
