@@ -45,3 +45,23 @@ test('nor in the name a change is told by after a press', async () => {
 	assert.deepEqual(await changes(`${picture}<span hidden>J</span>`), await changes(picture), 'the initials not shown change nothing');
 	assert.match((await changes('<span>J</span>')).join(), /button "J" aria-expanded/, 'shown, they are the name');
 });
+
+test('nor in the name of what it labels: a menu named by its button', async () => {
+	const menu = async (inside: string) => {
+		const page = await browser.newPage();
+		await page.setContent(`<!doctype html><html lang="en"><title>Page</title><main><button id="user">${inside}</button><div role="menu" aria-labelledby="user"><div role="menuitem" tabindex="-1">Profile</div></div></main><script>document.getElementById('user').onclick = () => document.querySelector('[role=menuitem]').setAttribute('data-highlighted', '');</script></html>`);
+		await page.evaluate(watchReaction);
+		await page.click('#user');
+		await page.waitForTimeout(100);
+		const read = await page.evaluate(readReaction);
+		await page.close();
+		return read.affected.filter((name) => name.startsWith('menu') && !name.startsWith('menuitem'));
+	};
+	const picture = '<img alt="" width="20" height="20">';
+	assert.deepEqual(await menu(`${picture}<span hidden>J</span>`), await menu(picture), 'the initials not shown name nothing');
+	assert.deepEqual(await menu('<span>J</span>'), ['menu "J" in main'], 'shown, they name the menu');
+});
+
+test('a label that is hidden itself still names, with all its text', async () => {
+	assert.deepEqual(await names('<span id="l" hidden>Close <b>it</b></span><button aria-labelledby="l">x</button>'), ['Close it']);
+});

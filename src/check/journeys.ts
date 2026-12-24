@@ -1021,9 +1021,10 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 	const roleOf = (el: Element) => el.getAttribute('role') ?? (el.localName === 'input' ? ((el as HTMLInputElement).type === 'range' ? 'slider' : (el as HTMLInputElement).type === 'checkbox' ? 'checkbox' : (el as HTMLInputElement).type === 'radio' ? 'radio' : 'textbox') : IMPLICIT[el.localName]);
 	// As collect.ts names a control: text inside it that is not rendered (initials kept beside a loaded picture) is in no name.
 	const shownText = (el: Element): string => [...el.childNodes].map((n) => (n.nodeType === Node.TEXT_NODE ? n.nodeValue ?? '' : n instanceof Element && getComputedStyle(n).display !== 'none' ? shownText(n) : '')).join('');
+	const asLabel = (el: Element | null) => (!el ? '' : el.closest('[hidden]') || getComputedStyle(el).display === 'none' ? el.textContent ?? '' : shownText(el));
 	const label = (el: Element) => {
 		const by = el.getAttribute('aria-labelledby');
-		const named = el.getAttribute('aria-label') ?? (by ? by.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ') : '');
+		const named = el.getAttribute('aria-label') ?? (by ? by.split(/\s+/).map((id) => asLabel(document.getElementById(id))).join(' ') : '');
 		const text = named || (/^(button|link|tab|option|menuitem|menuitemradio|menuitemcheckbox|radio|checkbox|switch|treeitem|summary)$/.test(roleOf(el) ?? '') ? shownText(el) : '');
 		return text.replace(/\s+/g, ' ').trim().slice(0, 60);
 	};

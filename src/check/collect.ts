@@ -68,12 +68,15 @@ export function collectPage({ origin, full, styles = true }: { origin: string; f
 		return out;
 	}
 
+	/** What an element says as another's label: what it shows, or all of its text when it is hidden itself, as the browser has it. */
+	const asLabel = (el: Element | null) => (!el ? '' : el.closest('[hidden]') || getComputedStyle(el).display === 'none' ? el.textContent ?? '' : shownText(el));
+
 	function name(el: Element, r: string): string {
 		const label = el.getAttribute('aria-label');
 		if (label) return clean(label);
 		const labelledBy = el.getAttribute('aria-labelledby');
 		if (labelledBy) {
-			return clean(labelledBy.split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' '));
+			return clean(labelledBy.split(' ').map((id) => asLabel(document.getElementById(id))).join(' '));
 		}
 		if (el instanceof HTMLImageElement) return clean(el.alt);
 		if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
