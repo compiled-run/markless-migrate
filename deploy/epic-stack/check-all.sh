@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # deploy/epic-stack/check-all.sh <sqlite|postgres> [more check options]: the whole check, every route in scope, every stage. A run that stopped
 # goes on where it was: each finished route is kept (--resume) and an unfinished one goes on (--continue-dir). FRESH=1 starts over.
+# One page at a time: each of Kody's note pages deletes its note and has it put back, and every other one shows the list it is in.
 # CHECK_TOOL=<checkout> runs that checkout's checker. Output: ~/.mm-pg/epic-stack/all-<db>.log, one line a route as it ends.
 set -uo pipefail
 db=$1; shift
@@ -24,7 +25,7 @@ const left = []; for (const k of Object.keys(t)) t[k] = t[k].filter((r) => !out(
 writeFileSync(to, JSON.stringify(t, null, "\t")); console.log(`${t.routes.length} pages, ${t.endpoints.length} endpoints, ${t.redirects.length} redirects; out of scope: ${[...new Set(left)].join(" ")}`);' "$D/targets.all.json" "$D/targets.json" | tee -a "$D/all-$db.log"
 MARKLESS_MIGRATE_PROFILE=1 SIGNED_IN_USERNAME=kody SIGNED_IN_PASSWORD=kodylovesyou HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy node "$TOOL/src/cli.ts" check --targets "$D/targets.json" \
 	--old http://127.0.0.1:47340 --new http://localhost:47350 --source ../../deploy/epic-stack/old --new-source . \
-	--restore-old "$DIR/restore.sh old" --restore-new "$DIR/restore.sh new-$db" --auth migrate-auth.json --concurrency 2 \
+	--restore-old "$DIR/restore.sh old" --restore-new "$DIR/restore.sh new-$db" --auth migrate-auth.json --concurrency ${CONCURRENCY:-1} \
 	--continue-dir "$D/all-$db.parts" ${going[@]+"${going[@]}"} "$@" >> "$D/all-$db.log" 2>&1
 code=$?
 "$DIR/local.sh" stop
