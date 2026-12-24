@@ -80,8 +80,8 @@ export function installProbe(): void {
 			// A library's empty focus guards around what it opened are its own plumbing, not state a visitor meets.
 			if (e.localName === 'span' && e.getAttribute('aria-hidden') === 'true' && e.hasAttribute('tabindex') && !e.childElementCount && !e.textContent) continue;
 			// A bare part of a control (the box of an arrow in a select's trigger) is named by the control: its place among the widget's would move with every wrapper elsewhere in it.
-			const holder = named(e) ? null : (e.parentElement?.closest('[role], [data-slot], button, a') ?? null);
-			const key = holder && scope.contains(holder) ? `${e.localName} in ${tag(holder)}` : tag(e);
+			const holder = named(e) ? null : (e.parentElement?.closest('[role], button, a') ?? null);
+			const key = holder && holder !== scope && scope.contains(holder) ? `${e.localName} in ${tag(holder)}` : tag(e);
 			const n = (count.get(key) ?? 0) + 1;
 			count.set(key, n);
 			const a = attrs(e, /^data-(hovered|focus-visible|focused)$/);
