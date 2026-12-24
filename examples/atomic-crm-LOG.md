@@ -869,8 +869,9 @@ What stays, measured:
   uncompressed (2.57 MB; 0.75 MB with gzip), so on a host that compresses it would be some 8 s by its size alone. Firefox shares the line between the style sheet, the font
   and the 169 kB of code preloaded; Chromium lets the style sheet go first.
 - **Refresh pressed before the page has been idle once** loads the router (38 kB).
-- **The dashboard from a phone's bar with the processor slowed four times, straight after loading**: something changes after 60 ms in the original and 225 in the port. The original
-  changes to an empty page then and has its lines after about 350; the port changes to the whole page.
+- **The dashboard from a phone's bar with the processor slowed four times, straight after loading**: the page changes after 60 ms in the
+  original and 225 in the port. The original has none of its data then: it asks for its lines at about 150 ms and for their names and companies until about 340,
+  each answer 40 ms away (the check's samples). The port changes to the whole page.
 - **Refresh turns its sign** for as long as the page takes to come; in the check the original's requests are answered from a copy in no time, so its sign never turns.
 - **"Load more activity"** asks the port's own server; the original asks its database's host, which the check does not list, so it says "(none)" for it.
 
@@ -1045,6 +1046,7 @@ have no rate limit (GoTrue's has).
 | 38 | 2026-12-23 08:15, the rewrite, on Markless 36a33661a with #1849; merged into `port/atomic-crm` as 726e7854 | both databases: specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15; every tool of `round.sh` as in iteration 37, moves 108 on Postgres too, deletions 11, answers 20. Rounds before it: one red for drawers that outlived their page (mended), one for the late second press of Markless 833e7f149 | no page check | |
 | 39 | 2026-12-23 11:12, a window that crosses 768 px and comes back, Refresh as a plain `navigate()`, on Markless `integration/ready-3` 992655eec; merged into `port/atomic-crm` as 21d70140 | both databases: every count as in iteration 38, and `tools/widths.mjs` 24. Page changes 43 to 48 ms after a pause, 45 to 48 ms at once | no page check | |
 | 40 | 2026-12-23 14:20, the feel list's mends: styles before scripts, a fading dialog keeps the pointer, New Deal gives the focus back, the magnifier of the searches in popups, a form asked for ahead after 100 ms (build d142e81b) | both databases: every count as in iteration 39, but quick presses 26 and keys in dialogs 18 (new cases). One red in the round, on SQLite: "a company" deleted, 10 of 11, where the original had not come to its list after 1.2 s while other comparisons kept the machine busy; alone, 11 of 11 three times on each database. Page changes 44 to 50 ms after a pause, 43 to 49 ms at once (48 to 50 and 46 to 49 before) | no page check | |
+| 41 | 2026-12-23 18:40, the mends from the check of `/companies/52/show`: the chosen tab pressed again does nothing, the theme's menu fades in its old colours, a stopped press leaves the page, a popup is styled once, what is asked ahead waits for the idle time (build f2f3dedd) | both databases: every count as in iteration 40, nothing red, and `tools/quiet.mjs` 4 (new; all four apart on the build before). Page changes 44 to 48 ms after a pause, 46 to 49 ms at once (before 41 to 49 and 44 to 48) | `/companies/52/show`, SQLite, on the build before these mends (ca8dec95), came to its end: signed out 9 failures, administrator 95, member 73 | sorted under "Found by the check of `/companies/52/show`"; check it again on this build |
 
 ## Accepted differences
 
@@ -1063,6 +1065,11 @@ have no rate limit (GoTrue's has).
 | network: every list and show page | supabase-js requests to PostgREST from the browser after load | the page arrives rendered; requests only for what the user does | The expected `network` difference of a server-rendered port (brief). |
 | `behaviour (iphone)`: tap button "Search", and every other dialog in Safari | two more buttons without a name around the dialog | absent | Base UI puts an invisible `<span role="button" tabindex="0">` before and after a dialog, in Safari only, to catch the focus as it leaves. A screen reader reads them as "button". The port keeps the focus inside without them (`tools/dialog-keys.mjs`); the tap opens the same dialog with the same focus on both sides. |
 | `assets` `/config.js` | 200 | 404 | The original's script that tells its browser code where Supabase is (address, publishable key). The port's browser code talks to its own origin and has nothing to read from it. |
+| `load`, signed out: first painted frame on a slow line | a loading sign, after 0.77 s (3G, Chromium), 0.81 s (Firefox) | the sign-in form itself, after 1.45 s and 3.14 s | The port has no page with a sign to show first. To the form itself the port takes 1.8 and 3.4 s, the original 31 and 33 s from its uncompressed test server, and by the size of its script not less than 8 s compressed. Not the last word for Firefox: its 3.1 s would be shorter if the code were not preloaded beside the style sheet, which is Markless's to decide. |
+| `responsiveness`: Refresh, pressed before the page has been idle once | no code fetched | the router's code, 38 kB | Markless fetches the router's code in the first idle time after loading. Any later press has it. |
+| `responsiveness`: a link in the phone's bar, processor slowed four times, straight after loading | the page changes after 60 ms, before its data: it asks for its lines at about 150 ms, and for their names and companies until about 340, each 40 ms away | the whole next page after 225 ms (203 to 239 in the samples read) | The port changes pages in one step, and is complete sooner. To change as soon as the original it would have to show a page without its lines first. |
+| `motion`: the header's Refresh sign | does not turn in the check, whose copy answers in no time | turns while the page is on its way | Both turn it while they wait. |
+| `behaviour`: "Load more activity" | no request listed (it goes to the database's host, which the check does not list) | `GET /api/activity` | The same reading, from the port's own server. |
 
 ## Desktop and mobile
 
