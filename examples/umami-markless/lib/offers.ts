@@ -21,7 +21,7 @@ export async function loadOffers(params: Record<string, string>, signal?: AbortS
 /** Saved segments changed: ask for them again. */
 export const forgetOffers = (): void => kept.clear();
 
-/** The values of the page's own range are asked for with the page, as in the original: the list is there when it is opened. */
+/** What was given to the errors' filters, and the values of the page's own range, are asked for with the page, as in the original: the list is there when it is opened. */
 export const askAhead = (ask: { readonly of: string; readonly name: string; readonly event: string }) => (): void => {
-	if (ask.of === 'value') loadOffers({ ...ask, find: '', months: '' }).catch(() => undefined);
+	if (ask.of === 'value' || ask.of === 'error') loadOffers({ ...ask, find: '', months: '' }).catch(() => undefined);
 };

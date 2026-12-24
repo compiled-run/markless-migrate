@@ -24,10 +24,11 @@ export function Combo({ label = '', name = '', error = '', placeholder = '', pic
 	// Nothing is said to be missing before the first answer is here
 	let answered = state(false);
 	const shown = computed(() => (opened ? [...new Set([value ?? '', ...(options ?? offers)])].filter((one) => one && one.toLowerCase().includes(typed.toLowerCase())).map((one) => ({ text: one, on: one === value })) : []));
-	const isWaiting = computed(() => !!of && !answered);
-	const isEmpty = computed(() => opened && !isWaiting && shown.length === 0);
 	// Named: a prop read in a handler that also calls a callback is undefined when the parent only hands it on (umami-LOG.md, 72)
 	const ask = computed(() => ({ of, name: type, event: eventName }));
+	// Not `!!of`: a prop with a default turns into its default when a handler reads it through a computed (umami-LOG.md, 76)
+	const isWaiting = computed(() => !!ask.of && !answered);
+	const isEmpty = computed(() => opened && !isWaiting && shown.length === 0);
 	const find = async (text: string) => {
 		typed = text;
 		opened = true;
