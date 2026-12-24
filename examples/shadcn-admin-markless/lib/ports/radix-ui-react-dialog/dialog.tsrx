@@ -1,4 +1,4 @@
-// markless-migrate certified port radix-ui-react-dialog/dialog.tsrx, copied by markless-migrate parity; do not edit. sha256:75553386a74480af50c921adf454ca7777186a473c43d3dfe04a5c8bfc584d45
+// markless-migrate certified port radix-ui-react-dialog/dialog.tsrx, copied by markless-migrate parity; do not edit. sha256:bbfcc7a29bfd865bbb7bc0a3d17ccc9f4f01aa3145b96d9aa64de94f4c288150
 // The Markless port of @radix-ui/react-dialog 1.1.15, certified against it by
 // test/e2e/radix-dialog-port.test.ts. The parts render Radix's markup and `data-state`; engine.ts does what Radix does
 // to the page as each part comes and goes. What is covered is listed in support.ts.
@@ -31,7 +31,7 @@ export const dialogState = shared(
 			},
 		};
 	},
-	{ scope: 'widget' },
+	{ scope: 'subtree' },
 );
 
 

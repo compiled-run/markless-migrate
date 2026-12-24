@@ -12,7 +12,7 @@ export const shellPrefs = shared(
 		const cells = state({ open: true, variant: 'inset', collapsible: 'icon', dir: 'ltr', theme: 'system' } as { -readonly [K in keyof LayoutPrefs]: LayoutPrefs[K] });
 		return { ...cells };
 	},
-	{ scope: 'page' },
+	{ scope: 'app' },
 );
 
 /** The layout's skip link (components/skip-to-main.tsx in the old app). */

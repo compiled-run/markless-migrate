@@ -22,7 +22,7 @@ export const menus = shared(
 		const contents = element<HTMLDivElement[]>();
 		return { ...cells, triggers, contents };
 	},
-	{ scope: 'page' },
+	{ scope: 'app' },
 );
 
 export type MenuSide = 'top' | 'right' | 'bottom' | 'left';
