@@ -81,13 +81,16 @@ export function themeFrameRecorder(): void {
 		boxes.push(`bottom ${Math.round(document.documentElement.scrollHeight - scrollY)}`);
 		return boxes;
 	};
+	// The landmarks on show are counted first: a leaving page kept hidden beside the next one, already shown, is no blank region,
+	// and a region hidden with nothing in its place holds no text, whatever is in it.
 	const text = (): string[] => {
 		const seen = new Map<string, number>();
-		return [...document.querySelectorAll(landmarks)].slice(0, 16).map((e) => {
+		const all = [...document.querySelectorAll(landmarks)].map((e) => ({ e, shown: e.getClientRects().length > 0 || getComputedStyle(e).display === 'contents' }));
+		return [...all.filter((l) => l.shown), ...all.filter((l) => !l.shown)].slice(0, 16).map(({ e, shown }) => {
 			const name = e.getAttribute('role') ?? e.localName;
 			const n = (seen.get(name) ?? 0) + 1;
 			seen.set(name, n);
-			return `${name}${n} ${(e.textContent ?? '').replace(/\s+/g, '').length}`;
+			return `${name}${n} ${shown ? (e.textContent ?? '').replace(/\s+/g, '').length : 0}`;
 		});
 	};
 	const styled = (): string => {
