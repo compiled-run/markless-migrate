@@ -78,12 +78,18 @@ async function settle(thrown: unknown, context: Context) {
 	return { status: thrown.status, redirect: null, error: message };
 }
 
+/**
+ * A page's data. `url` is the page's own address, `asked` whatever asked for it: the page itself, /api/load, or the router, which asks
+ * under an address of its own when a link is pressed. The loaders read the page's address off their request (where to come back to
+ * after signing in), so theirs is made from it.
+ */
 export async function runLoader<Name extends LoaderName>(
 	name: Name,
-	request: Request,
+	asked: Request,
 	url: string,
 	params: Record<string, string>,
 ): Promise<Loaded<LoaderData<Name>>> {
+	const request = new Request(url, { headers: asked.headers });
 	const context: Context = { request, url, params, cookies: [], status: 200 };
 	let root: RootData;
 	try {
