@@ -10,3 +10,4 @@ test-results/
 playwright-report/
 public/i18n/
 public/world.svg
+tests/api/.runtime/
