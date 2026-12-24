@@ -1,8 +1,45 @@
 # Migration log: Epic Stack to Markless
 
-Status: **every in-scope page ported; the original's 15 in-scope specs pass on SQLite and on Postgres; check runs in progress** (2026-12-21). This port is not publicly listed: it stays out of the README's
+Status: **every in-scope page ported; closed on the owner's word on 2026-12-24, before its own definition of done was met** (see
+"Where it ended" below). This port is not publicly listed: it stays out of the README's
 "Ports so far" table and every showcase until the owner says otherwise. It will later be deployed unlisted to the owner's
 Cloudflare account behind a spend guard; nothing is deployed from this log yet.
+
+## Where it ended (2026-12-24)
+
+The definition of done was: on the final commit, the whole check green on SQLite and on Postgres, the original's in-scope specs and
+the eight cross-route scenarios on both. **It is not met.** What stands, and on which commit:
+
+| Part | Result | Commit |
+| --- | --- | --- |
+| Whole check, SQLite | ran to its report: 235 of 262 route checks green (the owner's differences 6 and 11 accepted), 27 red. Red for the undecided passkey button (2) and photo link (14), for two pages' difference 6 steps not in the accepted list, for `/verify`'s typing race, and for the walk between pages, below | its results come from several commits up to e4c5419f, none from the final one |
+| Whole check, Postgres | **never run whole**; 22 routes singly, only differences 2, 6 and 14 left | older |
+| The original's specs, the eight scenarios | 18 of 18 specs, all eight scenarios, on both databases | 23 December, older |
+| Type check, unit tests | clean; 4 of 4 | final code (2b36fe3d) |
+| Navigation timing, slow network, page speed stages | not run in the whole check | - |
+
+The walk between pages (120 moves, 116 in place) found faults on 20 pages. Each kind was judged by driving the same moves on both
+apps on the final code (`.dbg/walked.mjs`, `loginswap.mjs`, by hand, not by the check):
+
+- The address after a signed-out press on a guarded page (`redirectTo=/_markless/fragment/...`): the port's fault, fixed in 2b36fe3d
+  while the run was still on the older code. All guarded pages tried now end on the original's address.
+- The theme button "Light" on a first load, "System" after a move in place: the same on the original, which takes a visitor without any
+  cookie for "light" and one with its hint cookies for "system". The original has no link to those pages from `/`, so the check had
+  nothing to compare with.
+- `markless-route-announcer` in the page: Markless's own element for screen readers. The walk does not leave out a framework's
+  announcer, as the other parts of the check do: a gap in the checker, not fixed.
+- "Following the link" timed out on `/onboarding`, `/reset-password` and `/signup` signed in, and `/settings/profile/password` signed out:
+  the first three lead back to `/` on both apps, the last to the original's sign-in address now.
+- `/login` signed in at 390 px, "a layout of its own": the home page's heading sliding in, alike on both apps.
+
+**Markless 0.26.0** came out the same day; the port was not tried on it. The port runs on 0.25.0 with eight fixes on top
+(`deploy/epic-stack/markless-fixes.sh`). By comparing their code with the release: `fix/inner-if-of-a-closing-if` is in it;
+`fix/swap-keeps-typing` went in and was rewritten there; the code of the other seven branches is not in it
+(`handle-scope-numbering`, `branch-condition-body-const`, `create-npm-typescript-rc-peer`, `ssr-branch-test-optional-chain`,
+`branch-arm-turns-off`, `attach-call-callback`, `attach-reads-props`). Whether 0.26.0 cures those faults another way is not known.
+
+Open for the owner: differences 2 and 14; the smaller ones 1, 3, 5, 7 to 10, 12, 15 and 16; whether 11 also covers a session that
+ended elsewhere; merging the checker's and Markless's fix branches (all pushed, no pull requests).
 
 ## What is migrated
 
@@ -452,6 +489,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | - | 08:21-09:43 on the 24th | in iteration 115 so far: `/settings/profile`, `/settings/profile/connections` and `/users` have only known differences left; three pages to run again, none the port's | checker: two branches, tests to run when the slot is free | `/verify` signed out: the code field's end value again (the original's own race): the checker asks the original up to six more times before such a text counts (`fix/what-the-original-also-does`). A note's Delete by key: one answer over 600 ms on the busy machine showed the bar and a view in between together; by hand 8 deletions a side are alike (note gone after 142-361 ms on the port, 192-316 ms on the original, no bar): `fix/loading-bar-timed-again` times the two together again. `/users/kody/notes/3199199e`: a note came back into the list under the theme press, as the page checked beside it deletes and restores that note; pages hit by this run again alone. |
 | - | 09:50-10:35 on the 24th | iteration 115 stopped with 15 of 35 pages, to go on one page at a time | `deploy/epic-stack/check-all.sh`; checker: dfdd2b7e and the branch `fix/what-the-original-also-does` | `/users/kody/notes/562c541b` was hit as 3199199e was: each of Kody's note pages deletes its note and has it put back, and every other one shows the list it is in. The whole check runs one page at a time now (`CONCURRENCY` sets another number). Both checker fixes are tested and in the combined checker: 71 of 71 and 28 of 28. `/verify` is left to the whole pass on Postgres and the last one on SQLite. |
 | - | 11:04-11:08 on the 24th | signed out, a link to a page that needs a sign-in: real, no finding of the check | `server/loaders.ts`, `api/load/[name].get.ts`, `test/sign-in-first.test.ts` | Seen in an address while looking into a silent run. The guard read the raw request's address, which for a pressed link is the router's own: `/login?redirectTo=/_markless/fragment/settings/profile/connections`, and signing in ended on that piece of a page, its scripts failing. Every page's data is loaded under the page's own address now, on the server's first render too. By hand with the session gone, four links twice: the port leads to the original's addresses and back to the page after signing in (but for pages fetched ahead, difference 11). The unit test is written, not run yet. The check's walk between pages (one page of every shape, up to 40 a role, each from two others) may well have found it, but what it finds stands in the final report only: iteration 114 was stopped before it wrote one, and iteration 110's last part walked to four pages. No whole pass counts from now on unless it ran to its report and that part was read. |
+| 115 | ended 15:15 on the 24th | the last three pages (`/onboarding/github`, `/signup`, the 404 page, signed in): green. The run ended on its own and wrote its report | - | Of the 35 pages, only `/verify` signed out had a new finding, the typing race the original has too; not checked again since the checker's fix. The walk between pages was read from the report: see "Where it ended". Afterwards the type check and all four unit test files ran clean, `test/sign-in-first.test.ts` for the first time. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
