@@ -50,7 +50,7 @@ export function SavedFilters({ view }: { view: SavedView }) @{
 		<Dialog title={title} width="800px" open={form.writing} onChange={(next: boolean) => (form.writing = next)}>
 			<div class="contents">
 				@for (const kind of segments; key kind) {
-					<SegmentForm id={form.id} onClose={() => (form.writing = false)} />
+					<SegmentForm id={form.id} open={form.writing} onClose={() => (form.writing = false)} />
 				}
 			</div>
 			<div class="contents">

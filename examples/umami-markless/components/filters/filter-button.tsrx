@@ -50,6 +50,8 @@ export function FilterButton({ filters, websiteId }: { filters: FiltersView; web
 
 function FilterForm({ onApply, onClose }: { onApply: () => void; onClose: () => void }) @{
 	const form = filterForm();
+	const onEvents = computed(() => form.tab === 'event-properties');
+	const onSessions = computed(() => form.tab === 'session-data');
 	<div class="filter-form flex flex-col gap-6">
 		<div class="absolute flex flex-row" style="top:30px;right:30px" hidden={!form.bounce}>
 			<checkbox.root checked={form.excluded} onChange={(next: boolean | 'mixed') => (form.excluded = next === true)} class="flex items-center gap-3 text-sm">
@@ -68,8 +70,8 @@ function FilterForm({ onApply, onClose }: { onApply: () => void; onClose: () => 
 			<tabs.content value="fields" class={PANEL}><FieldFilters /></tabs.content>
 			<tabs.content value="segments" class={PANEL}><SavedList kind="segment" /></tabs.content>
 			<tabs.content value="cohorts" class={PANEL}><SavedList kind="cohort" /></tabs.content>
-			<tabs.content value="event-properties" class={PANEL}><PropertyFilters source="event" /></tabs.content>
-			<tabs.content value="session-data" class={PANEL}><PropertyFilters source="session" /></tabs.content>
+			<tabs.content value="event-properties" class={PANEL}><PropertyFilters source="event" shown={onEvents} /></tabs.content>
+			<tabs.content value="session-data" class={PANEL}><PropertyFilters source="session" shown={onSessions} /></tabs.content>
 		</tabs.root>
 		<div class="filter-foot flex flex-row justify-between items-center gap-[var(--zen-gap)]">
 			<button type="button" class={button()} onClick={() => {
@@ -89,9 +91,10 @@ function FilterForm({ onApply, onClose }: { onApply: () => void; onClose: () => 
 /** The site's saved segments or cohorts; one of them can stand in for a whole set of filters. */
 function SavedList({ kind }: { kind: 'segment' | 'cohort' }) @{
 	const form = filterForm();
-	const saved = computed(async ({ signal }) => (form.website ? loadOffers({ website: form.website, of: kind }, signal) : []));
+	const saved = computed(async ({ signal }) => (form.website && form.tab === `${kind}s` ? loadOffers({ website: form.website, of: kind }, signal) : null));
+	const isEmpty = computed(() => saved?.length === 0);
 	const chosen = computed(() => (kind === 'segment' ? form.segment : form.cohort));
-	const items = computed(() => saved.map((one) => ({ ...one, on: one.value === chosen })));
+	const items = computed(() => (saved ?? []).map((one) => ({ ...one, on: one.value === chosen })));
 	<div style="min-height:120px;position:relative">
 		@try {
 			<div role="listbox" aria-label={t(`label.${kind}s`)} class="grid gap-1">
@@ -111,7 +114,7 @@ function SavedList({ kind }: { kind: 'segment' | 'cohort' }) @{
 						<span class="pick-mark"><lucide.check class="w-4 h-4" /></span>
 					</button>
 				}
-				<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px" hidden={items.length > 0}>{t('message.no-data-available')}</div>
+				<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px" hidden={!isEmpty}>{t('message.no-data-available')}</div>
 			</div>
 		} @pending {
 			<Dots />

@@ -58,7 +58,7 @@ export function FilterBar({ filters, search, events, live, websiteId }: { filter
 			}}><lucide.bookmark class="w-4 h-4" /></button>
 			<button type="button" class={button('zero')} aria-label={t('label.clear-all')} data-hint={t('label.clear-all')} onClick={() => open('')}><lucide.x class="w-4 h-4" /></button>
 			<Dialog title={t('label.segment')} width="800px" tall open={saving} onChange={(next) => (saving = next)}>
-				<SegmentForm onClose={() => (saving = false)} />
+				<SegmentForm open={saving} onClose={() => (saving = false)} />
 			</Dialog>
 		</div>
 	</div>

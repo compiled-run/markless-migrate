@@ -129,7 +129,7 @@ function PropertyFilterButton({ source, website, event, scope, rows, onApply }: 
 		}}><span class="flex flex-row items-center gap-2"><lucide.listfilter class="w-4 h-4" />{t('label.property-filter')}</span></button>
 		<Dialog title={t('label.property-filter')} width="auto" open={open} onChange={(next) => (open = next)}>
 			<div class="filter-form flex flex-col gap-6">
-				<div style="min-height:400px"><PropertyFilters source={source} /></div>
+				<div style="min-height:400px"><PropertyFilters source={source} shown={open} /></div>
 				<div class="flex flex-row justify-between items-center gap-[var(--zen-gap)]">
 					<button type="button" class={button()} onClick={() => (form.rows = [])}>{t('label.reset')}</button>
 					<div class="flex flex-row gap-[var(--zen-gap)]">

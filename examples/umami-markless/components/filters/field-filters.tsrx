@@ -74,23 +74,25 @@ export function FieldFilters() @{
 	</div>
 }
 
-/** Filters by what a site sends itself: properties of its events or of its visitors. */
-export function PropertyFilters({ source }: { source: 'event' | 'session' }) @{
+/** Filters by what a site sends itself: properties of its events or of its visitors. Asked for once they are looked at (`shown`). */
+export function PropertyFilters({ source, shown }: { source: 'event' | 'session'; shown: boolean }) @{
 	const form = filterForm();
-	const names = computed(async ({ signal }) => (form.website ? loadOffers({ website: form.website, of: `${source}-fields`, event: form.event, scope: form.scope }, signal) : []));
+	const names = computed(async ({ signal }) => (shown && form.website ? loadOffers({ website: form.website, of: `${source}-fields`, event: form.event, scope: form.scope }, signal) : null));
+	const offered = computed(() => names ?? []);
+	const isEmpty = computed(() => names?.length === 0);
 	const rows = computed(() => form.rows.filter((row) => row.source === source));
-	const groups = computed(() => [{ key: 'all', label: '', fields: names.map((one) => ({ name: one.value, text: one.text })) }]);
+	const groups = computed(() => [{ key: 'all', label: '', fields: offered.map((one) => ({ name: one.value, text: one.text })) }]);
 	const add = (name: string) => {
-		const one = names.find((offer) => offer.value === name);
+		const one = offered.find((offer) => offer.value === name);
 		if (one) form.rows = [...form.rows, newRow(source, one.value, one.text, one.dataType)];
 	};
 	<div style="min-height:120px;position:relative">
 		@try {
 			<div>
-				<div class="filter-columns grid" hidden={names.length === 0}>
+				<div class="filter-columns grid" hidden={offered.length === 0}>
 					<AddMenu groups={groups} onAdd={add} />
 					<div class="filter-names flex flex-col border-r border-edge pr-3">
-						@for (const one of names; key one.value) {
+						@for (const one of offered; key one.value) {
 							<button type="button" class={NAME} title={one.text} onClick={() => add(one.value)}>{one.text}</button>
 						}
 					</div>
@@ -103,7 +105,7 @@ export function PropertyFilters({ source }: { source: 'event' | 'session' }) @{
 						<div class={NOTHING} style="width:100%;min-height:70px;flex-grow:1" hidden={rows.length > 0}>{t('message.nothing-selected')}</div>
 					</div>
 				</div>
-				<div class={NOTHING} style="width:100%;min-height:70px" hidden={names.length > 0}>{t('message.no-data-available')}</div>
+				<div class={NOTHING} style="width:100%;min-height:70px" hidden={!isEmpty}>{t('message.no-data-available')}</div>
 			</div>
 		} @pending {
 			<Dots />

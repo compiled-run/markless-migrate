@@ -11,7 +11,7 @@ import { FormError, SubmitButton, TextField } from '../fields.tsrx';
 import { FieldFilters, PropertyFilters } from '../filters/field-filters.tsrx';
 
 /** A segment: a name for the filters the filter form holds. */
-export function SegmentForm({ id = '', onClose }: { id?: string; onClose: () => void }) @{
+export function SegmentForm({ id = '', open, onClose }: { id?: string; open: boolean; onClose: () => void }) @{
 	const form = filterForm();
 	let error = state('');
 	let failed = state('');
@@ -43,7 +43,7 @@ export function SegmentForm({ id = '', onClose }: { id?: string; onClose: () => 
 			</div>
 			<div class="flex flex-col gap-1">
 				<span class="font-bold">{t('label.session-data')}</span>
-				<PropertyFilters source="session" />
+				<PropertyFilters source="session" shown={open} />
 			</div>
 			<div class="pt-3 flex flex-row justify-end gap-3">
 				<button type="button" class={button()} disabled={busy} onClick={() => onClose()}>{t('label.cancel')}</button>
