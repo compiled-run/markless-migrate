@@ -32,7 +32,7 @@ export function Shares({ websiteId, shares }: { websiteId: string; shares: reado
 			<button type="button" class={button('primary')} onClick={() => start(NEW_SHARE)}><lucide.plus class="w-4 h-4" />{t('label.add')}</button>
 		</div>
 		<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px" hidden={shares.length > 0}>{t('message.no-data-available')}</div>
-		<span hidden={shares.length === 0}>{t('message.share-url')}</span>
+		<span class="text-sm" hidden={shares.length === 0}>{t('message.share-url')}</span>
 		<SharesTable shares={shares} onEdit={start} onRemove={({ id, slug }: Share) => (removing = { id, slug })} />
 		<Dialog title={t('label.share')} width="600px" open={open} onChange={(next) => (open = next)}>
 			<form class="flex flex-col relative text-sm gap-6" novalidate onSubmit={async (event: SubmitEvent) => {

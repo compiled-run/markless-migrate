@@ -41,7 +41,7 @@ export function RecorderForm({ websiteId, code, saved }: { websiteId: string; co
 		<Switch on={heat} label={t('label.heatmaps')} onChange={(next) => busy || save({ heatmapEnabled: next })} />
 		<div class="flex flex-col gap-4" hidden={!replay && !heat}>
 			<span class={label}>{t('label.recorder-code')}</span>
-			<span class="text-fg-muted">{t('message.tracking-code')}</span>
+			<span class="text-sm text-fg-muted">{t('message.tracking-code')}</span>
 			<div class="contents">
 				@for (const text of codes; key text) {
 					<CopyField name="recorder-code" value={text} area />

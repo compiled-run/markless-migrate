@@ -1304,7 +1304,7 @@ select:is(:-webkit-autofill, :autofill):focus {
 	right: 8px;
 }
 .code-textarea {
-	height: 100px;
+	min-height: 100px;
 	padding-right: 36px;
 }
 /* The original's Badge: a dot and a word, in one of four colours */

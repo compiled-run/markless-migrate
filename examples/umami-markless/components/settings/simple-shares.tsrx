@@ -63,7 +63,7 @@ export function SimpleShares({ path, shares }: { path: string; shares: readonly 
 				<SubmitButton text={t('label.add')} busy={busy} />
 			</div>
 		</form>
-		<span hidden={shares.length === 0}>{t('message.share-url')}</span>
+		<span class="text-sm" hidden={shares.length === 0}>{t('message.share-url')}</span>
 		<div hidden={adding}>
 			<div hidden={shares.length === 0}><SharesTable shares={shares} onEdit={(share: Share) => {
 				start(share);

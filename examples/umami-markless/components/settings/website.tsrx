@@ -19,7 +19,7 @@ export function WebsiteSettings({ site }: { site: WebsiteSettingsView }) @{
 		<div class={card}>
 			<div class="flex flex-col gap-[var(--zen-gap)]">
 				<span class={label}>{t('label.tracking-code')}</span>
-				<span class="text-fg-muted">{t('message.tracking-code')}</span>
+				<span class="text-sm text-fg-muted">{t('message.tracking-code')}</span>
 				<CopyField name="tracking-code" value={site.code} area />
 			</div>
 		</div>

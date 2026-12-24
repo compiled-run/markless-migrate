@@ -11,7 +11,7 @@ export function SharesTable({ shares, onEdit, onRemove }: { shares: readonly Sha
 	// Named: a prop read in a handler that also calls a callback is undefined when the parent only hands it on (umami-LOG.md, 72)
 	const all = computed(() => shares);
 	const rows = computed(() => shares.map((share) => ({ ...share, copied: share.id === copied })));
-	<div class="shares" hidden={shares.length === 0} onClick={async (event: MouseEvent) => {
+	<div class="shares text-sm" hidden={shares.length === 0} onClick={async (event: MouseEvent) => {
 		const pressed = (event.target as HTMLElement).closest<HTMLElement>('[data-action]');
 		const share = all.find((one) => one.id === pressed?.dataset.row);
 		if (!pressed || !share) return;

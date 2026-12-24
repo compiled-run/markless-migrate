@@ -33,7 +33,7 @@ export function MetricPanel({ panel, websiteId, path, search }: { panel: Panel; 
 				@try {
 					<div>
 						<div hidden={none}><MetricList rows={rows} title={column} metric={t('label.visitors')} /></div>
-						<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px" hidden={!none}>{t('message.no-data-available')}</div>
+						<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px;margin-top:-8px" hidden={!none}>{t('message.no-data-available')}</div>
 						<div class="pt-4 flex flex-row justify-center items-end" hidden={none}>
 							<button type="button" class={button('quiet')} onClick={() => {
 								full.over = new URLSearchParams(location.search).get('view') ?? '';
