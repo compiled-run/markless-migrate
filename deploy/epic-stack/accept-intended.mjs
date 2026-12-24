@@ -57,6 +57,13 @@ for (const f of report.routes.flatMap((r) => r.failures.map((x) => ({ ...x, rout
 	accepted.push(entry);
 	added++;
 }
+// A route checked signed out only names no role; the whole check calls the same visitor `anonymous`.
+for (const e of accepted.filter((a) => !a.role)) {
+	const { id, ...named } = { ...e, role: 'anonymous' };
+	if (accepted.some((a) => ['route', 'role', 'dimension', 'check', 'viewport'].every((k) => a[k] === named[k]) && a.match.actual === named.match.actual)) continue;
+	accepted.push(named);
+	added++;
+}
 writeFileSync(file, `${JSON.stringify({ accepted }, null, '\t')}\n`);
 copyFileSync(file, join(state, 'accepted.json'));
 console.log(`${added} added, ${accepted.length} in all`);

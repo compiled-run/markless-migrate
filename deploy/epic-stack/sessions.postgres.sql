@@ -4,7 +4,9 @@ SELECT 'kept-' || i, '2100-01-01', timestamp '2023-11-14' + i * interval '1 ms',
 CREATE OR REPLACE FUNCTION kept_sessions() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
 	IF (SELECT count(*) FROM "Session" WHERE "userId" = NEW."userId") > 40 THEN
-		DELETE FROM "Session" WHERE id = (SELECT id FROM "Session" WHERE "userId" = NEW."userId" ORDER BY "createdAt" LIMIT 1);
+		DELETE FROM "Session" WHERE id = coalesce(
+			(SELECT id FROM "Session" WHERE "userId" = NEW."userId" AND id LIKE 'kept-%' ORDER BY "createdAt" LIMIT 1),
+			(SELECT id FROM "Session" WHERE "userId" = NEW."userId" ORDER BY "createdAt" LIMIT 1 OFFSET 10));
 	END IF;
 	RETURN NULL;
 END $$;

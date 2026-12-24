@@ -2,8 +2,11 @@
 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 40)
 INSERT INTO Session (id, expirationDate, createdAt, updatedAt, userId)
 SELECT 'kept-' || i, 4102444800000, 1700000000000 + i, 1700000000000 + i, (SELECT id FROM User WHERE username = 'kody') FROM n;
+-- A whole check signs in hundreds of times: with no kept one left, the ten earliest stay, one of which every later page of the check uses.
 CREATE TRIGGER kept_sessions AFTER INSERT ON Session WHEN (SELECT count(*) FROM Session WHERE userId = NEW.userId) > 40
-BEGIN DELETE FROM Session WHERE id = (SELECT id FROM Session WHERE userId = NEW.userId ORDER BY createdAt LIMIT 1); END;
+BEGIN DELETE FROM Session WHERE id = coalesce(
+	(SELECT id FROM Session WHERE userId = NEW.userId AND id LIKE 'kept-%' ORDER BY createdAt LIMIT 1),
+	(SELECT id FROM Session WHERE userId = NEW.userId ORDER BY createdAt LIMIT 1 OFFSET 10)); END;
 -- A logout is made up for too, else the number drops until the next sign-in. Signing out of the other sessions, and deleting the
 -- user, take the kept ones first (they were stored first), so nothing is made up for then.
 CREATE TRIGGER kept_after_logout AFTER DELETE ON Session
