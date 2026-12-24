@@ -16,7 +16,7 @@ import { shellRoute, type OldRouting } from './hash-routes.ts';
 import { HINTS } from './hints.ts';
 import { negotiationFailures } from './i18n.ts';
 import { classify, InfrastructureError } from './infrastructure.ts';
-import { choppier, compareJourneys, describeTarget, inDarkMode, interimViews, MAX_ARRIVED, themed, timedOnly } from './journeys-compare.ts';
+import { choppier, compareJourneys, describeTarget, inDarkMode, interimViews, MAX_ARRIVED, morphs, themed, timedOnly } from './journeys-compare.ts';
 import type { ElementCoverage, Exploration, Journey, RecordedJourney, Run as Runs, Step, StepResult, Target } from './journeys.ts';
 import { NOT_EXERCISED } from './locate.ts';
 import { judgeMotion, motionRules, type MotionOptions, type MotionRow } from './motion-compare.ts';
@@ -418,8 +418,8 @@ export async function retime(o: Observe, set: 'main' | 'arrival', journeys: read
 	const freshOld: StepResult[][][] = [];
 	const judgedFloor = () => (fresh ? Math.max(100, answerFloor(freshOld)) : floor);
 	const effect = (f: Failure) => {
-		const { journey, step, views, cadence } = timedOnly.get(f)!;
-		if (views || cadence) return Infinity;
+		const { journey, step, views, cadence, bar } = timedOnly.get(f)!;
+		if (views || cadence || bar) return Infinity;
 		const times = olds.map((x) => x[journey]?.[step]?.reaction?.answeredMs);
 		const mine = next[journey]?.[step]?.reaction?.answeredMs;
 		return mine === undefined || times.some((t) => t === undefined) ? Infinity : mine - Math.max(...(times as number[]));
@@ -447,22 +447,22 @@ export async function retime(o: Observe, set: 'main' | 'arrival', journeys: read
 	const testOf = new Map<Failure, number>();
 	const keyed = new Map<string, number>();
 	for (const f of candidates) {
-		const { journey, step, views, cadence } = timedOnly.get(f)!;
-		const key = JSON.stringify([replayedFor(journey, step), step, Boolean(views), Boolean(cadence)]);
+		const { journey, step, views, cadence, bar } = timedOnly.get(f)!;
+		const key = JSON.stringify([replayedFor(journey, step), step, Boolean(views), Boolean(cadence), Boolean(bar)]);
 		if (!keyed.has(key)) keyed.set(key, tests.push(f) - 1);
 		testOf.set(f, keyed.get(key)!);
 	}
 	const unconfirmed = new Set<Failure>();
 	const sample = async (i: number): Promise<Samples> => {
 		const failure = tests[i]!;
-		const { journey, step, views, cadence } = timedOnly.get(failure)!;
+		const { journey, step, views, cadence, bar } = timedOnly.get(failure)!;
 		const first = olds.map((x) => x[journey]?.[step]).filter((r): r is StepResult => Boolean(r));
 		const source = replayedFor(journey, step);
 		const got = await roundsOf(source);
 		if (fresh) got.forEach((r, k) => ((freshOld[k] ??= [])[source] = [...r.old]));
 		const rounds = got.map((r) => ({ old: r.old[step], next: r.next[step] }));
-		if (views || cadence) {
-			const shows = (r: StepResult | undefined) => (r?.reaction?.views ? (cadence ? choppier(first, r) : interimViews(first, r)) !== undefined : undefined);
+		if (views || cadence || bar) {
+			const shows = (r: StepResult | undefined) => (bar ? (r?.reaction ? morphs(first, r).length > 0 : undefined) : r?.reaction?.views ? (cadence ? choppier(first, r) : interimViews(first, r)) !== undefined : undefined);
 			const ox = rounds.map((r) => shows(r.old)), nx = rounds.map((r) => shows(r.next));
 			if ([...ox, ...nx].some((x) => x === undefined)) unconfirmed.add(failure);
 			return { kind: 'shown', old: ox.map(Boolean), next: nx.map(Boolean) };

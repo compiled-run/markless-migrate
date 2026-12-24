@@ -150,13 +150,16 @@ export function lostWithin(olds: readonly StepResult[], next: StepResult): strin
 }
 
 /** Failures that are a slower answer alone, or a view in between alone, with the journey and step to time again one side at a time before they stand. */
-export const timedOnly = new WeakMap<Failure, { readonly journey: number; readonly step: number; readonly views?: true; readonly cadence?: true }>();
+export const timedOnly = new WeakMap<Failure, { readonly journey: number; readonly step: number; readonly views?: true; readonly cadence?: true; readonly bar?: true }>();
 
 const SHIFT_PX = 4;
 const SHIFT_SCORE = 0.02;
 // Measured on a 2-core runner: identical pages differ by up to about 90 ms from input to first change.
 const SLOWER_MS = 100;
 const SLOWER_RATIO = 1.5;
+
+// What moves is in a progress bar: `div in progressbar width`.
+const inLoadingBar = (transition: string) => /(^| )progressbar( |$)/.test(transition);
 
 /** What starts moving on the new page while its router swaps the page in place, that no old run moved: content morphing from the previous page's look. */
 export function morphs(olds: readonly StepResult[], next: StepResult): string[] {
@@ -469,6 +472,8 @@ export function compareJourneys(route: string, olds: readonly Run[], journeys: r
 				if (parts.length === 1 && parts[0] === 'in between') timedOnly.set(failure, { journey: j, step: k, views: true });
 				// A busy machine paints fewer frames on whichever side it slows: a stream's cadence stands only when it holds every time.
 				if (parts.length === 1 && parts[0] === 'cadence') timedOnly.set(failure, { journey: j, step: k, cadence: true });
+				// A loading bar shows once an answer takes long enough, on whichever side a busy machine slows.
+				if (parts.length === 1 && parts[0] === 'morph' && morphs(oldSteps as StepResult[], n).every(inLoadingBar)) timedOnly.set(failure, { journey: j, step: k, bar: true });
 				failures.push(failure);
 				// A step that ends with the same page and focus but answered differently on the way (a widget's state attributes, its
 				// timing or motion) leaves the next step on the same ground: it is compared too, so a later step's bug is not hidden.
