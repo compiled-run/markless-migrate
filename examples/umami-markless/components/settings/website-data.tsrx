@@ -19,6 +19,7 @@ export function WebsiteData({ site }: { site: WebsiteSettingsView }) @{
 	let deleting = state(false);
 	let team = state('');
 	let failed = state('');
+	let busy = state(false);
 	const move = async () => {
 		await api.post(`/websites/${site.id}/transfer`, site.isTeamSite ? { userId: site.me } : { teamId: team });
 		void navigate(site.list as never);
@@ -34,11 +35,14 @@ export function WebsiteData({ site }: { site: WebsiteSettingsView }) @{
 				<form class="flex flex-col relative text-sm gap-3" attach={cleanWhen(moving)} onReset={() => (team = '')} onSubmit={async (event: SubmitEvent) => {
 					event.preventDefault();
 					failed = '';
+					busy = true;
 					try {
 						await move();
 						moving = false;
 					} catch (error) {
 						failed = errorText(error);
+					} finally {
+						busy = false;
 					}
 				}}>
 					<FormError text={failed} />
@@ -46,7 +50,7 @@ export function WebsiteData({ site }: { site: WebsiteSettingsView }) @{
 					<SelectField name="teamId" label="" options={site.teams} onPick={(next) => (team = next)} />
 					<div class="pt-3 flex flex-row justify-end gap-3">
 						<button type="button" class={button()} onClick={() => (moving = false)}>{t('label.cancel')}</button>
-						<SubmitButton text={t('label.transfer')} disabled={!team} />
+						<SubmitButton text={t('label.transfer')} busy={busy} disabled={!team} />
 					</div>
 				</form>
 			</Dialog>

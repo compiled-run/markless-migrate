@@ -21,6 +21,7 @@ export function User({ user, sites }: { user: UserView; sites: WebsitesView }) @
 	let resetting = state(false);
 	let error = state('');
 	let failed = state('');
+	let busy = state(false);
 	<div class="flex flex-col gap-6">
 		<div class="border-b border-edge py-6 mb-6 flex flex-row items-center gap-3"><lucide.user class="w-5 h-5 text-fg-muted" /><h2 class="font-semibold tracking-tight text-lg md:text-2xl lg:text-3xl">{user.username}</h2></div>
 		<div class={card}>
@@ -35,11 +36,14 @@ export function User({ user, sites }: { user: UserView; sites: WebsitesView }) @
 				error = check({ password: password ?? '' }, { password: passwordRule(false) })?.password ?? '';
 				if (error) return;
 				failed = '';
+				busy = true;
 				try {
 					await api.post(`/users/${user.id}`, { username, ...(password && { password }), ...(role && { role }) });
 					toast(t('message.saved'));
 				} catch (reason) {
 					failed = errorText(reason);
+				} finally {
+					busy = false;
 				}
 			}}>
 				<FormError text={failed} />
@@ -48,7 +52,7 @@ export function User({ user, sites }: { user: UserView; sites: WebsitesView }) @
 				@if (!user.isMe) {
 					<SelectField name="role" label={t('label.role')} value={user.role} options={[{ value: 'view-only', label: t('label.view-only') }, { value: 'user', label: t('label.user') }, { value: 'admin', label: t('label.admin') }]} />
 				}
-				<div class="pt-3 flex flex-row justify-end gap-3"><SubmitButton text={t('label.save')} test="button-submit" /></div>
+				<div class="pt-3 flex flex-row justify-end gap-3"><SubmitButton text={t('label.save')} busy={busy} test="button-submit" /></div>
 			</form>
 			<div class="flex flex-col gap-4" style="min-height:300px" data-grid data-cards={sites.cards ? '' : undefined} hidden={shown !== 'websites'}>
 				<div hidden={!!sites.empty}><WebsitesTable rows={sites.rows} sorted={sites.sorted} canEdit={true} /></div>
