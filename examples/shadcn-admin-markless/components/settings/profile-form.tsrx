@@ -8,5 +8,5 @@ export const profileForm = shared(
 		const cells = state({ values: { username: undefined, email: undefined, bio: 'I own a computer.', urls: ['https://shadcn.com', 'http://twitter.com/shadcn'] } as ProfileValues, errors: {} as Record<string, string> });
 		return { ...cells };
 	},
-	{ scope: 'page' },
+	{ scope: 'app' },
 );

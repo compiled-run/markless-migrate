@@ -1,4 +1,4 @@
-// markless-migrate certified port radix-ui-react-dialog/engine.ts, copied by markless-migrate parity; do not edit. sha256:74810b5270af6215a9c47e84f9ec96e213ec2867bf7539cc00e8afa4eae86100
+// markless-migrate certified port radix-ui-react-dialog/engine.ts, copied by markless-migrate parity; do not edit. sha256:9d109bf68c379e23c4c8c16cc76ed6881d7713dbf2a0b8f0e1808f81d56651d9
 // The DOM half of the Markless port of @radix-ui/react-dialog 1.1.15: what Radix's Presence, DismissableLayer,
 // FocusScope, FocusGuards, aria-hidden and react-remove-scroll do to the page, keyed off the `data-state` the
 // Markless parts render. Each element follows only its own `data-state` and its own animation events.
@@ -29,9 +29,20 @@ const POPPER = '[data-radix-popper-content-wrapper]';
 const dialogs = new WeakMap<HTMLElement, Dialog>();
 const presences = new WeakMap<HTMLElement, Presence>();
 
+// What a press last landed on until focus moves: where Tab and Shift+Tab start from (the browser's starting point).
+let pressed: Node | null = null;
+let watchingPresses = false;
+function watchPresses(): void {
+	if (watchingPresses) return;
+	watchingPresses = true;
+	document.addEventListener('pointerdown', (event) => (pressed = event.target instanceof Node ? event.target : null), true);
+	document.addEventListener('focusin', () => (pressed = null), true);
+}
+
 /** Wires a dialog's elements once; every later open and close is read off their `data-state`. */
 export function installDialog(triggers: readonly HTMLElement[] | undefined, overlay: HTMLElement | undefined, content: HTMLElement | undefined, cancel: HTMLElement | undefined, alert: boolean): void {
 	if (!content || dialogs.has(content)) return;
+	watchPresses();
 	// React renders no autofocus attribute; it focuses the control when it mounts, so the attribute leaves the page here.
 	const autofocus = [...content.querySelectorAll<HTMLElement>('[autofocus]')];
 	for (const el of autofocus) el.removeAttribute('autofocus');
@@ -61,6 +72,7 @@ function watchPresence(el: HTMLElement, onMount: () => void, onUnmount: () => vo
 		p.prevAnimationName = next === 'mounted' ? animationName(el) : 'none';
 		if (next === 'unmounted') {
 			el.hidden = true;
+			restoreEndGuard();
 			onUnmount();
 		} else if (was === 'unmounted') {
 			forgetMarks(el);
@@ -127,6 +139,29 @@ function portal(el: HTMLElement): void {
 	if (guard && !host.contains(guard)) host.insertBefore(guard, end);
 	host.insertBefore(el, end);
 	focused?.focus({ preventScroll: true });
+}
+
+// Radix's end guard is the body's last element again once every part portalled after it has left.
+function restoreEndGuard(): void {
+	const guard = guardCount > 0 ? document.querySelectorAll('[data-radix-focus-guard]')[1] : undefined;
+	if (!guard || guard.parentElement === document.body) return;
+	const left: Element[] = [];
+	for (let node = guard.nextElementSibling; node; node = node.nextElementSibling) {
+		const part = presences.get(node as HTMLElement);
+		if (part && part.state !== 'unmounted') return;
+		left.push(node);
+	}
+	const focused = document.activeElement === guard;
+	document.body.insertAdjacentElement('beforeend', guard);
+	if (focused) (guard as HTMLElement).focus({ preventScroll: true });
+	else if (pressed && document.activeElement === document.body && left.some((node) => node.contains(pressed))) {
+		// Radix removed the pressed part from after this guard, so the next Tab starts from the end of the body.
+		const mark = document.createElement('span');
+		mark.tabIndex = -1;
+		document.body.append(mark);
+		mark.focus({ preventScroll: true });
+		mark.remove();
+	}
 }
 
 function transition(state: Presence['state'], event: 'MOUNT' | 'UNMOUNT' | 'ANIMATION_OUT' | 'ANIMATION_END'): Presence['state'] {

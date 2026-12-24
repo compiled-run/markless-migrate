@@ -15,7 +15,7 @@ export const usersDialogs = shared(
 		const cells = state({ open: '', form: userForm(), submitted: false, errors: '{}', showPassword: false, showConfirm: false, invite: inviteForm(), inviteSubmitted: false, inviteErrors: '{}', toasts: [] as Toast[] });
 		return { ...cells };
 	},
-	{ scope: 'page' },
+	{ scope: 'app' },
 );
 
 export function UsersActionDialog() @{
