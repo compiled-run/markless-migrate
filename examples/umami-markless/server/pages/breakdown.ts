@@ -3,7 +3,6 @@ import { GET as breakdownRoute } from '@/app/api/websites/[websiteId]/breakdown/
 import { formatShortTime } from '@/lib/format';
 import { t } from '../../lib/i18n.ts';
 import { fieldTitle } from '../../lib/fields.ts';
-import { gridOf, type GridView } from '../grid.ts';
 import { nameOf } from '../names.ts';
 import { prefs } from '../prefs.ts';
 import { sectionOf, type Section } from '../section.ts';
@@ -11,7 +10,12 @@ import { loadControls } from './overview.ts';
 
 export type BreakdownPart = {
 	readonly fields: string;
-	readonly grid: GridView;
+	/** The widths of the columns. */ readonly template: string;
+	readonly heads: readonly { readonly key: string; readonly text: string; readonly end: boolean }[];
+	readonly rows: readonly {
+		readonly key: string;
+		readonly cells: readonly { readonly key: string; readonly text: string; readonly end: boolean }[];
+	}[];
 	/** The answer as the file for a spreadsheet holds it. */ readonly sheet: readonly (readonly (string | number)[])[];
 };
 const FIRST = 'path';
@@ -26,31 +30,35 @@ export async function breakdownPart(section: Section, fields: string): Promise<B
 	// Some counts come as text, which the original shows as it is
 	const number = (value: number | string) => value?.toLocaleString(locale);
 	const words = (key: string) => t(`label.${key}`);
-	const grid = gridOf(
-		{ data: data.map((row, i) => ({ ...row, id: i })) },
-		[
-			...chosen.map((key) => ({ key, label: fieldTitle(key), width: 'minmax(120px, 1fr)' })),
-			...[
-				['visitors', 'visitors'],
-				['visits', 'visits'],
-				['views', 'views'],
-				['bounce', 'bounce-rate'],
-				['duration', 'visit-duration'],
-			].map(([key, label]) => ({ key: `n:${key}`, label: words(label!), width: '120px', end: true })),
+	const names = chosen.map((key) => ({ key, text: fieldTitle(key), end: false }));
+	const numbers = [
+		['visitors', 'visitors'],
+		['visits', 'visits'],
+		['views', 'views'],
+		['bounce', 'bounce-rate'],
+		['duration', 'visit-duration'],
+	].map(([key, label]) => ({ key: `n:${key}`, text: words(label!), end: true }));
+	const end = (key: string, text: unknown) => ({ key: `n:${key}`, text: String(text ?? ''), end: true });
+	const rows = data.map((row, i) => ({
+		key: String(i),
+		cells: [
+			...chosen.map((key) => ({ key, text: nameOf(row[key], key, row.country), end: false })),
+			end('visitors', number(row.visitors)),
+			end('visits', number(row.visits)),
+			end('views', number(row.views)),
+			end('bounce', `${Math.round((Math.min(row.visits, row.bounces) / row.visits) * 100)}%`),
+			end(
+				'duration',
+				`${row.totaltime / row.visits < 0 ? '-' : ''}${formatShortTime(Math.abs(~~(row.totaltime / row.visits)), ['m', 's'], ' ')}`,
+			),
 		],
-		(row) => ({
-			...Object.fromEntries(chosen.map((key) => [key, nameOf(row[key], key, row.country)])),
-			'n:visitors': number(row.visitors),
-			'n:visits': number(row.visits),
-			'n:views': number(row.views),
-			'n:bounce': `${Math.round((Math.min(row.visits, row.bounces) / row.visits) * 100)}%`,
-			'n:duration': `${row.totaltime / row.visits < 0 ? '-' : ''}${formatShortTime(Math.abs(~~(row.totaltime / row.visits)), ['m', 's'], ' ')}`,
-		}),
-	);
+	}));
 	const heads = Object.keys(data[0] ?? {});
 	return {
 		fields,
-		grid,
+		template: `${'minmax(120px, 1fr) '.repeat(chosen.length)}repeat(${numbers.length}, 120px)`,
+		heads: [...names, ...numbers],
+		rows,
 		sheet: data.length ? [heads, ...data.map((row) => heads.map((key) => row[key] ?? ''))] : [],
 	};
 }

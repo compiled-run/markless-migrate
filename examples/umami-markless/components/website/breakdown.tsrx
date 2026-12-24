@@ -4,9 +4,8 @@ import type { BreakdownPart, BreakdownView } from '../../server/pages/breakdown.
 import { fieldGroups } from '../../lib/fields.ts';
 import { t } from '../../lib/i18n.ts';
 import { loadPart } from '../../lib/parts.ts';
-import { button, option } from '../../lib/ui.ts';
+import { button, headCell, option } from '../../lib/ui.ts';
 import { Dialog } from '../dialog.tsrx';
-import { Grid } from '../grid.tsrx';
 import { Dots } from '../loading.tsrx';
 import { Controls } from './controls.tsrx';
 import { FullPanel } from './full-panel.tsrx';
@@ -45,10 +44,29 @@ export function Breakdown({ view, search }: { view: BreakdownView; search: strin
 }
 
 function Rows({ part, fields }: { part: BreakdownPart; fields: string }) @{
-	const grid = computed(() => part.grid);
 	const sheet = computed(() => part.sheet);
 	<FullPanel height="900px" file="breakdown" sheet={sheet}>
-		<div class="breakdown-rows fades" style="overflow:auto;min-height:0;height:100%" data-fields={fields}><Grid grid={grid} bare={true} plain={true} /></div>
+		<div class="breakdown-rows fades" style="overflow:auto;min-height:0;height:100%" data-fields={fields}>
+			<table role="table" class="grid w-full relative text-sm" style={`--grid-cols:${part.template}`} hidden={part.rows.length === 0}>
+				<thead role="rowgroup">
+					<tr role="row" class="grid-row border-b border-edge">
+						@for (const head of part.heads; key head.key) {
+							<th role="columnheader" scope="col" class={`${headCell} head-cell`} data-end={head.end ? '' : undefined}>{head.text}</th>
+						}
+					</tr>
+				</thead>
+				<tbody role="rowgroup" class="contents">
+					@for (const row of part.rows; key row.key) {
+						<tr role="row" class="grid-row border-b border-edge-muted min-h-10">
+							@for (const cell of row.cells; key cell.key) {
+								<td role="cell" class="cell" data-end={cell.end ? '' : undefined}><span class="text-sm truncate" title={cell.end ? undefined : cell.text}>{cell.text}</span></td>
+							}
+						</tr>
+					}
+				</tbody>
+			</table>
+			<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;height:100%;min-height:70px" hidden={part.rows.length > 0}>{t('message.no-data-available')}</div>
+		</div>
 	</FullPanel>
 }
 
