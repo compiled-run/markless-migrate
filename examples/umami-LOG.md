@@ -44,8 +44,9 @@ Proof, on a shared and busy machine, so speeds only in turn with the original:
 - Collection with 32 writers and 4 readers, three rounds of 30 s in turn: 789, 786 and 483 writes a second, the original 614,
   616 and 448; everything accepted was stored, malformed input answered with 400 (a zero byte with 500, as in the original).
 - Access: every address, page part and board tile asked as every kind of visitor; nothing shown that the original keeps back.
-- Feel check beside the original: every page of the task, nine runs, the findings read by hand. What
-  is still called worse is a difference in a role's name, noise, or in the list below.
+- Feel check beside the original: every page, nine runs, the findings read by hand, but not the
+  second step of sign-in, nor the sections of a share link and of a team one by one: they are the same components. What is
+  still called worse is a difference in a role's name, noise, or in the list below.
 - chart.js is the only thing that knows charts; it is given its canvas through `attach`.
 
 Worse than the original: Back asks the server again (64); choosing another site hides the filter and range for about 0.3 s;
@@ -82,7 +83,7 @@ The small pages were built with `integration/ready-4` (6e1c09692, 2026-12-24, #1
 | Gone | 40, 68, 74 |
 | Half gone | 66: right when the page loads, still `undefined` after a change of the address |
 | Still there | 4, 5, 6, 7, 17, 25, 34, 35, 36, 52, 54, 62, 65, 72, 73, **76** |
-| No small page shows it, on either version | 22, 23, 26, 30, 33, 37, 53, 59, 67, 70, 75 |
+| No small page shows it, on either version | 22, 23, 26, 30, 33, 37, 53, 75 |
 | Not checked: seen in the port only, or its small page is gone | all others |
 
 - 76 is the same as before, though ready-4 holds 7719ee8b5 (#1853): the component is `Field({ of = '' })` with
