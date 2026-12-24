@@ -109,3 +109,26 @@ test('a switch input clipped away inside its label is used through the label, as
 	assert.equal(route.failures.find((f) => f.check === `${NOT_EXERCISED}switch "Airplane Mode"`)?.actual, undefined);
 	assert.equal(by('switch "Airplane Mode"'), 'click switch "Airplane Mode"');
 });
+
+// A drop zone's own file input (react-dropzone): clipped to nothing by its own style and out of the tab order, in a dialog Escape takes out of the page. A person presses the zone.
+const dropZone = `<!doctype html><html lang="en"><title>Picture</title>
+<main><h1>Picture</h1><button id="change">Change</button></main>
+<script>
+const close = () => document.querySelector('[role="dialog"]')?.remove();
+document.getElementById('change').onclick = () => {
+	document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-label="Upload" style="position:fixed;inset:100px;background:#eee"><div class="zone" style="padding:40px;display:flex;justify-content:center"><input type="file" tabindex="-1" style="border:0;clip:rect(0 0 0 0);clip-path:inset(50%);height:1px;margin:0 -1px -1px 0;overflow:hidden;padding:0;position:absolute;width:1px;white-space:nowrap"><p style="margin:0">Drop a file</p></div></div>');
+};
+addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+</script>`;
+
+test('a file input clipped away by its own style is hidden, not covered: Escape does not close the dialog it is in, and neither page lets a visitor press it', async () => {
+	const [a, b] = await Promise.all(
+		[0, 1].map(() => new Promise<Server>((done) => { const s = createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(dropZone)); s.listen(0, '127.0.0.1', () => done(s)); })),
+	);
+	servers.push(a!, b!);
+	const route = (await runCheck({ oldOrigin: origin(a!), newOrigin: origin(b!), routes: ['/'], viewports: [VIEWPORTS[0]!], browser })).routes[0]!;
+	const field = route.failures.find((f) => f.check.startsWith(`${NOT_EXERCISED}button "Choose File"`))!;
+	assert.match(field.actual, /could not be used: hidden: it is clipped out of view \(itself\)/);
+	assert.equal(field.accepted?.automatic, 'unreachable-on-both');
+	assert.ok(route.ok, route.failures.filter((f) => !f.accepted).map((f) => `${f.check}: ${f.actual}`).join('\n'));
+});

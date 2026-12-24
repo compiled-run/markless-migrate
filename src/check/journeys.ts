@@ -1577,7 +1577,10 @@ function diagnose(el: Element): Diagnosis {
 	const y = r.top + r.height / 2;
 	if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return { kind: 'offscreen', detail: `its centre (${Math.round(x)}, ${Math.round(y)}) cannot be scrolled into the ${innerWidth}x${innerHeight} viewport` };
 	const hit = document.elementFromPoint(x, y);
-	if (hit && hit !== el && hit.contains(el) && getComputedStyle(el).pointerEvents === 'none') return { kind: 'hidden', detail: 'it does not take the pointer (pointer-events: none)' };
+	// Clipped by its own style (a drop zone's file input), whatever lies there: nothing covers it, and Escape would close what it is in.
+	const own = getComputedStyle(el);
+	if (hit && hit !== el && !el.contains(hit) && (own.clipPath !== 'none' || own.clip !== 'auto')) return { kind: 'hidden', detail: 'it is clipped out of view (itself)' };
+	if (hit && hit !== el && hit.contains(el) && own.pointerEvents === 'none') return { kind: 'hidden', detail: 'it does not take the pointer (pointer-events: none)' };
 	if (hit && hit !== el && hit.contains(el)) {
 		for (let at = el.parentElement; at && at !== hit; at = at.parentElement) {
 			const style = getComputedStyle(at);
