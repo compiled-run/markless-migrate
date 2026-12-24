@@ -473,7 +473,10 @@ export function compareJourneys(route: string, olds: readonly Run[], journeys: r
 				// A busy machine paints fewer frames on whichever side it slows: a stream's cadence stands only when it holds every time.
 				if (parts.length === 1 && parts[0] === 'cadence') timedOnly.set(failure, { journey: j, step: k, cadence: true });
 				// A loading bar shows once an answer takes long enough, on whichever side a busy machine slows.
-				if (parts.length === 1 && parts[0] === 'morph' && morphs(oldSteps as StepResult[], n).every(inLoadingBar)) timedOnly.set(failure, { journey: j, step: k, bar: true });
+				const bar = parts.includes('morph') && morphs(oldSteps as StepResult[], n).every(inLoadingBar);
+				if (bar && parts.length === 1) timedOnly.set(failure, { journey: j, step: k, bar: true });
+				// One late answer shows both: the bar, and what stands in the page until it comes.
+				if (bar && parts.length === 2 && parts.includes('in between')) timedOnly.set(failure, { journey: j, step: k, bar: true, views: true });
 				failures.push(failure);
 				// A step that ends with the same page and focus but answered differently on the way (a widget's state attributes, its
 				// timing or motion) leaves the next step on the same ground: it is compared too, so a later step's bug is not hidden.

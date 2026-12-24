@@ -462,7 +462,16 @@ export async function retime(o: Observe, set: 'main' | 'arrival', journeys: read
 		if (fresh) got.forEach((r, k) => ((freshOld[k] ??= [])[source] = [...r.old]));
 		const rounds = got.map((r) => ({ old: r.old[step], next: r.next[step] }));
 		if (views || cadence || bar) {
-			const shows = (r: StepResult | undefined) => (bar ? (r?.reaction ? morphs(first, r).length > 0 : undefined) : r?.reaction?.views ? (cadence ? choppier(first, r) : interimViews(first, r)) !== undefined : undefined);
+			const kinds = [
+				...(bar ? [(r: StepResult) => (r.reaction ? morphs(first, r).length > 0 : undefined)] : []),
+				...(cadence ? [(r: StepResult) => (r.reaction?.views ? choppier(first, r) !== undefined : undefined)] : []),
+				...(views ? [(r: StepResult) => (r.reaction?.views ? interimViews(first, r) !== undefined : undefined)] : []),
+			];
+			// Shown when any of them is; not known when none is and one could not be read.
+			const shows = (r: StepResult | undefined) => {
+				const all = kinds.map((kind) => (r ? kind(r) : undefined));
+				return all.includes(true) ? true : all.includes(undefined) ? undefined : false;
+			};
 			const ox = rounds.map((r) => shows(r.old)), nx = rounds.map((r) => shows(r.next));
 			if ([...ox, ...nx].some((x) => x === undefined)) unconfirmed.add(failure);
 			return { kind: 'shown', old: ox.map(Boolean), next: nx.map(Boolean) };

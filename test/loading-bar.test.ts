@@ -43,3 +43,23 @@ test('anything else that moves with the page, alone or beside the bar, stands wi
 		assert.equal(left.length, 1);
 	}
 });
+
+/** The same step with what stood in the page before the result. */
+const held = (interim: string, interimMs: number, ...transitions: string[]) => {
+	const step = arrived(...transitions);
+	return { ...step, reaction: { ...step.reaction, views: { swaps: 2, interimMs, interim: [interim] } } } as StepResult;
+};
+async function judgedLate(round: (k: number) => RetimeRound) {
+	const quick = held('(part of the page gone)', 120);
+	const olds = [[[quick]], [[quick]]];
+	const next = [[held('Your note has been deleted.', 4233, BAR)]];
+	let asked = 0;
+	const o = (async () => (asked++, Array.from({ length: 5 }, (_, k) => round(k)))) as unknown as Observe;
+	return { left: await retime(o, 'main', [journey], compareJourneys('/', olds, [journey], next), olds, next), asked };
+}
+
+test('the bar and the view in between that one late answer shows together are timed again together', async () => {
+	const quick = held('(part of the page gone)', 120);
+	assert.deepEqual(await judgedLate(() => ({ old: [quick], next: [quick] })), { left: [], asked: 1 });
+	for (const every of [held('Your note has been deleted.', 4233, BAR), held('Your note has been deleted.', 4233), held('(part of the page gone)', 120, BAR)]) assert.equal((await judgedLate(() => ({ old: [quick], next: [every] }))).left.length, 1, 'either one, every time, stands');
+});
