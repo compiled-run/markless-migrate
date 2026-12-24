@@ -1,22 +1,25 @@
 // A search on its way, as the original shows it (StatusButton in app/components/search-bar.tsx, useDelayedIsPending in
 // app/routes/users/index.tsx): after 400 ms the search buttons spin and the results are dimmed, for at least 300 ms.
-import sprite from '../assets/sprite.svg?url';
+// The spinners are in the page from the start, hidden (components/search-bar.tsrx): Markless counts a page's elements when it wakes, and one
+// put in by hand while a page arrives or wakes would shift the count and leave everything after it dead.
 
 const DELAY = 400;
 const LEAST = 300;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let since = 0;
 
-const spinner = `<div role="status" data-searching class="inline-flex size-6 items-center justify-center"><svg class="size-[1em] inline self-center animate-spin"><title>loading</title><use href="${sprite}#update"></use></svg></div>`;
+const spin = (on: boolean) => {
+	for (const el of document.querySelectorAll<HTMLElement>('[data-searching]')) el.hidden = !on;
+};
 
 function draw() {
-	for (const button of document.querySelectorAll('form[action="/users"] button[type="submit"]')) if (!button.querySelector('[data-searching]')) button.insertAdjacentHTML('beforeend', spinner);
+	spin(true);
 	if (location.pathname === '/users') document.querySelector('main > ul')?.classList.add('opacity-50');
 }
 
 function clear() {
 	since = 0;
-	for (const el of document.querySelectorAll('[data-searching]')) el.remove();
+	spin(false);
 	if (location.pathname === '/users') document.querySelector('main > ul')?.classList.remove('opacity-50');
 }
 

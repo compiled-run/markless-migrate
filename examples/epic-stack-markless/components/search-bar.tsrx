@@ -1,4 +1,5 @@
 import { element } from '@markless/core';
+import sprite from '../assets/sprite.svg?url';
 import { Icon } from './icon.tsrx';
 import { buttonClass, cn, inputClass, labelClass } from '../lib/ui.ts';
 import { debounceSubmit } from '../lib/debounce.ts';
@@ -44,6 +45,12 @@ export function SearchBar({ id, status, value = '', autoFocus = false, autoSubmi
 				<div>
 					<Icon name="magnifying-glass" size="md" />
 					<span class="sr-only">Search</span>
+				</div>
+				<div role="status" data-searching="" hidden class="inline-flex size-6 items-center justify-center">
+					<svg class="size-[1em] inline self-center animate-spin">
+						<title>loading</title>
+						<use href={`${sprite}#update`} />
+					</svg>
 				</div>
 			</button>
 		</div>
