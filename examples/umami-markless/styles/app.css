@@ -433,6 +433,7 @@ select:is(:-webkit-autofill, :autofill):focus {
 			overlay 0.2s allow-discrete;
 	}
 	.zen-popover[hidden],
+	.zen-popover[popover]:not(:popover-open),
 	.menu-in[hidden],
 	.submenu[hidden],
 	.tip[hidden] {

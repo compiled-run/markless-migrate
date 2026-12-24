@@ -1,6 +1,6 @@
 # Migration log: Umami to Markless
 
-Status: **every section built, last checks not finished; see "Where it stands"** (2026-12-23). Not publicly listed: it stays out of
+Status: **complete for the task's scope; see "Where it stands"** (2026-12-24). Not publicly listed: it stays out of
 the README's "Ports so far" table and every showcase until the owner says otherwise. Nothing is deployed.
 
 ## What is migrated
@@ -33,15 +33,34 @@ Every section of the original is built, on Postgres and SQLite: sign-in with its
 the overview, live view, events, sessions, compare, breakdown, goals, funnels, journeys, retention, UTM, revenue,
 attribution, segments, cohorts, performance, errors, session replay and heatmaps; boards with their designer and the
 dashboard; links and pixels; share links with the same sections; the settings of people, teams, sites and administrators;
-every language. The feel check of the pages not covered yet and the last round of proof are still to come.
+every language.
+
+Proof, on a shared and busy machine, so speeds only in turn with the original:
+
+- The original's own tests: 1,262 unit tests; browser 39 of 39 and API 278 on Postgres and on SQLite. One API test fails, on
+  the original as well (`event-data.spec.ts:253`).
+- Range and filter: one request, every number and chart together, no jump, an older answer never over a newer one.
+- The live page for an hour with an event every second: 15.7 MB at the end, no blank frame, no page load, no error.
+- Collection with 32 writers and 4 readers, three rounds of 30 s in turn: 789, 786 and 483 writes a second, the original 614,
+  616 and 448; everything accepted was stored, malformed input answered with 400 (a zero byte with 500, as in the original).
+- Access: every address, page part and board tile asked as every kind of visitor; nothing shown that the original keeps back.
+- Feel check beside the original: every page of the task but a few settings pages, seven runs, the findings read by hand. What
+  is still called worse is a difference in a role's name, noise, or in the list below.
+- chart.js is the only thing that knows charts; it is given its canvas through `attach`.
+
+Worse than the original: Back asks the server again (64); choosing another site hides the filter and range for about 0.3 s;
+a first visit loads 47 small scripts, felt over HTTP/1.1; Back then Forward at once can leave the wrong page (75); an unknown
+address opened signed out leads to the sign-in page instead of a 404.
 
 Left out on purpose: ClickHouse, Kafka, Redis and the cloud edition with Google Ads and Search Console (not in the task), the
-"new version" notice (it asks a server of Umami's), a renamed base path.
+"new version" notice (it asks a server of Umami's), a renamed base path, Vercel's flags address, the download of GeoLite2, white label (it
+needs Redis), and the original's tests of its React components, hooks, stores and Next settings.
 
 Other than the original on purpose:
 
 - A UTM tile narrower than 900 px puts its ring under the list. The original means to as well, but watches the tile's
   width only when its numbers are already there, so on a first load the ring stays beside the list until the window is resized.
+- Saving a board's name reads its tiles first, one request more, so that it cannot undo what someone laid out meanwhile.
 - A press on a row of a shared overview keeps the place on the page, where the original jumps to the top.
 
 ## What it taught about Markless
