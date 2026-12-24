@@ -25,7 +25,7 @@ import { CONTACT_DEFAULTS } from '../../lib/contacts.ts';
 import { getList } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
 import { exportList, exportTicked } from '../../lib/export.ts';
-import { goTo, paramsSearch, readParams, toggled } from '../../lib/list-params.ts';
+import { goTo, paramsSearch, readParams, searchNow, toggled } from '../../lib/list-params.ts';
 import { badge, button, card, cn, input, menu } from '../../lib/ui.ts';
 import { applyTag, createTag, TAG_COLORS } from '../../lib/tags.ts';
 import { hexToRgb } from '../../lib/contacts.ts';
@@ -94,7 +94,7 @@ export default function Contacts({ url }: PageProps) @{
 			tagBusy = false;
 		}
 	};
-	const current = () => readParams(url.search, CONTACT_DEFAULTS);
+	const current = () => readParams(searchNow(), CONTACT_DEFAULTS);
 	const setFilter = (value: Record<string, unknown>) => {
 		const p = current();
 		void goTo('/contacts', { ...p, filter: toggled(value, p.filter), page: 1 });
@@ -186,9 +186,9 @@ export default function Contacts({ url }: PageProps) @{
 				</div>
 				<form class="flex flex-row justify-start items-end gap-x-2 gap-y-3 pointer-events-none flex-wrap [&_.form-helper-text]:hidden"></form>
 				<div class="my-2">
-					<div hidden={!page.list.empty}>
+					@if (page.list.empty) {
 						<ListEmpty title="No contacts found" text="It seems your contact list is empty." label="New Contact" href="/contacts/create" gap="gap-3" />
-					</div>
+					}
 					<div hidden={page.list.empty} class="flex flex-row gap-8">
 						<ContactFilters mobile={false} q={page.list.q} lastSeen={page.list.lastSeen} statuses={page.list.statuses} tags={page.list.tags} withTasks={page.list.withTasks} managers={page.list.managers} admin={page.me.administrator} />
 						<div class="w-full flex flex-col gap-4">
@@ -239,9 +239,6 @@ export default function Contacts({ url }: PageProps) @{
 						</div>
 					</div>
 				</div>
-				<div onPagechange={(event: Event) => void goTo('/contacts', { ...current(), page: Number((event as CustomEvent).detail) })} onPerpagechange={(event: Event) => void goTo('/contacts', { ...current(), perPage: Number((event as CustomEvent).detail), page: 1 })}>
-					<Pagination info={page.list.info} />
-				</div>
 				@if (selected.length) {
 					<div data-slot="card" data-size="default" class={card('flex flex-col gap-2 md:gap-6 md:flex-row items-stretch sm:items-center p-2 px-4 w-[90%] sm:w-fit mx-auto fixed bottom-2 left-0 right-0 z-10 bg-zinc-100 dark:bg-zinc-900')}>
 						<div class="flex items-center gap-2">
@@ -268,6 +265,9 @@ export default function Contacts({ url }: PageProps) @{
 						</button>
 					</div>
 				}
+				<div onPagechange={(event: Event) => void goTo('/contacts', { ...current(), page: Number((event as CustomEvent).detail) })} onPerpagechange={(event: Event) => void goTo('/contacts', { ...current(), perPage: Number((event as CustomEvent).detail), page: 1 })}>
+					<Pagination info={page.list.info} />
+				</div>
 				@if (tagOpen) {
 					<div data-base-ui-portal="" data-slot="dialog-portal">
 						<div role="presentation" data-base-ui-inert="" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>

@@ -24,7 +24,7 @@ import { ListSearch } from '../list-search.tsrx';
 import { exportList } from '../../lib/export.ts';
 import { FilterManager } from './filter-manager.tsrx';
 import { OnlyMine } from './only-mine.tsrx';
-import { goTo, readParams } from '../../lib/list-params.ts';
+import { goTo, readParams, searchNow } from '../../lib/list-params.ts';
 import { button, dialog, menu } from '../../lib/ui.ts';
 import { board } from '../../server/pages.ts';
 
@@ -83,7 +83,7 @@ export function DealsBoard({ search, path }: { search: string; path: string }) @
 		}
 	};
 	/** The board's own parameters, under a dialog too, whose address does not say them. */
-	const current = () => readParams(new URL(location.pathname === '/deals' ? location.href : listAddress('/deals'), location.href).search, DEAL_DEFAULTS);
+	const current = () => readParams(location.pathname === '/deals' ? searchNow() : new URL(listAddress('/deals'), location.href).search, DEAL_DEFAULTS);
 	const setFilter = (key: string, value: unknown, more: { displayedFilters?: Record<string, boolean> } = {}) => {
 		const p = current();
 		const filter = { ...p.filter };

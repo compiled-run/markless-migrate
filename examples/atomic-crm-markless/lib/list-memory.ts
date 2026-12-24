@@ -2,7 +2,7 @@
 // as it was left (filter, sort, page) from a link, a typed address or after a save, with its ticked rows. The address
 // always carries what is shown, so a list's bare address is filled in: by the boot script (document.tsrx) as a document
 // loads, by `listAddress` for the app's own links and navigations. Signing out forgets it all.
-import { paramsSearch, type ListParams } from './list-params.ts';
+import { LIST_DEFAULTS, paramsSearch, type ListParams } from './list-params.ts';
 import { showTheme } from './theme.ts';
 
 const LISTS = ['/contacts', '/companies', '/deals', '/sales'];
@@ -38,10 +38,12 @@ export function rememberList(path: string, address: string): void {
 	if (path === '/deals') document.cookie = `${BOARD_COOKIE}=${encodeURIComponent(address)};path=/;max-age=31536000;samesite=lax`;
 }
 
-/** A list's address, with what it was left with. */
+/** A list's address, with what it was left with; the plain one for a list as it comes (ra-core: "to keep the URL simple when possible"). */
 export function listAddress(path: string): string {
 	const p = read<ListParams>(paramsKey(path));
-	return p?.filter ? `${path}${paramsSearch(p)}` : path;
+	const plain = LIST_DEFAULTS[path];
+	if (!p?.filter || (plain && !Object.keys(p.filter).length && p.page === 1 && p.sort === plain.sort && p.order === plain.order && p.perPage === plain.perPage)) return path;
+	return `${path}${paramsSearch(p)}`;
 }
 
 const selectedIds = (): number[] => read<number[]>(SELECTED) ?? [];

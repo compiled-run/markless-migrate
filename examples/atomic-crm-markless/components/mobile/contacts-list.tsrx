@@ -14,7 +14,7 @@ import { XIcon } from '../icons/x.tsrx';
 import { MobileHeader } from './header.tsrx';
 import { markFilterSheet, reopenFilterSheet } from '../../lib/behaviors.ts';
 import { CONTACT_DEFAULTS, type ContactRow, type FilterButton } from '../../lib/contacts.ts';
-import { goTo, readParams, toggled } from '../../lib/list-params.ts';
+import { goTo, readParams, searchNow, toggled } from '../../lib/list-params.ts';
 import { badge, button, cn, sheet } from '../../lib/ui.ts';
 
 const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
@@ -24,7 +24,7 @@ const BADGE = 'absolute -top-1 -right-1 h-5 w-5 p-0 text-xs flex items-center ju
 export function MobileContactsList({ rows, hasNext, perPage, activeCount, activeFilters, lastSeen, statuses, tags, withTasks, managers, admin }: { rows: ContactRow[]; hasNext: boolean; perPage: number; activeCount: number; activeFilters: { key: string; value: Record<string, unknown>; text: string; status: string; statusStyle: string; tag: string; tagStyle: string }[]; lastSeen: FilterButton[]; statuses: FilterButton[]; tags: FilterButton[]; withTasks: boolean; managers: FilterButton[]; admin: boolean }) @{
 	const openSheet = () => document.querySelector('[data-filter-sheet]')?.dispatchEvent(new CustomEvent('opensheet'));
 	const remove = (value: Record<string, unknown>) => {
-		const p = readParams(location.search, CONTACT_DEFAULTS);
+		const p = readParams(searchNow(), CONTACT_DEFAULTS);
 		void goTo('/contacts', { ...p, filter: toggled(value, p.filter), page: 1 });
 	};
 	const growList = () => {
@@ -133,7 +133,7 @@ export function MobileContactFilterSheet({ lastSeen, statuses, tags, withTasks, 
 		markFilterSheet(value);
 	};
 	const clear = () => {
-		const p = readParams(location.search, CONTACT_DEFAULTS);
+		const p = readParams(searchNow(), CONTACT_DEFAULTS);
 		setOpen(false);
 		// The original's setFilters({}, []): an empty list of shown filters stands in the address.
 		void goTo('/contacts', { ...p, displayedFilters: [] as never, filter: {}, page: 1 });

@@ -167,7 +167,10 @@ export function placePopup(anchor: string, positioner: string, asked: 'bottom' |
 			grown.observe(popup);
 		}
 		const portal = el.closest(PORTAL);
-		if (portal) triggers.set(portal, target);
+		if (portal) {
+			triggers.set(portal, target);
+			nameFor(portal, target, popup, positioner);
+		}
 		// Written here too: a trigger in a list's row cannot follow the state of its component (Markless keeps a row's
 		// expressions as first drawn).
 		target.setAttribute('aria-expanded', 'true');
@@ -191,6 +194,23 @@ export function placePopup(anchor: string, positioner: string, asked: 'bottom' |
 	};
 	requestAnimationFrame(look);
 }
+
+const OWNS = 'clip-path: inset(50%); position: fixed; top: 0px; left: 0px;';
+/** A popup stands at the end of the body, and is read right after its trigger (Base UI's FloatingPortal); the trigger names what it opened. */
+function nameFor(portal: Element, trigger: HTMLElement, popup: HTMLElement, name: string): void {
+	portal.id ||= `${name}-portal`;
+	const named = popup.matches('[data-slot="select-content"]') ? (popup.querySelector('[role="listbox"]') ?? popup) : popup;
+	named.id ||= `${name}-popup`;
+	trigger.setAttribute('aria-controls', named.id);
+	// The header's menus have theirs written out.
+	if (document.querySelector(`[aria-owns="${portal.id}"]`)) return;
+	const owner = document.createElement('span');
+	owner.setAttribute('aria-owns', portal.id);
+	owner.setAttribute('style', OWNS);
+	trigger.after(owner);
+	owners.set(portal, owner);
+}
+const owners = new WeakMap<Element, Element>();
 
 /** What says a popup is open: its trigger and, on a select, the icon in it. */
 const openMarks = (trigger: HTMLElement): Element[] => [trigger, ...(trigger.matches('[data-slot="select-trigger"]') ? trigger.querySelectorAll(':scope > span[aria-hidden="true"]') : [])];
@@ -324,6 +344,8 @@ export const popups = (_el: HTMLElement) => {
 		if (trigger) for (const el of openMarks(trigger)) el.removeAttribute('data-popup-open');
 		trigger?.removeAttribute('data-pressed');
 		trigger?.removeAttribute('data-popup-side');
+		trigger?.removeAttribute('aria-controls');
+		owners.get(portal)?.remove();
 		const opener = openers.get(portal);
 		const focused = document.activeElement;
 		if (opener instanceof HTMLElement && opener.isConnected && (!focused || focused === document.body || portal.contains(focused))) opener.focus({ preventScroll: true });

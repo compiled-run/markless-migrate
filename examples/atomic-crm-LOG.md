@@ -950,6 +950,40 @@ The page's first idle moment came 2 ms after Edit was to be seen on the desktop,
 65 ms sooner (64 against 129 ms). On the phone the port is sooner at every moment tried: the check's 253 against 75 ms for Dashboard is not what a person meets, or
 the checker counts a change of the original's that is not in the page's text. (`/profile` is "Not Found" on a phone, on both sides.)
 
+### Found by the check of `/contacts` (2026-12-24, 07:01 to 11:19, SQLite, build 404b3d46)
+
+Signed out 3 failures (all in "Accepted differences"), administrator 270, member 242. The member's part stopped at its limit of 7,200 s with 11 of 12 steps done, so its count is not final. By cause:
+
+| Administrator, member | What | |
+| --- | --- | --- |
+| 93, 71 | the pager is put in anew at every filter, sort and page | **mended.** The port shows a list's rows and pager as soon as they are there, ahead of the page (`lib/list-ahead.ts`), and put in a new pager each time. It changes what differs now, as the original: the select and the numbers that stay are the same elements |
+| 43, 43 | rows that tie in the sorted column (two contacts named Abbott) | "Accepted differences": by id in the port, in no set order in the original |
+| 26, 26 and 13, 13 | "Rows per page" and "Sort by": where their lists are read, and how they open | two causes. **Mended:** a list or menu open at the end of the page was not read right after its button (`aria-owns`), nor named by it (`aria-controls`); the header's two menus had the first already. Now every one has both (`nameFor` in `lib/popups.ts`). The check's: the original keeps a select's list in the page, hidden, after its first use, and what changes in it as it is shown or hidden was held against the port, which draws it anew (problem 23) |
+| 19, 19 | "Tag": the original's dialog asks for the tags as it opens, its button "Create new tag" off until they are there | the port has them with the page. Proposed in "Accepted differences" |
+| 14, 8 | sizes of the pictures in the list | **mended:** the picture of an empty list was in the page, hidden, so every picture after it was compared with its neighbour. It is an `@if` now, as in the original, here and on `/companies` |
+| 16, 15 and 14, 15 | browser storage, requests, `/config.js`, Logout; Refresh's sign | "Accepted differences" |
+| 9, 9 and 4, 4 | Export and "Select all" read from the port's own server, which the check lists, and the original from its database's host, which it does not; the ticked contacts' file is shorter by the original's `fts` column | the files are equal otherwise (`tools/exports.mjs`) |
+| 4, 1 | a strip of 16 px at the window's edge, on the original only | its scrollbar, as on `/profile` |
+| 4, 5 and 2, 0 | the colours of two contacts' tags fade when a filter changes the list, other ones on each side | to be looked at in the next check |
+| 3, 3 | "Search" in Safari (2); "Rows per page" gone after a choice (1) | the first is accepted; the second went with the pager |
+| 1, 1 | JavaScript run at load: 1.17 MB against 0.80 MB | open, as on every page: it is the pages' generated code, one part of 426 kB for this page |
+| 1, 1 | "Delete" of ticked contacts | the port draws the list without them; the original takes them out in the browser. Both write only when the message has gone |
+| 0, 1 | a phone's page 2,271 px tall on the original, 4,264 on the port | the original was photographed before its second 25 contacts were there; both are 4,264 px |
+
+Found while looking into these, and in no finding:
+
+- **Next pressed twice in quick succession went one page on**, not two: on `/companies` 30 ms apart, and on `/contacts` too with 60 ms added to every answer. A press on a list started from the address shown, which changes only as the next page comes. It starts from the list last asked for now
+  (`searchNow` in `lib/list-params.ts`), on every list, as in the original. A status and a tag chosen up to 200 ms apart had lost the status in the same way.
+- **The bar of ticked contacts came after the pager** for the Tab key and a screen reader; it comes before it, as in the original.
+- **A list with nothing chosen** had its long address after "Contacts" was pressed (`?filter={}&order=DESC&page=1...`); it has the plain one, from a link and typed.
+
+`tools/list-presses.mjs` (new) compares 25 of these on both sides, with 60 ms added to every answer and 150 ms more to the port's pages: none apart on this build, 17 on the build before (16:16 to 16:22).
+
+The round on both databases has not run on these mends yet; its result will be iteration 43.
+
+Page changes, the build before and this one in turn, nine runs each, 12:36 to 12:44, load average 14 to 29: after a pause 43 to 52 ms before, 32 to 50 ms now (the middle one 47 and 46); at once 43 to 50 and
+42 to 48 ms (47 and 45). A first measurement at 12:27 is not used: another server stood on the first port, so both columns were this build.
+
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
 `tools/feel.mjs --steps` (and `--phone`) records, frame by frame, each time the text, the number of elements or the height of what
@@ -1152,6 +1186,7 @@ have no rate limit (GoTrue's has).
 | `responsiveness`: "Change" at a picture, pressed before the page has been idle once | no code fetched | the cropper's code, 41.5 kB | As with Refresh: it is fetched in the first idle time. |
 | `motion`: a dialog's Close, pressed by Enter or Space | its ring begins to show while the dialog fades: the focus stays inside until it is gone | no ring: the focus goes back to what opened the dialog at once | A key pressed within those 100 ms reaches the page again; in the original it goes to a dialog that is closing. |
 | `motion`: the header's Refresh sign | does not turn in the check, whose copy answers in no time | turns while the page is on its way | Both turn it while they wait. |
+| `behaviour`: `/contacts`, "Tag" for ticked contacts | the dialog asks for the tags as it opens; "Create new tag" is off until they are there, and the header's sign turns | the tags are in the dialog as it opens | The port has them with the page. |
 | `behaviour`: "Load more activity" | no request listed (it goes to the database's host, which the check does not list) | `GET /api/activity` | The same reading, from the port's own server. |
 
 ## Desktop and mobile
@@ -1305,6 +1340,7 @@ opened.
 | 20 | A change in the width of an outline with `outline-style: none` counted as motion; it draws nothing. | `check/unseen-outline`, `7cfc2f51` (on `check/unpainted-animation`) | `test/checker-noise.test.ts` "an outline of no style" |
 | 21 | The probes of a control named a part with no role or name by its place in the widget around it: "span #10" on the original, "span #1" on a port with fewer wrappers in the form. Problem 9 in another reader. | `check/probe-part-names`, `4c8de5b4` and `dedff425` | `test/probe-part-names.test.ts` |
 | 22 | A drop zone's own file input, clipped to nothing by its own style, was taken for one that is covered: the check pressed Escape, which closed the dialog it was in, and then called it missing. It is hidden on both sides, which the check accepts by itself. | `check/clipped-by-itself`, `e8b6bff1` | `test/unreachable.test.ts` "clipped away by its own style" |
+| 23 | A select whose list stays in the page, hidden, after its first use (Base UI) was compared with one that is drawn anew each time by what changes inside it as it opens and closes, which nobody sees apart from the list coming and going. | `check/kept-popup`, `dd79d91e` | `test/kept-popup.test.ts` |
 
 ## Markless problems found
 

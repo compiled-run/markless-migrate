@@ -21,7 +21,7 @@ import { Pagination } from '../../components/pagination.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { COMPANY_DEFAULTS } from '../../lib/companies.ts';
 import { exportList } from '../../lib/export.ts';
-import { goTo, readParams, toggled } from '../../lib/list-params.ts';
+import { goTo, readParams, searchNow, toggled } from '../../lib/list-params.ts';
 import { button, card, menu } from '../../lib/ui.ts';
 import { ListEmpty } from '../../components/list-empty.tsrx';
 import { companies } from '../../server/pages.ts';
@@ -41,7 +41,7 @@ const PER_PAGE = [10, 25, 50, 100];
 export default function Companies({ url }: PageProps) @{
 	const page = computed(async () => companies(url.search));
 	let sortOpen = state(false);
-	const current = () => readParams(location.search, COMPANY_DEFAULTS);
+	const current = () => readParams(searchNow(), COMPANY_DEFAULTS);
 	const setFilter = (value: Record<string, unknown>) => {
 		const p = current();
 		void goTo('/companies', { ...p, filter: toggled(value, p.filter), page: 1 });
@@ -85,9 +85,9 @@ export default function Companies({ url }: PageProps) @{
 			</div>
 			<form class="flex flex-row justify-start items-end gap-x-2 gap-y-3 pointer-events-none flex-wrap [&_.form-helper-text]:hidden"></form>
 			<div class="my-2">
-				<div hidden={!page.list.empty}>
+				@if (page.list.empty) {
 					<ListEmpty title="No companies found" text="It seems your company list is empty." label="Create Company" href="/companies/create" gap="gap-6" />
-				</div>
+				}
 				<div hidden={page.list.empty} class="w-full flex flex-row gap-8">
 					<div class="w-52 min-w-52 flex flex-col gap-8">
 						<form onSubmit={(event: SubmitEvent) => event.preventDefault()} onListsearch={search}>

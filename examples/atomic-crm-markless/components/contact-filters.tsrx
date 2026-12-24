@@ -9,7 +9,7 @@ import { TrendingUpIcon } from './icons/trending-up.tsrx';
 import { UsersIcon } from './icons/users.tsrx';
 import { ListSearch } from './list-search.tsrx';
 import { CONTACT_DEFAULTS, type FilterButton } from '../lib/contacts.ts';
-import { goTo, readParams, toggled } from '../lib/list-params.ts';
+import { goTo, readParams, searchNow, toggled } from '../lib/list-params.ts';
 import { badge, button, cn } from '../lib/ui.ts';
 
 const TOGGLE = 'cursor-pointer flex flex-row items-center justify-between gap-2 px-2.5 w-full w-auto md:w-full justify-between h-10 md:h-8';
@@ -19,12 +19,12 @@ const MOBILE = 'flex-1 overflow-y-auto flex flex-col gap-3 pb-4';
 
 export function ContactFilters({ mobile, q, lastSeen, statuses, tags, withTasks, managers, admin }: { mobile: boolean; q: string; lastSeen: FilterButton[]; statuses: FilterButton[]; tags: FilterButton[]; withTasks: boolean; managers: FilterButton[]; admin: boolean }) @{
 	const setFilter = (value: Record<string, unknown>) => {
-		const p = readParams(location.search, CONTACT_DEFAULTS);
+		const p = readParams(searchNow(), CONTACT_DEFAULTS);
 		void goTo('/contacts', { ...p, filter: toggled(value, p.filter), page: 1 });
 	};
 	const search = (event: Event) => {
 		const value = (event as CustomEvent<string>).detail;
-		const p = readParams(location.search, CONTACT_DEFAULTS);
+		const p = readParams(searchNow(), CONTACT_DEFAULTS);
 		const filter = { ...p.filter };
 		if (value) filter.q = value;
 		else delete filter.q;

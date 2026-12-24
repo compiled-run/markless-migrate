@@ -17,6 +17,14 @@ export interface ListParams {
 	readonly perPage: number;
 }
 
+/** What the lists' bare addresses stand for. */
+export const LIST_DEFAULTS: Record<string, { readonly sort: string; readonly order: 'ASC' | 'DESC'; readonly perPage: number }> = {
+	'/contacts': { sort: 'last_seen', order: 'DESC', perPage: 25 },
+	'/companies': { sort: 'name', order: 'ASC', perPage: 25 },
+	'/deals': { sort: 'index', order: 'DESC', perPage: 100 },
+	'/sales': { sort: 'first_name', order: 'ASC', perPage: 10 },
+};
+
 export function readParams(search: string, defaults: { sort: string; order: 'ASC' | 'DESC'; perPage: number }): ListParams {
 	const q = new URLSearchParams(search);
 	let filter: Record<string, unknown> = {};
@@ -54,8 +62,14 @@ export function paramsSearch(p: ListParams): string {
 	return `?${q.toString().replaceAll('+', '%20')}`;
 }
 
+/** The list on its way: until its page is there, the address and the page still say the one before. */
+let going: { readonly path: string; readonly search: string } | undefined;
+/** The parameters a press starts from: of the list last asked for, as ra-core's are, so that two quick presses both count. */
+export const searchNow = (): string => (going?.path === location.pathname ? going.search : location.search);
+
 export function goTo(path: string, p: ListParams): Promise<void> {
 	const search = paramsSearch(p);
+	const mine = (going = { path, search });
 	rememberList(path, search);
 	// The page number pressed keeps the focus: drawn again, the numbers stand in other places.
 	const pressed = document.activeElement?.closest('[data-pagination] a')?.textContent?.trim();
@@ -63,7 +77,9 @@ export function goTo(path: string, p: ListParams): Promise<void> {
 	const retype = holdTyped();
 	const reopen = holdPopups();
 	showRows(path, search);
-	return loading(navigate(`${path}${search}`, { scroll: false })).then(() => {
+	return loading(navigate(`${path}${search}`, { scroll: false })).finally(() => {
+		if (going === mine) going = undefined;
+	}).then(() => {
 		retype();
 		reopen();
 		refocus();

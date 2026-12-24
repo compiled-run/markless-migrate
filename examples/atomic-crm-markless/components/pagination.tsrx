@@ -6,6 +6,7 @@ import { ChevronDownIcon } from './icons/chevron-down.tsrx';
 import { ChevronLeftIcon } from './icons/chevron-left.tsrx';
 import { ChevronRightIcon } from './icons/chevron-right.tsrx';
 import { placePopup } from '../lib/behaviors.ts';
+import { searchNow } from '../lib/list-params.ts';
 import { button, select } from '../lib/ui.ts';
 
 export interface PageInfo {
@@ -20,6 +21,12 @@ export interface PageInfo {
 
 const TRIGGER = "flex items-center justify-between gap-1.5 rounded-md border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 h-8 w-fit";
 const tell = (event: Event, name: string, value: number) => closestHome(event.target as HTMLElement, '[data-pagination]')?.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: value }));
+
+/** From the page last asked for: pressed twice before the first has come, it goes two pages on. */
+const turn = (event: Event, by: number, info: PageInfo) => {
+	const page = Number(new URLSearchParams(searchNow()).get('page') ?? 1) + by;
+	tell(event, 'pagechange', Math.max(1, Math.min(page, Math.ceil(info.total / info.perPage))));
+};
 
 const PER_PAGE = [5, 10, 25, 50];
 
@@ -69,7 +76,7 @@ export function Pagination({ info, options }: { info: PageInfo; options?: number
 					}
 					<a hidden={!info.hasPrev} data-slot="pagination-link" aria-label="Go to previous page" href="#" class={button('ghost', 'icon')} onClick={(event: MouseEvent) => {
 						event.preventDefault();
-						tell(event, 'pagechange', info.page - 1);
+						turn(event, -1, info);
 					}}><ChevronLeftIcon /></a>
 				</li>
 				@for (const p of info.pages; key p.key) {
@@ -91,7 +98,7 @@ export function Pagination({ info, options }: { info: PageInfo; options?: number
 				<li data-slot="pagination-item">
 					<a hidden={!info.hasNext} data-slot="pagination-link" aria-label="Go to next page" href="#" class={button('ghost', 'default', 'gap-1 px-2.5 sm:pr-2.5')} onClick={(event: MouseEvent) => {
 						event.preventDefault();
-						tell(event, 'pagechange', info.page + 1);
+						turn(event, 1, info);
 					}}><ChevronRightIcon /></a>
 					@if (!info.hasNext) {
 						<span class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium size-9">

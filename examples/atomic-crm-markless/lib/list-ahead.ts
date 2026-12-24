@@ -2,16 +2,9 @@
 // are there, in place of the old ones, which stay until then; the page of the new address follows and brings its handlers.
 // While one types they are asked for before the search itself is due.
 import { withoutMarks } from './drawn.ts';
-import { paramsSearch, readParams } from './list-params.ts';
+import { LIST_DEFAULTS, paramsSearch, readParams } from './list-params.ts';
 import { regions, rowsHeader } from './only-rows.ts';
 
-/** As the lists' own (CONTACT_DEFAULTS and the like): what their bare addresses stand for. */
-const LISTS: Record<string, { sort: string; order: 'ASC' | 'DESC'; perPage: number }> = {
-	'/contacts': { sort: 'last_seen', order: 'DESC', perPage: 25 },
-	'/companies': { sort: 'name', order: 'ASC', perPage: 25 },
-	'/deals': { sort: 'index', order: 'DESC', perPage: 100 },
-	'/sales': { sort: 'first_name', order: 'ASC', perPage: 10 },
-};
 const FRESH = 30_000;
 interface Rows {
 	readonly at: number;
@@ -21,6 +14,18 @@ const asked = new Map<string, Rows>();
 let latest = '';
 let typing: ReturnType<typeof setTimeout> | undefined;
 let listening = false;
+
+/** Text of its own, without its elements'. */
+const ownText = (el: Element) => [...el.childNodes].map((node) => (node.nodeType === Node.TEXT_NODE ? node.nodeValue : '')).join('');
+/** Makes `here` say what `next` says. An element whose own text differs is put in anew: what a number does when pressed goes with it. */
+function become(here: Element, next: Element): void {
+	if (here.localName !== next.localName || ownText(here) !== ownText(next)) return here.replaceWith(next);
+	const [were, come] = [[...here.children], [...next.children]];
+	for (const { name, value } of next.attributes) if (here.getAttribute(name) !== value) here.setAttribute(name, value);
+	for (const { name } of [...here.attributes]) if (!next.hasAttribute(name) && !/^(m:|data-markless)/.test(name)) here.removeAttribute(name);
+	come.forEach((el, i) => (were[i] ? become(were[i], el) : here.append(el)));
+	for (const el of were.slice(come.length)) el.remove();
+}
 
 /** Rows of a table stand only in one. */
 const asDocument = (html: string) => (html.startsWith('<tbody') ? html.replace('<tbody', '<table><tbody').replace('</tbody>', '</tbody></table>') : html);
@@ -50,7 +55,7 @@ function rowsOf(path: string, search: string): Rows['parts'] {
 export function showRows(path: string, search: string): void {
 	clearTimeout(typing);
 	latest = path + search;
-	if (!LISTS[path] || location.pathname !== path || matchMedia('(max-width: 767px)').matches) return;
+	if (!LIST_DEFAULTS[path] || location.pathname !== path || matchMedia('(max-width: 767px)').matches) return;
 	const mine = latest;
 	const were = regions().map((region) => document.querySelector(`[${region}]`));
 	void rowsOf(path, search).then((parts) => {
@@ -58,7 +63,11 @@ export function showRows(path: string, search: string): void {
 		parts.forEach((part, i) => {
 			const here = document.querySelector(`[${regions()[i]}]`);
 			// A list or menu open in it stays (lib/popups.ts): the page itself brings those rows.
-			if (part && here && here === were[i] && !here.querySelector('[data-popup-open]')) here.replaceChildren(...(part.cloneNode(true) as HTMLElement).childNodes);
+			if (!part || !here || here !== were[i] || here.querySelector('[data-popup-open]')) return;
+			const next = part.cloneNode(true) as HTMLElement;
+			// Of the pager only what differs changes, as in the original: its select and the numbers that stay are the same elements.
+			if (here.matches('[data-pagination]')) become(here, next);
+			else here.replaceChildren(...next.childNodes);
 		});
 	});
 }
@@ -67,9 +76,9 @@ export function showRows(path: string, search: string): void {
 export function typedAhead(text: string): void {
 	clearTimeout(typing);
 	const path = location.pathname;
-	if (!LISTS[path]) return;
+	if (!LIST_DEFAULTS[path]) return;
 	typing = setTimeout(() => {
-		const p = readParams(location.search, LISTS[path]!);
+		const p = readParams(location.search, LIST_DEFAULTS[path]!);
 		const { q: _q, ...rest } = p.filter;
 		// `q` where it was, as the list's own search leaves it.
 		void rowsOf(path, paramsSearch({ ...p, filter: text ? { ...p.filter, q: text } : rest, page: 1 }));
