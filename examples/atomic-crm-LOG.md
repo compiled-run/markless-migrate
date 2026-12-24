@@ -875,6 +875,20 @@ What stays, measured:
 - **Refresh turns its sign** for as long as the page takes to come; in the check the original's requests are answered from a copy in no time, so its sign never turns.
 - **"Load more activity"** asks the port's own server; the original asks its database's host, which the check does not list, so it says "(none)" for it.
 
+**The check after that, 18:42 to 20:37, build f2f3dedd, SQLite: signed out 9, administrator 54, member 49.** No picture differs any more. What the mends above were for is gone.
+
+| Failures (administrator, member) | What it is |
+| --- | --- |
+| 13, 13 browser storage; 8, 7 requests; 4, 4 "Load more activity"; 3, 3 `/config.js` and Safari's Search; 1, 1 Logout; 2, 2 Refresh's sign | stays, "Accepted differences" |
+| 12, 12 the outline of a menu | the checker's: the outline has no style and draws nothing (problem 20) |
+| 4, 4 the ring of a dialog's Close, pressed by a key | the port gives the focus back as the dialog begins to fade, the original after it (some 100 ms); stays, "Accepted differences" |
+| 3, 0 the user's menu named "J" | the checker's (problem 18) |
+| 1, 1 a blank region while a page is put in place | the checker's (problem 19). Read frame by frame: from the dashboard to the company one of the two pages is always on show, also with the processor slowed four times |
+| 3, 2 times: Refresh's first press, the phone's Dashboard, the Activity tab's first press | see below |
+
+**The times of this check are not used.** The machine was overloaded for part of it (load average up to 47; the check itself was paused eight times). Refresh's code before
+the first idle time does not depend on time and stands. The Activity tab (38 ms against 16, administrator only) is to be measured again on a quiet machine, both sides.
+
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
 `tools/feel.mjs --steps` (and `--phone`) records, frame by frame, each time the text, the number of elements or the height of what
@@ -1068,6 +1082,7 @@ have no rate limit (GoTrue's has).
 | `load`, signed out: first painted frame on a slow line | a loading sign, after 0.77 s (3G, Chromium), 0.81 s (Firefox) | the sign-in form itself, after 1.45 s and 3.14 s | The port has no page with a sign to show first. To the form itself the port takes 1.8 and 3.4 s, the original 31 and 33 s from its uncompressed test server, and by the size of its script not less than 8 s compressed. Not the last word for Firefox: its 3.1 s would be shorter if the code were not preloaded beside the style sheet, which is Markless's to decide. |
 | `responsiveness`: Refresh, pressed before the page has been idle once | no code fetched | the router's code, 38 kB | Markless fetches the router's code in the first idle time after loading. Any later press has it. |
 | `responsiveness`: a link in the phone's bar, processor slowed four times, straight after loading | the page changes after 60 ms, before its data: it asks for its lines at about 150 ms, and for their names and companies until about 340, each 40 ms away | the whole next page after 225 ms (203 to 239 in the samples read) | The port changes pages in one step, and is complete sooner. To change as soon as the original it would have to show a page without its lines first. |
+| `motion`: a dialog's Close, pressed by Enter or Space | its ring begins to show while the dialog fades: the focus stays inside until it is gone | no ring: the focus goes back to what opened the dialog at once | A key pressed within those 100 ms reaches the page again; in the original it goes to a dialog that is closing. |
 | `motion`: the header's Refresh sign | does not turn in the check, whose copy answers in no time | turns while the page is on its way | Both turn it while they wait. |
 | `behaviour`: "Load more activity" | no request listed (it goes to the database's host, which the check does not list) | `GET /api/activity` | The same reading, from the port's own server. |
 
@@ -1217,6 +1232,9 @@ opened.
 | 15 | Problem of `check/names-without-hidden-text` again, in the reader of what a press changes: the button that answered was `button "J"` on one side and `button #2` on the other. | same branch, `ed89759c` | `test/name-without-hidden-text.test.ts` "nor in the name a change is told by" |
 | 16 | Problem 13 again, in the last look at every picture. | same branch, `90f09caa` | `test/collect-images.test.ts` "nor is it among the pictures read" |
 | 17 | An animation cancelled before any frame painted it counted as one more motion, and the film was timed by it. (Transitions were seen to already.) | `check/unpainted-animation`, `26b687da` | `test/checker-noise.test.ts` "an animation cancelled before any frame" |
+| 18 | Problem of `check/names-without-hidden-text` once more: a menu labelled by its button took the button's hidden initials into its name. | same branch, `9a8cf76e` | `test/name-without-hidden-text.test.ts` "nor in the name of what it labels" |
+| 19 | The frames of a page change counted the first `<main>` in the document, shown or not. A page left, emptied and hidden beside the next one read as a blank region; one hidden with nothing in its place did not. | `check/blank-region-unseen`, `751836e4` | `test/blank-region-shown.test.ts` |
+| 20 | A change in the width of an outline with `outline-style: none` counted as motion; it draws nothing. | `check/unseen-outline`, `7cfc2f51` (on `check/unpainted-animation`) | `test/checker-noise.test.ts` "an outline of no style" |
 
 ## Markless problems found
 
