@@ -44,7 +44,7 @@ Proof, on a shared and busy machine, so speeds only in turn with the original:
 - Collection with 32 writers and 4 readers, three rounds of 30 s in turn: 789, 786 and 483 writes a second, the original 614,
   616 and 448; everything accepted was stored, malformed input answered with 400 (a zero byte with 500, as in the original).
 - Access: every address, page part and board tile asked as every kind of visitor; nothing shown that the original keeps back.
-- Feel check beside the original: every page of the task but a few settings pages, seven runs, the findings read by hand. What
+- Feel check beside the original: every page of the task, nine runs, the findings read by hand. What
   is still called worse is a difference in a role's name, noise, or in the list below.
 - chart.js is the only thing that knows charts; it is given its canvas through `attach`.
 
@@ -71,6 +71,24 @@ The small apps for 65, 68, 72 and 73 were also built with the released 0.25.0. 6
 behaviour is lost altogether ("Unknown async symbol"). Released 0.25.0 also refuses a list whose rows arrive later and
 hold an `@if` around a button (`MARKLESS_KEYED_REPEAT_ROW_MINT_UNSUPPORTED`); the packed version draws it, and its buttons
 work. The port has such rows; the port itself was not tried on 0.25.0.
+
+### On integration/ready-4
+
+The small pages were built with `integration/ready-4` (6e1c09692, 2026-12-24, #1856) and run beside the version the port uses
+(9ed31dbe8). The port itself was not moved.
+
+| On ready-4 | Rows |
+| --- | --- |
+| Gone | 40, 68, 74 |
+| Half gone | 66: right when the page loads, still `undefined` after a change of the address |
+| Still there | 4, 5, 6, 7, 17, 25, 34, 35, 36, 52, 54, 62, 65, 72, 73, **76** |
+| No small page shows it, on either version | 22, 23, 26, 30, 33, 37, 53, 59, 67, 70, 75 |
+| Not checked: seen in the port only, or its small page is gone | all others |
+
+- 76 is the same as before, though ready-4 holds 7719ee8b5 (#1853): the component is `Field({ of = '' })` with
+  `about = computed(() => ({ of }))`, `isWaiting = computed(() => !!of && !answered)`, and a handler that sets a state, reads
+  `about.of` and sets `answered` half a second later. After the press `isWaiting` is false at once. With `{ of }` it is right.
+- 35: with #1822 in ready-4, a page with a route parameter and `url.search` still asks once more when it wakes. 74 is gone all the same.
 
 | # | What happens | Repro |
 | --- | --- | --- |
