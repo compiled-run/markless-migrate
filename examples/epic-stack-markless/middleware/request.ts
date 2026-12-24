@@ -5,6 +5,7 @@ import type { MiddlewareHttpContext } from '@markless/router';
 import { headFor } from '../server/head.ts';
 import { rateLimit } from '../server/rate-limit.ts';
 import { handleRoute } from '../server/routes.ts';
+import { aheadOfToast } from '../server/toast.ts';
 
 if (process.env.MOCKS === 'true') await import('../server/mocks.ts');
 
@@ -37,6 +38,7 @@ export default async function request(http: MiddlewareHttpContext) {
 	if (/^\/(img|favicons)\//.test(url.pathname)) {
 		return new Response('Not found', { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } });
 	}
+	if (aheadOfToast(request)) http.response.headers.set('cache-control', 'no-store');
 	const answered = await handleRoute(request, url);
 	if (answered) {
 		for (const [name, value] of http.response.headers) if (!answered.headers.has(name)) answered.headers.set(name, value);

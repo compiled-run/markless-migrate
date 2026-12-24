@@ -23,9 +23,17 @@ export async function createToastHeaders(toastInput: ToastInput) {
 	return new Headers({ 'set-cookie': await toastSessionStorage.commitSession(session) });
 }
 
+/**
+ * A page the router loads ahead of a press, while a toast waits for the page that is really shown next. The original's router asks for
+ * no page before it is wanted. Such an answer leaves the toast's cookie alone and is not kept (middleware/request.ts), so the
+ * visit asks again.
+ */
+export const aheadOfToast = (request: Request) =>
+	request.headers.get('purpose') === 'prefetch' && /(?:^|;\s*)en_toast=[^;]/.test(request.headers.get('cookie') ?? '');
+
 export async function getToast(request: Request) {
 	const session = await toastSessionStorage.getSession(request.headers.get('cookie'));
 	const result = ToastSchema.safeParse(session.get('toast'));
 	const toast = result.success ? result.data : null;
-	return { toast, setCookie: toast ? await toastSessionStorage.destroySession(session) : null };
+	return { toast, setCookie: toast && !aheadOfToast(request) ? await toastSessionStorage.destroySession(session) : null };
 }
