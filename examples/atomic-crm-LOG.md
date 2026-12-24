@@ -923,6 +923,33 @@ now (the middle one 46 and 45); at once 44 to 48 and 43 to 50 ms (47 and 47).
 "Edit" pressed 2.5 s after loading, both sides in turn, eight times, load about 10: 33 ms on the original, 32 ms on the port. The check had 32 and 56 ms. It presses before the page's first
 idle time, which was not measured here, and ran on a machine with a load of about 20.
 
+**The check after that, 2026-12-24, 04:36 to 06:44, SQLite, build 404b3d46: signed out 3, administrator 60 (was 137), member 50 (was 126, unfinished; it came to its end this time).** No
+picture differs. What the mends above were for is gone.
+
+| Administrator, member | What it is |
+| --- | --- |
+| 22, 22 | `data-disabled` on Save: waits for Markless (M37, draft #1854). Every one of them names it |
+| 10, 8 | "Change password": the check answers the request with nothing, which the original takes for a failure |
+| 8, 8 | browser storage, requests, `/config.js`, Logout: "Accepted differences" |
+| 7, 2 | the picture's dialog: its hidden file input (problem 22); the port stores the picture first; as it fades after "Update Image" the original shows the cropped picture anew, at 102 px instead of 128, for the 130 ms it is still seen |
+| 6, 4 | times, see below |
+| 2, 2 and 2, 2 | Refresh's sign; a dialog's ring after Escape: "Accepted differences" |
+| 1, 1 and 1, 1 | Cancel; an empty row: "Accepted differences" |
+| 1, 0 | a strip of 16 px at the window's edge after a copy button, on the original only, as in the check before at another height: its scrollbar. Not seen by hand |
+
+**Its times come before the page's first idle time**, which the checker holds back until its press. A person's press does not. Pressed at set moments after the control first shows, the idle
+work left alone, 40 ms added to every answer, both sides in turn, seven runs each, 06:46 to 06:54, load average 12 to 15; ms from the press, the middle of the runs:
+
+| | Pressed after | Original | Port |
+| --- | --- | --- | --- |
+| Edit on `/profile`, desktop, to the form | 0, 50, 150, 400, 1,500 ms | 13, 12, 9, 11, 7 | 28, 18, 20, 20, 19 |
+| Dashboard in the phone's bar, processor slowed four times, to the page's text | 0, 300, 1,000, 2,500 ms | 136, 156, 153, 156 | 87, 67, 57, 57 |
+| Contacts in the same bar | 0, 1,000, 2,500 ms | 206, 277, 231 | 119, 104, 79 |
+
+The page's first idle moment came 2 ms after Edit was to be seen on the desktop, and 7 to 185 ms after the bar on the slowed phone. Edit takes about a frame longer than the original's, at most 15 ms, after a page that shows
+65 ms sooner (64 against 129 ms). On the phone the port is sooner at every moment tried: the check's 253 against 75 ms for Dashboard is not what a person meets, or
+the checker counts a change of the original's that is not in the page's text. (`/profile` is "Not Found" on a phone, on both sides.)
+
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
 `tools/feel.mjs --steps` (and `--phone`) records, frame by frame, each time the text, the number of elements or the height of what
@@ -1121,6 +1148,7 @@ have no rate limit (GoTrue's has).
 | `responsiveness`: a link in the phone's bar, processor slowed four times, straight after loading | the page changes after 60 ms, before its data: it asks for its lines at about 150 ms, and for their names and companies until about 340, each 40 ms away | the whole next page after 225 ms (203 to 239 in the samples read) | The port changes pages in one step, and is complete sooner. To change as soon as the original it would have to show a page without its lines first. |
 | `behaviour`: `/profile`, Edit again after Cancel | what was typed before Cancel is back, unsaved, with Save on | the fields as stored, Save off | Cancel is taken at its word. |
 | `behaviour`: `/profile`, Save with an empty row among the secondary addresses | sends the empty address along | leaves it out | An empty address is none. |
+| `motion`: `/profile`, the picture's dialog after "Update Image" | the picture shown anew at 102 px as the dialog fades, the dialog 26 px less high | both as they were | It is seen for 130 ms, half faded. |
 | `responsiveness`: "Change" at a picture, pressed before the page has been idle once | no code fetched | the cropper's code, 41.5 kB | As with Refresh: it is fetched in the first idle time. |
 | `motion`: a dialog's Close, pressed by Enter or Space | its ring begins to show while the dialog fades: the focus stays inside until it is gone | no ring: the focus goes back to what opened the dialog at once | A key pressed within those 100 ms reaches the page again; in the original it goes to a dialog that is closing. |
 | `motion`: the header's Refresh sign | does not turn in the check, whose copy answers in no time | turns while the page is on its way | Both turn it while they wait. |
