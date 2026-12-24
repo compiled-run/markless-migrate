@@ -21,7 +21,8 @@ export function TrackedForm({ kind, host, teamId = '', id = '', name = '', url =
 	const address = computed(() => `${host}/${slug}`);
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
-		const values = Object.fromEntries(new FormData(event.currentTarget as HTMLFormElement)) as Record<string, string>;
+		const form = event.currentTarget as HTMLFormElement;
+		const values = Object.fromEntries(new FormData(form)) as Record<string, string>;
 		const body = { name: values.name ?? '', ...(isLink && { url: values.url ?? '' }), slug };
 		const wrong = check(body as Record<string, string>, {
 			name: required,
@@ -35,6 +36,8 @@ export function TrackedForm({ kind, host, teamId = '', id = '', name = '', url =
 		try {
 			await api.post(id ? `/${kind}/${id}` : `/${kind}`, { ...body, ...(!id && { teamId: teamId || undefined }) });
 			toast(t('message.saved'));
+			// The button was off while it saved, so the keyboard would be nowhere: the original puts it in the first field
+			if (id) form.querySelector<HTMLInputElement>('[autofocus]')?.focus();
 			onClose?.();
 		} catch (error) {
 			failed = errorText(error);

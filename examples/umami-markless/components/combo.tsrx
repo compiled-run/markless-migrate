@@ -16,18 +16,21 @@ const MONTHS: Readonly<Record<string, string>> = { value: '', error: '' };
  */
 export function Combo({ label = '', name = '', error = '', placeholder = '', pick = false, disabled = false, options, of = '', type = '', eventName = '', value, onChange }: { label?: string; name?: string; error?: string; placeholder?: string; pick?: boolean; disabled?: boolean; options?: readonly string[]; of?: '' | 'value' | 'field' | 'event-fields' | 'event' | 'error'; type?: string; eventName?: string; value: string; onChange: (value: string) => void }) @{
 	let open = state(false);
+	// The list keeps what it shows while it fades out
+	let opened = state(false);
 	let typed = state('');
 	let offers = state<readonly string[]>([]);
 	let asked = state(0);
 	// Nothing is said to be missing before the first answer is here
 	let answered = state(false);
-	const shown = computed(() => (open ? [...new Set([value ?? '', ...(options ?? offers)])].filter((one) => one && one.toLowerCase().includes(typed.toLowerCase())).map((one) => ({ text: one, on: one === value })) : []));
+	const shown = computed(() => (opened ? [...new Set([value ?? '', ...(options ?? offers)])].filter((one) => one && one.toLowerCase().includes(typed.toLowerCase())).map((one) => ({ text: one, on: one === value })) : []));
 	const isWaiting = computed(() => !!of && !answered);
-	const isEmpty = computed(() => !isWaiting && shown.length === 0);
+	const isEmpty = computed(() => opened && !isWaiting && shown.length === 0);
 	// Named: a prop read in a handler that also calls a callback is undefined when the parent only hands it on (umami-LOG.md, 72)
 	const ask = computed(() => ({ of, name: type, event: eventName }));
 	const find = async (text: string) => {
 		typed = text;
+		opened = true;
 		if (!ask.of) return;
 		const mine = asked + 1;
 		asked = mine;
@@ -38,14 +41,12 @@ export function Combo({ label = '', name = '', error = '', placeholder = '', pic
 	};
 	const take = (next: string) => {
 		open = false;
-		typed = '';
 		onChange(next);
 	};
 	<div class="combo flex flex-col gap-2" attach={askAhead(ask)} onFocusout={(event: FocusEvent) => {
 		const box = event.currentTarget as HTMLElement;
 		if (box.contains(event.relatedTarget as Node | null)) return;
 		open = false;
-		typed = '';
 		if (pick) box.querySelector('input')!.value = value;
 	}}>
 		<span class={labelLook} hidden={!label}>{label}</span>

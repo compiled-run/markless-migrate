@@ -262,6 +262,7 @@ export type BoardEditView = Awaited<ReturnType<typeof loadBoardEdit>>;
 async function designOf(
 	board: Partial<Board>,
 	home: string,
+	path: string,
 	search: string,
 	title: string,
 	save: string,
@@ -278,7 +279,8 @@ async function designOf(
 			component: known(component as Config | null),
 		})),
 	}));
-	const view = await viewOf(board, home, search, {});
+	// `path` is the designer's own, so that a filter pressed on a tile stays in it
+	const view = await viewOf(board, path, search, {});
 	const entity = getBoardEntity(board);
 	return {
 		title,
@@ -310,6 +312,7 @@ export async function loadDesign(boardId: string, home: string, search: string) 
 	return designOf(
 		board,
 		`${home}/${boardId}`,
+		`${home}/${boardId}/design`,
 		search,
 		board.name || t('label.untitled'),
 		`/boards/${boardId}`,
@@ -319,7 +322,7 @@ export async function loadDesign(boardId: string, home: string, search: string) 
 
 export async function loadDashboardDesign(search: string) {
 	const board = ((await ask<Board | null>(dashboardRoute)) ?? { type: 'dashboard' }) as Partial<Board>;
-	return designOf(board, '/dashboard', search, t('label.dashboard'), '/dashboard', true);
+	return designOf(board, '/dashboard', '/dashboard/edit', search, t('label.dashboard'), '/dashboard', true);
 }
 
 /** One tile on its own: the next look at a live one, the designer's, the preview of one not saved yet. */

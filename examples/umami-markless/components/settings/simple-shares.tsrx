@@ -1,6 +1,7 @@
 import { state } from '@markless/core';
 import { lucide } from '@markless/ui';
 import { api, errorText } from '../../lib/api.ts';
+import { focusWhen } from '../../lib/behaviors.ts';
 import { required } from '../../lib/form.ts';
 import { t } from '../../lib/i18n.ts';
 import { NEW_SHARE, type Share } from '../../lib/share-sections.ts';
@@ -51,7 +52,7 @@ export function SimpleShares({ path, shares }: { path: string; shares: readonly 
 				adding = true;
 			}}><lucide.plus class="w-4 h-4" />{t('label.add')}</button>
 		</div>
-		<form class="flex flex-col relative text-sm gap-4" novalidate hidden={!adding} onSubmit={save} onInput={(event: InputEvent) => {
+		<form class="flex flex-col relative text-sm gap-4" novalidate hidden={!adding} attach={focusWhen(adding)} onSubmit={save} onInput={(event: InputEvent) => {
 			const { name, value } = event.target as HTMLInputElement;
 			if (name === 'new-share') change({ name: value });
 		}}>
