@@ -31,7 +31,7 @@ export function EntitySelect({ entity, base }: { entity: Entity; base: string })
 		const { data } = await api.get(`${entity.from}&search=${encodeURIComponent(value)}`);
 		if (asked === mine) found = data;
 	};
-	<div class="flex flex-row items-center">
+	<div class="flex flex-row items-center" style={entity.kind === 'websites' ? undefined : 'min-height:40px'}>
 		<span class="inline-flex items-center justify-center shrink-0" style="opacity:0.7;margin:0 6px;transform:rotate(90deg)"><lucide.minus class="w-4 h-4 text-fg-muted" /></span>
 		<popover.root open={open} onChange={(next: boolean) => {
 			open = next;

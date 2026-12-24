@@ -26,7 +26,7 @@ export default function Shared({ params, url }: PageProps<{ slug: string }>) @{
 	const without = computed(() => (page.sites.length > 0 ? '' : 'path fullPath entry exit title language screen event'));
 	@try {
 		<ShareFrame share={top.share}>
-			<div class="contents">
+			<div class="flex flex-col" style="margin-bottom:calc(-1 * var(--zen-gap))">
 				@for (const header of top.headers; key header.id) {
 					<WebsiteHeader header={header} actions={false} linked={false} />
 				}

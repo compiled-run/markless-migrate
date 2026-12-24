@@ -19,7 +19,10 @@ export function ApiKeys({ grid }: { grid: GridView }) @{
 		<PageHeader title={t('label.api-keys')}>
 			<button type="button" class={button('primary')} onClick={() => (adding = true)}><span class="flex flex-row items-center gap-2"><lucide.plus class="w-4 h-4" />{t('label.create-api-key')}</span></button>
 		</PageHeader>
-		<div class={card}><Grid grid={grid} onAction={({ row }: { row: string }) => (removing = { id: row, name: grid.rows.find((one) => one.key === row)?.cells[0]?.text ?? '' })} /></div>
+		<div class={card}>
+			<div class="flex flex-col justify-center items-center gap-5" hidden={!grid.empty}><lucide.keyround class="w-8 h-8 text-fg-muted" /><span class="text-sm text-center text-fg-muted">{grid.empty}</span></div>
+			<div hidden={!!grid.empty}><Grid grid={grid} onAction={({ row }: { row: string }) => (removing = { id: row, name: grid.rows.find((one) => one.key === row)?.cells[0]?.text ?? '' })} /></div>
+		</div>
 		<FormDialog width="480px" title={t('label.create-api-key')} open={adding} path="/me/api-keys" submit={t('label.save')} fields={[{ name: 'name', label: t('label.name') }]} onClose={() => (adding = false)} onSaved={({ key }: { key: string }) => (made = key)} />
 		<Dialog title={t('label.create-api-key')} width="480px" small open={made !== ''} onChange={(next) => next || (made = '')}>
 			<div class="flex flex-col gap-4">

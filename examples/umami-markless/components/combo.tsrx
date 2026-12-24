@@ -2,8 +2,9 @@ import { computed, state } from '@markless/core';
 import { lucide } from '@markless/ui';
 import { showList, walkList } from '../lib/combo.ts';
 import { t } from '../lib/i18n.ts';
-import { loadOffers } from '../lib/offers.ts';
+import { askAhead, loadOffers } from '../lib/offers.ts';
 import { fieldBox, fieldInput, label as labelLook, option, popup } from '../lib/ui.ts';
+import { Dots } from './loading.tsrx';
 
 const MONTHS: Readonly<Record<string, string>> = { value: '', error: '' };
 
@@ -18,7 +19,11 @@ export function Combo({ label = '', name = '', error = '', placeholder = '', pic
 	let typed = state('');
 	let offers = state<readonly string[]>([]);
 	let asked = state(0);
+	// Nothing is said to be missing before the first answer is here
+	let answered = state(false);
 	const shown = computed(() => (open ? [...new Set([value ?? '', ...(options ?? offers)])].filter((one) => one && one.toLowerCase().includes(typed.toLowerCase())).map((one) => ({ text: one, on: one === value })) : []));
+	const isWaiting = computed(() => !!of && !answered);
+	const isEmpty = computed(() => !isWaiting && shown.length === 0);
 	// Named: a prop read in a handler that also calls a callback is undefined when the parent only hands it on (umami-LOG.md, 72)
 	const ask = computed(() => ({ of, name: type, event: eventName }));
 	const find = async (text: string) => {
@@ -27,14 +32,16 @@ export function Combo({ label = '', name = '', error = '', placeholder = '', pic
 		const mine = asked + 1;
 		asked = mine;
 		const found = await loadOffers({ ...ask, find: ask.of === 'event-fields' ? '' : text, months: MONTHS[ask.of] ?? '6' });
-		if (asked === mine) offers = found.map((one) => one.text);
+		if (asked !== mine) return;
+		offers = found.map((one) => one.text);
+		answered = true;
 	};
 	const take = (next: string) => {
 		open = false;
 		typed = '';
 		onChange(next);
 	};
-	<div class="combo flex flex-col gap-2" onFocusout={(event: FocusEvent) => {
+	<div class="combo flex flex-col gap-2" attach={askAhead(ask)} onFocusout={(event: FocusEvent) => {
 		const box = event.currentTarget as HTMLElement;
 		if (box.contains(event.relatedTarget as Node | null)) return;
 		open = false;
@@ -87,7 +94,8 @@ export function Combo({ label = '', name = '', error = '', placeholder = '', pic
 					<div role="option" class={option} data-value={one.text} aria-selected={one.on ? 'true' : 'false'}>{one.text}</div>
 				}
 			</div>
-			<div class="px-2 py-8 text-center text-sm text-fg-muted" hidden={shown.length > 0}>{t('message.no-results-found')}</div>
+			<div class="px-2 py-8 text-center text-sm text-fg-muted" hidden={!isEmpty}>{t('message.no-results-found')}</div>
+			<div class="py-8" hidden={!isWaiting || shown.length > 0}><Dots /></div>
 		</div>
 		<span role="alert" class="text-sm text-status-error" hidden={!error}>{error}</span>
 	</div>

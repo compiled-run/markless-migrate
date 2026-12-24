@@ -12,7 +12,7 @@ export function BoardSettings({ view }: { view: BoardEditView }) @{
 	const from = computed(() => view.form.from);
 	const home = computed(() => view.form.home);
 	<div class="flex flex-col" style="margin:8px auto;width:100%;max-width:800px">
-		<div class="flex flex-row" style="margin-top:24px"><a href={view.home} class="flex flex-row items-center gap-2"><lucide.arrowleft class="w-4 h-4" />Board</a></div>
+		<div class="flex flex-row" style="margin-top:24px"><a href={view.home} class="text-sm flex flex-row items-center gap-2"><lucide.arrowleft class="w-4 h-4" />Board</a></div>
 		<div class="border-b border-edge py-6 mb-6 grid cols" style="--cols:1fr;--cols-md:1fr 1fr">
 			<div class="flex flex-col gap-2">
 				<div class="flex flex-row items-center gap-3"><span class="inline-flex text-fg-muted"><lucide.layoutdashboard class="w-5 h-5" /></span><h2 class="font-semibold tracking-tight text-lg md:text-2xl lg:text-3xl">{view.form.name || t('label.untitled')}</h2></div>

@@ -18,8 +18,8 @@ export function Breakdown({ view, search }: { view: BreakdownView; search: strin
 	let draft = state('path');
 	const website = computed(() => view.site.id);
 	const own = computed(() => fields === view.part.fields);
-	const other = computed(async () => (own ? null : loadPart('breakdown', { website, query: search }, { fields })));
-	const part = computed(() => other ?? view.part);
+	// One read, not `other ?? view.part`: with that every row stood twice once the page woke (umami-LOG.md, 74)
+	const part = computed(async () => (own ? view.part : loadPart('breakdown', { website, query: search }, { fields })));
 	<div class="flex flex-col gap-[var(--zen-gap)]">
 		<Controls controls={view.controls} search={search} />
 		<div class="flex flex-row justify-start items-center">
@@ -48,7 +48,7 @@ function Rows({ part, fields }: { part: BreakdownPart; fields: string }) @{
 	const grid = computed(() => part.grid);
 	const sheet = computed(() => part.sheet);
 	<FullPanel height="900px" file="breakdown" sheet={sheet}>
-		<div class="breakdown-rows" style="overflow:auto;min-height:0;height:100%" data-fields={fields}><Grid grid={grid} bare={true} /></div>
+		<div class="breakdown-rows fades" style="overflow:auto;min-height:0;height:100%" data-fields={fields}><Grid grid={grid} bare={true} plain={true} /></div>
 	</FullPanel>
 }
 

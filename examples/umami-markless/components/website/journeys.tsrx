@@ -59,7 +59,7 @@ function Journey({ part }: { part: JourneyPart }) @{
 		const element = (event.target as HTMLElement).closest<HTMLElement>('[data-node]');
 		return element ? { at: Number(element.dataset.at), name: element.dataset.node ?? '', picked: element.dataset.picked === 'true', left: Number(element.dataset.left), element } : null;
 	};
-	<div style="height:100%" attach={onEscape} onEscaped={() => (chosen = null)}>
+	<div class="fades" style="height:100%" attach={onEscape} onEscaped={() => (chosen = null)}>
 		<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px" hidden={part.paths.length > 0}>{t('message.no-data-available')}</div>
 		<div class="journey" hidden={part.paths.length === 0} data-chosen={chosen ? '' : undefined} data-over={over ? '' : undefined} onClick={(event: MouseEvent) => {
 			const node = nodeOf(event);

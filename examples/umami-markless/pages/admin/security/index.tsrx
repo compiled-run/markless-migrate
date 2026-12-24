@@ -20,7 +20,7 @@ export default function AdminSecurityPage({ params, url }: PageProps<{ teamId?: 
 				<PageHeader title={t('label.security')} />
 				<div class={card}>
 					<div class="flex flex-col gap-4">
-						<div class="flex flex-col gap-1"><span class="font-bold">{t('label.two-factor-auth')}</span><span>{t(view.isConfigured ? 'message.two-factor-admin-global-description' : 'message.two-factor-error-not-configured')}</span></div>
+						<div class="flex flex-col gap-1"><span class="text-sm font-bold">{t('label.two-factor-auth')}</span><span class="text-sm">{t(view.isConfigured ? 'message.two-factor-admin-global-description' : 'message.two-factor-error-not-configured')}</span></div>
 						<Switch on={view.globalRequired} label={t('label.two-factor-require-global')} disabled={!view.isConfigured && !view.globalRequired} onChange={(next) => api.post('/admin/2fa/global', { required: next })} />
 						<span class="text-sm text-fg-muted" hidden={!view.isConfigured || !view.globalRequired}>{t('message.two-factor-override-note')}</span>
 					</div>

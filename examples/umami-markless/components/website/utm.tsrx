@@ -14,7 +14,7 @@ export function Utm({ view, search }: { view: UtmView; search: string }) @{
 				<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px" hidden={kind.rows.length > 0}>{t('message.no-data-available')}</div>
 				<div class="two-columns grid gap-6" hidden={kind.rows.length === 0}>
 					<div class="flex flex-col">
-						<h2 class="font-semibold tracking-tight text-sm capitalize">{kind.title}</h2>
+						<h2 class="font-semibold tracking-tight text-2xl"><span class="text-sm capitalize">{kind.title}</span></h2>
 						<MetricList rows={kind.rows} title="" metric={t('label.views')} />
 					</div>
 					<div class="flex flex-col"><PieChart slices={kind.slices} height="300px" /></div>

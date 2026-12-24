@@ -26,13 +26,13 @@ export function ShareNav({ share, drawer }: { share: ShareView; drawer: boolean 
 		<div class="mt-2 overflow-y-auto flex flex-col gap-2" style="flex-grow:1">
 			@for (const section of share.sections; key section.id) {
 				<div class="mb-1 flex flex-col gap-1">
-					<div class="px-3 mt-2 flex flex-row share-word"><span class="font-bold">{section.label}</span></div>
+					<div class="px-3 mt-2 flex flex-row share-word"><span class="text-sm font-bold">{section.label}</span></div>
 					@for (const item of section.items; key item.id) {
 						<Link href={item.href as '/websites'} prefetch="intent" data-hint-folded={item.label} aria-label={item.label} aria-current={item.selected ? 'page' : undefined}>
 							<div class={item.selected ? ON : ITEM} style="min-height:40px">
-								<div class="px-[var(--zen-padding-x)] py-[var(--zen-padding-y)] flex flex-row items-center gap-[var(--zen-gap)] share-label">
+								<div class="px-[var(--zen-padding-x)] py-[var(--zen-padding-y)] flex flex-row items-center gap-2 share-label">
 									<NavIcon name={item.icon} />
-									<span class={item.selected ? 'font-bold share-word' : 'share-word'}>{item.label}</span>
+									<span class={item.selected ? 'text-sm font-bold share-word' : 'text-sm share-word'}>{item.label}</span>
 								</div>
 							</div>
 						</Link>

@@ -40,7 +40,7 @@ export function SavedFilters({ view }: { view: SavedView }) @{
 		form.tried = false;
 		form.writing = true;
 	};
-	<div class={`${card} mt-3`}>
+	<div class={`${card} saved-list`}>
 		<Grid grid={view.grid} onAction={({ action, row }: { action: string; row: string }) => {
 			if (action === 'delete') removing = row;
 			else write(row);

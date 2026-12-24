@@ -69,7 +69,7 @@ export async function loadBoards(teamId: string, search: string) {
 			],
 			({ id, name, description, type, createdAt }) => ({
 				name: { text: name, href: `${home}/${id}` },
-				description,
+				description: { text: description ?? '', look: 'whole' },
 				type: type ? type.charAt(0).toUpperCase() + type.slice(1) : '',
 				created: { date: createdAt },
 			}),

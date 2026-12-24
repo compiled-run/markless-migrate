@@ -62,7 +62,7 @@ export function Performance({ view, search }: { view: PerformanceView; search: s
 
 function Vital({ shown, samples }: { shown: VitalChart; samples: string }) @{
 	<div class="flex flex-col gap-4 p-4">
-		<div class="flex flex-row justify-between items-center"><span class="font-bold">{shown.name}</span><span class="text-sm text-fg-muted">{samples}</span></div>
+		<div class="flex flex-row justify-between items-center"><span class="text-sm font-bold">{shown.name}</span><span class="text-sm text-fg-muted">{samples}</span></div>
 		<BarChart chart={shown.chart} />
 	</div>
 }

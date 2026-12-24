@@ -33,7 +33,7 @@ export function Tile({ tile }: { tile: TileView }) @{
 		<div class="contents">@for (const one of shown.pie; key one.kind) {
 			<div class="tile-pie grid gap-6">
 				<div class="flex flex-col" style="min-width:0">
-					<h2 class="font-semibold tracking-tight text-sm capitalize" hidden={!one.name}>{one.name}</h2>
+					<h2 class="font-semibold tracking-tight text-2xl" hidden={!one.name}><span class="text-sm capitalize">{one.name}</span></h2>
 					<MetricList rows={one.rows} title={one.title} metric={one.text} />
 				</div>
 				<div class="flex flex-col" style="min-width:0;overflow:hidden"><PieChart slices={one.slices} height="var(--pie)" /></div>

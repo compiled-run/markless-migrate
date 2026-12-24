@@ -22,14 +22,14 @@ export function Security({ security }: { security: SecurityView }) @{
 		<PageHeader title={t('label.security')} />
 		<div class={card}>
 			<div class="flex flex-col gap-4">
-				<span class="font-bold">{t('label.password')}</span>
+				<span class="text-sm font-bold">{t('label.password')}</span>
 				<div class="flex flex-row"><button type="button" class={button()} onClick={() => (changing = true)}><lucide.lockkeyhole class="w-4 h-4" />{t('label.change-password')}</button></div>
 			</div>
 		</div>
 		<div class={card}>
 			<div class="flex flex-col gap-4">
-				<div class="flex flex-row items-center gap-3"><span class="font-bold">{t('label.two-factor-auth')}</span><span class="badge" data-look={security.isEnabled ? 'good' : ''}>{t(security.isEnabled ? 'label.two-factor-active' : 'label.two-factor-status-not-configured')}</span></div>
-				<span>{t(!security.isConfigured ? 'message.two-factor-error-not-configured' : security.isEnabled ? 'message.two-factor-active-description' : 'message.two-factor-user-description')}</span>
+				<div class="flex flex-row items-center gap-3"><span class="text-sm font-bold">{t('label.two-factor-auth')}</span><span class="badge" data-look={security.isEnabled ? 'good' : ''}>{t(security.isEnabled ? 'label.two-factor-active' : 'label.two-factor-status-not-configured')}</span></div>
+				<span class="text-sm">{t(!security.isConfigured ? 'message.two-factor-error-not-configured' : security.isEnabled ? 'message.two-factor-active-description' : 'message.two-factor-user-description')}</span>
 				<div hidden={!security.isConfigured}><Switch on={enabled} label={t('label.two-factor-enable')} disabled={locked} title={locked ? t('message.two-factor-required-message') : undefined} onChange={(next) => {
 					if (next) starting = true;
 					else stopping = true;

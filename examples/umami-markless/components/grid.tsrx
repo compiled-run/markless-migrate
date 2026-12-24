@@ -16,8 +16,8 @@ const NO_PAGER = { records: '', pages: '', page: 1, first: true, last: true };
  * row holds one (umami-LOG.md, finding 36). So the lightning is written out here. The links are plain for the same
  * reason, with what `<Link prefetch="intent">` writes: a list of sites would otherwise have their heavy pages made ahead.
  */
-/** The original's DataGrid: search, table or cards, pages; `bare` is the table and its pages alone. What a row offers is told by its action's and the row's id. */
-export function Grid({ grid, onAction, bare = false, children }: { grid: GridView; bare?: boolean; onAction?: (pressed: { action: string; row: string; button?: HTMLElement }) => void; children?: Children }) @{
+/** The original's DataGrid: search, table or cards, pages; `bare` is the table and its pages alone, `plain` one that is a table on a phone too. What a row offers is told by its action's and the row's id. */
+export function Grid({ grid, onAction, bare = false, plain = false, children }: { grid: GridView; bare?: boolean; plain?: boolean; onAction?: (pressed: { action: string; row: string; button?: HTMLElement }) => void; children?: Children }) @{
 	let chosen = state('');
 	// Named: handed on as `grid.search` it is undefined in the field (umami-LOG.md, finding 66)
 	const search = computed(() => grid.search);
@@ -37,7 +37,7 @@ export function Grid({ grid, onAction, bare = false, children }: { grid: GridVie
 				openRowMenu(menu, pressed);
 			} else onAction?.({ action: pressed.dataset.action ?? '', row, button: pressed });
 		}}>
-			<table data-slot="table" role="table" class="data-table grid w-full relative text-sm" style={`--grid-cols:${grid.template}`}>
+			<table data-slot="table" role="table" class={plain ? 'grid w-full relative text-sm' : 'data-table grid w-full relative text-sm'} style={`--grid-cols:${grid.template}`}>
 				<thead role="rowgroup">
 					<tr role="row" class="grid-row border-b border-edge">
 						@for (const column of grid.columns; key column.key) {

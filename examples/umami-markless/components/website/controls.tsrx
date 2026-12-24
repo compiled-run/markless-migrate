@@ -19,7 +19,7 @@ const open = (query: string) => void navigate((location.pathname + (query ? `?${
 export function Controls({ controls, search, compare, events = false, date = true, children }: { controls: ControlsView; search: string; compare?: boolean; events?: boolean; date?: boolean; children?: Children }) @{
 	<div class="flex flex-col gap-[var(--zen-gap)]">
 		<div class="grid gap-[var(--zen-gap)] cols" style="--cols:1fr;--cols-md:auto 1fr">
-			<div class="flex flex-row justify-start items-center gap-4" hidden={!controls.canFilter}><FilterButton filters={controls.filters} websiteId={controls.websiteId} /></div>
+			<div class="flex flex-row justify-start items-center gap-4"><div class="contents" hidden={!controls.canFilter}><FilterButton filters={controls.filters} websiteId={controls.websiteId} /></div></div>
 			<div class="flex flex-row justify-start md:justify-end items-center" style="grid-column:-2"><div class="contents" hidden={!date}><DateFilter date={controls.date} compare={compare ?? false} /></div>{children}</div>
 		</div>
 		<FilterBar filters={controls.filters} search={search} events={events} live={controls.canFilter} websiteId={controls.websiteId} />

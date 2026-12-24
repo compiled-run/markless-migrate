@@ -55,7 +55,7 @@ export function TrackedPage({ view, search, actions = true }: { view: TrackedVie
 /** A link's or pixel's own settings and its share links. */
 export function TrackedEdit({ view }: { view: TrackedEditView }) @{
 	<div class="flex flex-col" style="margin:8px auto;width:100%;max-width:800px">
-		<div class="flex flex-row" style="margin-top:24px"><a href={view.header.href} class="flex flex-row items-center gap-2"><lucide.arrowleft class="w-4 h-4" />{view.what}</a></div>
+		<div class="flex flex-row" style="margin-top:24px"><a href={view.header.href} class="text-sm flex flex-row items-center gap-2"><lucide.arrowleft class="w-4 h-4" />{view.what}</a></div>
 		<Header header={view.header} actions={false} />
 		<div class="flex flex-col gap-6">
 			<div class={card}><TrackedForm kind={view.header.kind} host={view.host} id={view.header.id} name={view.header.name} url={view.header.url} given={view.header.slug} /></div>

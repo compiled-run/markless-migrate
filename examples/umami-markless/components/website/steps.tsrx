@@ -17,7 +17,7 @@ export function Steps({ of, steps }: { of: 'goals' | 'funnels'; steps: readonly 
 						</div>
 						<div class="flex flex-row items-center gap-[var(--zen-gap)]">
 							<div class="change px-2 py-1 self-start flex flex-row items-center gap-2" data-look={step.lost === '0' ? 'good' : 'bad'} title={step.lostPart} hidden={!step.lost}><span class="change-way inline-flex items-center justify-center shrink-0" data-way={step.lost === '0' ? '' : 'down'}><lucide.arrowright class="w-4 h-4" /></span><span>{step.lost}</span></div>
-							<lucide.user class="w-4 h-4" />
+							<lucide.user class="w-4 h-4 shrink-0" />
 							<span title={step.title}>{step.count}</span>
 						</div>
 					</div>

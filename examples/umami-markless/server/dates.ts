@@ -40,8 +40,17 @@ export function datesOf(query: ListQuery) {
 	if (offset) span = getOffsetDateRange(span, offset);
 	const now = toZonedTime(new Date(), timezone);
 	const compare = query.compare === 'yoy' ? 'yoy' : 'prev';
-	const before = getCompareDate(compare, span.startDate, span.endDate, now) as { startDate: Date; endDate: Date };
 	const toUtc = (time: Date) => fromZonedTime(time, timezone);
+	// The range before is as many hours long, whatever the clocks did in between
+	const before = (
+		compare === 'yoy'
+			? getCompareDate(compare, span.startDate, span.endDate, now)
+			: getCompareDate(compare, toUtc(span.startDate), toUtc(span.endDate), new Date())
+	) as { startDate: Date; endDate: Date };
+	if (compare === 'prev') {
+		before.startDate = toZonedTime(before.startDate, timezone);
+		before.endDate = toZonedTime(before.endDate, timezone);
+	}
 	return {
 		startDate: span.startDate,
 		endDate: span.endDate,

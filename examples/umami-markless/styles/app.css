@@ -554,6 +554,32 @@ select:is(:-webkit-autofill, :autofill):focus {
 	visibility: hidden;
 }
 
+/* What is asked for again stays, and fades when the answer takes a while */
+.fades:has([aria-busy='true']) {
+	opacity: 0.4;
+	transition: opacity 0.2s 0.3s;
+}
+
+/* Under controls that hold nothing: on a phone those are two empty rows, as in the original */
+.saved-list {
+	margin-top: 1.5rem;
+}
+@media (min-width: 768px) {
+	.saved-list {
+		margin-top: 0.75rem;
+	}
+}
+
+/* On a phone a site's settings keep their distance from the edge */
+.site-settings {
+	width: calc(100% - 24px);
+}
+@media (min-width: 768px) {
+	.site-settings {
+		width: 100%;
+	}
+}
+
 /* Tables: one grid per row, the columns in a variable. */
 .grid-row {
 	display: grid;
@@ -598,12 +624,15 @@ select:is(:-webkit-autofill, :autofill):focus {
 	padding: 0.75rem 0;
 	border-bottom: 1px solid var(--zen-border);
 }
+[data-cards] .data-table .cell-line-up {
+	align-items: flex-start;
+}
 [data-cards] .data-table td > .card-name {
 	display: block;
 	padding-right: 1.5rem;
 	border-color: var(--zen-border-muted);
 }
-[data-cards] .data-table td a:not(:hover) {
+[data-cards] .data-table td.cell a[href]:not(.cell-button, :hover) {
 	font-weight: inherit;
 	text-decoration-color: transparent;
 }
@@ -641,12 +670,15 @@ select:is(:-webkit-autofill, :autofill):focus {
 		padding: 0.75rem 0;
 		border-bottom: 1px solid var(--zen-border);
 	}
+	.data-table .cell-line-up {
+		align-items: flex-start;
+	}
 	.data-table td > .card-name {
 		display: block;
 		padding-right: 1.5rem;
 		border-color: var(--zen-border-muted);
 	}
-	.data-table td a:not(:hover) {
+	.data-table td.cell a[href]:not(.cell-button, :hover) {
 		font-weight: inherit;
 		text-decoration-color: transparent;
 	}
@@ -750,7 +782,7 @@ select:is(:-webkit-autofill, :autofill):focus {
 	grid-template-columns: 1fr;
 }
 .panel-pair > * {
-	min-height: 570px;
+	min-height: 279px;
 }
 .tracked-panels > .world-card {
 	order: 1;
@@ -766,6 +798,12 @@ select:is(:-webkit-autofill, :autofill):focus {
 	.panel-pair,
 	.tracked-panels {
 		grid-template-columns: repeat(auto-fill, minmax(560px, 1fr));
+	}
+	.panel-pair > * {
+		min-height: 570px;
+	}
+	.panel-fit > * {
+		min-height: 0;
 	}
 	.panel-world {
 		grid-template-columns: repeat(3, 1fr);
@@ -1796,6 +1834,7 @@ select:is(:-webkit-autofill, :autofill):focus {
 	height: 40px;
 	border-radius: 999px;
 	background: var(--zen-surface-sunken);
+	font-size: 1rem;
 	font-weight: 700;
 	z-index: 1;
 }
