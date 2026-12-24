@@ -10,6 +10,8 @@ TOOL=${CHECK_TOOL:-$ROOT}
 APP="$ROOT/examples/epic-stack-markless"
 going=(--resume); [ -n "${FRESH:-}" ] && going=()
 cp "$DIR/accepted.json" "$APP/.migrate/accepted.json"
+# Values for the addresses no crawl finds. The admin cache (:cacheKey) is out of scope and stays without one.
+echo '{"username":"kody","noteId":"d27a197e","provider":"github"}' > "$APP/.migrate/samples.json"
 { "$DIR/local.sh" stop; "$DIR/local.sh" reset; "$DIR/local.sh" old && "$DIR/local.sh" new "$db"; } > "$D/all-$db.servers" 2>&1 || { echo "servers failed: $D/all-$db.servers" >&2; exit 1; }
 cd "$APP"
 MARKLESS_MIGRATE_PROFILE=1 SIGNED_IN_USERNAME=kody SIGNED_IN_PASSWORD=kodylovesyou HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy node "$TOOL/src/cli.ts" check --all \

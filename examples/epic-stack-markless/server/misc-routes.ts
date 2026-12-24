@@ -16,6 +16,9 @@ export async function me(request: Request) {
 	return redirect(`/users/${user.username}`);
 }
 
+// Said outright: the server's own Response loses the type a text has by itself once other headers are added.
+const text = { 'content-type': 'text/plain;charset=UTF-8' };
+
 export async function healthcheck(request: Request) {
 	const host = request.headers.get('X-Forwarded-Host') ?? request.headers.get('host');
 	try {
@@ -25,9 +28,9 @@ export async function healthcheck(request: Request) {
 				if (!r.ok) return Promise.reject(r);
 			}),
 		]);
-		return new Response('OK');
+		return new Response('OK', { headers: text });
 	} catch (error) {
 		console.log('healthcheck ❌', { error });
-		return new Response('ERROR', { status: 500 });
+		return new Response('ERROR', { status: 500, headers: text });
 	}
 }

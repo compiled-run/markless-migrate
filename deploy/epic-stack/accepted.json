@@ -710,6 +710,2095 @@
 			"by": "the owner",
 			"date": "2026-12-22",
 			"id": "b4ff308de2"
+		},
+		{
+			"route": "/settings/profile/passkeys",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then link \"Create an account\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Forgot password?\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "479ac2672b"
+		},
+		{
+			"route": "/settings/profile/photo",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then link \"Create an account\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Forgot password?\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "0b791ac923"
+		},
+		{
+			"route": "/settings/profile/two-factor",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then link \"Create an account\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Forgot password?\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "ee8b47c328"
+		},
+		{
+			"route": "/settings/profile/two-factor/disable",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then link \"Create an account\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Forgot password?\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "63e9decd41"
+		},
+		{
+			"route": "/settings/profile/two-factor/verify",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then link \"Create an account\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Forgot password?\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "ddd9a7eaf7"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski's notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/3x_jamie_powlowski; kept in the browser: (no change); against a fresh load of where it ended: shows + - button \"Light\": | + - text: Light | - - button \"System\": | - - text: System; moves while the page changes: link \"Jamie Powlowski's notes\" background-color"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "9bf3e4ee59"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then link \"Tamisium auditor voluptas quidem audio.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Jamie Powlowski Jamie Powlowski's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "614c4ec8c4"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/3x_jamie_powlowski/notes; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "106af787fc"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbn000qfp5x097b5oz0",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then link \"Officia cui correptius.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Jamie Powlowski Jamie Powlowski's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "3b95fd045c"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbn000qfp5x097b5oz0",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/3x_jamie_powlowski/notes/cmxxequbn000qfp5x097b5oz0; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "68b4f0b665"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbn000qfp5x097b5oz0",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then link \"Officia cui correptius.\" before the first one's page has arrived, after arriving from /users/3x_jamie_powlowski/notes/cmxxequbp000wfp5xu8af7n76 by link \"Tamisium auditor voluptas quidem audio.\" (step 2)",
+			"match": {
+				"actual": "link \"Jamie Powlowski Jamie Powlowski's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "74e9b2cd13"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbp000wfp5xu8af7n76",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then link \"Tamisium auditor voluptas quidem audio.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Jamie Powlowski Jamie Powlowski's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "241e6253a6"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbp000wfp5xu8af7n76",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/3x_jamie_powlowski/notes/cmxxequbp000wfp5xu8af7n76; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "f8b4778dc7"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbp000wfp5xu8af7n76",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then link \"Tamisium auditor voluptas quidem audio.\" before the first one's page has arrived, after arriving from /users/3x_jamie_powlowski/notes/cmxxequbn000qfp5x097b5oz0 by link \"Officia cui correptius.\" (step 2)",
+			"match": {
+				"actual": "link \"Jamie Powlowski Jamie Powlowski's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "ef9556b66c"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbq0012fp5x8zyy5lit",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then link \"Tamisium auditor voluptas quidem audio.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Jamie Powlowski Jamie Powlowski's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "a39a871d33"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbq0012fp5x8zyy5lit",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/3x_jamie_powlowski/notes/cmxxequbq0012fp5x8zyy5lit; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "9e3f8fb33a"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbq0012fp5x8zyy5lit",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then link \"Tamisium auditor voluptas quidem audio.\" before the first one's page has arrived, after arriving from /users/3x_jamie_powlowski/notes/cmxxequbn000qfp5x097b5oz0 by link \"Spoliatio ambitus angustus caute condico paens cariosus.\" (step 2)",
+			"match": {
+				"actual": "link \"Jamie Powlowski Jamie Powlowski's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "b14afbc35f"
+		},
+		{
+			"route": "/users/7h_jacey_bauch",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jacey Bauch's notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/7h_jacey_bauch; kept in the browser: (no change); against a fresh load of where it ended: shows + - button \"Light\": | + - text: Light | - - button \"System\": | - - text: System; moves while the page changes: link \"Jacey Bauch's notes\" background-color"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "2381da97d7"
+		},
+		{
+			"route": "/users/7h_jacey_bauch/notes",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jacey Bauch Jacey Bauch's Notes\", then link \"Tabula annus tactus conscendo usitas.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Jacey Bauch Jacey Bauch's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "a4939bc74d"
+		},
+		{
+			"route": "/users/7h_jacey_bauch/notes",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jacey Bauch Jacey Bauch's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/7h_jacey_bauch/notes; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "64d6f386bf"
+		},
+		{
+			"route": "/users/7h_jacey_bauch/notes",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jacey Bauch Jacey Bauch's Notes\", then link \"Tabula annus tactus conscendo usitas.\" before the first one's page has arrived, after arriving from /users/7h_jacey_bauch by link \"Jacey Bauch's notes\" (step 2)",
+			"match": {
+				"actual": "link \"Jacey Bauch Jacey Bauch's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "09d2340aaf"
+		},
+		{
+			"route": "/users/7h_jacey_bauch/notes/cmxxequ8p0004fp5xoluipnug",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jacey Bauch Jacey Bauch's Notes\", then link \"a city scape\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Jacey Bauch Jacey Bauch's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "edcdde0e07"
+		},
+		{
+			"route": "/users/7h_jacey_bauch/notes/cmxxequ8p0004fp5xoluipnug",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Jacey Bauch Jacey Bauch's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/7h_jacey_bauch/notes/cmxxequ8p0004fp5xoluipnug; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "8aa84c3526"
+		},
+		{
+			"route": "/users/go_macie_greenholt",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Macie Greenholt's notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/go_macie_greenholt; kept in the browser: (no change); against a fresh load of where it ended: shows + - button \"Light\": | + - text: Light | - - button \"System\": | - - text: System; moves while the page changes: link \"Macie Greenholt's notes\" background-color"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "88e7ee0977"
+		},
+		{
+			"route": "/users/go_macie_greenholt/notes",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Macie Greenholt Macie Greenholt's Notes\", then link \"Taedium correptius auxilium astrum eaque.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Macie Greenholt Macie Greenholt's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "b50a0a952c"
+		},
+		{
+			"route": "/users/go_macie_greenholt/notes",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Macie Greenholt Macie Greenholt's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/go_macie_greenholt/notes; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "842c07aa7f"
+		},
+		{
+			"route": "/users/go_macie_greenholt/notes",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Macie Greenholt Macie Greenholt's Notes\", then link \"Taedium correptius auxilium astrum eaque.\" before the first one's page has arrived, after arriving from /users/go_macie_greenholt by link \"Macie Greenholt's notes\" (step 2)",
+			"match": {
+				"actual": "link \"Macie Greenholt Macie Greenholt's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "fb44153163"
+		},
+		{
+			"route": "/users/go_macie_greenholt/notes/cmxxequek001sfp5xfm8hm0fc",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Macie Greenholt Macie Greenholt's Notes\", then link \"friends being inclusive of someone who looks lonely\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Macie Greenholt Macie Greenholt's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "1222937c88"
+		},
+		{
+			"route": "/users/go_macie_greenholt/notes/cmxxequek001sfp5xfm8hm0fc",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Macie Greenholt Macie Greenholt's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/go_macie_greenholt/notes/cmxxequek001sfp5xfm8hm0fc; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "0e481f4142"
+		},
+		{
+			"route": "/users/kody/notes/16d4912a",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "4dca837749"
+		},
+		{
+			"route": "/users/kody/notes/16d4912a",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/16d4912a; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "a2a81cf5e3"
+		},
+		{
+			"route": "/users/kody/notes/16d4912a",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived, after arriving from /users/kody/notes/d27a197e by link \"Coding Mentorship\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "1415c4bceb"
+		},
+		{
+			"route": "/users/kody/notes/2030ffd3",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "bf34a5df94"
+		},
+		{
+			"route": "/users/kody/notes/2030ffd3",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/2030ffd3; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "16ed277967"
+		},
+		{
+			"route": "/users/kody/notes/2030ffd3",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived, after arriving from /users/kody/notes/d27a197e by link \"Skiing Adventure\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "e5274d0646"
+		},
+		{
+			"route": "/users/kody/notes/260366b1",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "056c4b4e14"
+		},
+		{
+			"route": "/users/kody/notes/260366b1",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/260366b1; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "23faaaea2d"
+		},
+		{
+			"route": "/users/kody/notes/260366b1",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived, after arriving from /users/kody/notes/d27a197e by link \"Not bears\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "cec887ef9d"
+		},
+		{
+			"route": "/users/kody/notes/306021fb",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "0aed9de8cc"
+		},
+		{
+			"route": "/users/kody/notes/306021fb",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/306021fb; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "873b8b5aaa"
+		},
+		{
+			"route": "/users/kody/notes/306021fb",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived, after arriving from /users/kody/notes/d27a197e by link \"Coding Dilemma\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "15a58a36f3"
+		},
+		{
+			"route": "/users/kody/notes/3199199e",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "869e4fd05a"
+		},
+		{
+			"route": "/users/kody/notes/3199199e",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/3199199e; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "fb889b89b4"
+		},
+		{
+			"route": "/users/kody/notes/3199199e",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived, after arriving from /users/kody/notes/d27a197e by link \"Koala Fun Facts\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "b35e0039e5"
+		},
+		{
+			"route": "/users/kody/notes/414f0c09",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "f7afbb8133"
+		},
+		{
+			"route": "/users/kody/notes/414f0c09",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/414f0c09; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "987e0a7f97"
+		},
+		{
+			"route": "/users/kody/notes/414f0c09",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived, after arriving from /users/kody/notes/d27a197e by link \"Koalas like to cuddle\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "bd00c3485c"
+		},
+		{
+			"route": "/users/kody/notes/562c541b",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "b58e4a000b"
+		},
+		{
+			"route": "/users/kody/notes/562c541b",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/562c541b; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "e14d3f1763"
+		},
+		{
+			"route": "/users/kody/notes/562c541b",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived, after arriving from /users/kody/notes/d27a197e by link \"Koala Conservation Efforts\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "5a2f83f7b9"
+		},
+		{
+			"route": "/users/kody/notes/9f4308be",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "6e75ea2257"
+		},
+		{
+			"route": "/users/kody/notes/9f4308be",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/9f4308be; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "ef069e82c0"
+		},
+		{
+			"route": "/users/kody/notes/9f4308be",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived, after arriving from /users/kody/notes/d27a197e by link \"Onewheel Tricks\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "4c8d956d08"
+		},
+		{
+			"route": "/users/kody/notes/bb79cf45",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "24d5fdf1a5"
+		},
+		{
+			"route": "/users/kody/notes/bb79cf45",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/bb79cf45; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "30ca176783"
+		},
+		{
+			"route": "/users/kody/notes/bb79cf45",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived, after arriving from /users/kody/notes/d27a197e by link \"Snowboarding Adventure\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "71bd9aa99a"
+		},
+		{
+			"route": "/users/kody/notes/f375a804",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "67390cc236"
+		},
+		{
+			"route": "/users/kody/notes/f375a804",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/f375a804; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "492fe38e3a"
+		},
+		{
+			"route": "/users/kody/notes/f375a804",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived, after arriving from /users/kody/notes/d27a197e by link \"Code Jam Success\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "6a6256bf3f"
+		},
+		{
+			"route": "/users/kody/notes/f67ca40b",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "ff87e5b82a"
+		},
+		{
+			"route": "/users/kody/notes/f67ca40b",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/f67ca40b; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "1f2678914e"
+		},
+		{
+			"route": "/users/kody/notes/f67ca40b",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Basic Koala Facts\" before the first one's page has arrived, after arriving from /users/kody/notes/d27a197e by link \"Game day\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "7ec2ddd485"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore's notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/lk_esmeralda_damore; kept in the browser: (no change); against a fresh load of where it ended: shows + - button \"Light\": | + - text: Light | - - button \"System\": | - - text: System; moves while the page changes: link \"Esmeralda D'Amore's notes\" background-color"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "ea751fda09"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then link \"Decipio ambitus voluptatem.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "7bbb30761b"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/lk_esmeralda_damore/notes; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "633f656a30"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then link \"Decipio ambitus voluptatem.\" before the first one's page has arrived, after arriving from /users/lk_esmeralda_damore by link \"Esmeralda D'Amore's notes\" (step 2)",
+			"match": {
+				"actual": "link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "39ba5e3da3"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes/cmxxequa4000dfp5xcfs9a0v5",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then link \"Considero spoliatio itaque utrum velut surculus nobis.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "b5efaaeb30"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes/cmxxequa4000dfp5xcfs9a0v5",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/lk_esmeralda_damore/notes/cmxxequa4000dfp5xcfs9a0v5; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "0ace298b58"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes/cmxxequa4000dfp5xcfs9a0v5",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then link \"Considero spoliatio itaque utrum velut surculus nobis.\" before the first one's page has arrived, after arriving from /users/lk_esmeralda_damore/notes/cmxxequa6000jfp5xcup084fu by link \"Decipio ambitus voluptatem.\" (step 2)",
+			"match": {
+				"actual": "link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "1fea7d46b9"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes/cmxxequa6000jfp5xcup084fu",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then link \"Decipio ambitus voluptatem.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "032cafa18c"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes/cmxxequa6000jfp5xcup084fu",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/lk_esmeralda_damore/notes/cmxxequa6000jfp5xcup084fu; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "d83abd3127"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes/cmxxequa6000jfp5xcup084fu",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then link \"Decipio ambitus voluptatem.\" before the first one's page has arrived, after arriving from /users/lk_esmeralda_damore/notes/cmxxequa4000dfp5xcfs9a0v5 by link \"Considero spoliatio itaque utrum velut surculus nobis.\" (step 2)",
+			"match": {
+				"actual": "link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "f0dae63ae0"
+		},
+		{
+			"route": "/users/ub_mario_king66",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King's notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/ub_mario_king66; kept in the browser: (no change); against a fresh load of where it ended: shows + - button \"Light\": | + - text: Light | - - button \"System\": | - - text: System; moves while the page changes: link \"Mario King's notes\" background-color"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "1317f66355"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then link \"Assumenda coma ipsa itaque consuasor adipiscor appello.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Mario King Mario King's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "4477c0b7d7"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/ub_mario_king66/notes; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "4c4110f4fd"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then link \"Assumenda coma ipsa itaque consuasor adipiscor appello.\" before the first one's page has arrived, after arriving from /users/ub_mario_king66 by link \"Mario King's notes\" (step 2)",
+			"match": {
+				"actual": "link \"Mario King Mario King's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "92505f52e8"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes/cmxxequd4001bfp5xlyt44lxb",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then link \"Colo certe cupressus campana toties tricesimus vobis ascisco sint.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Mario King Mario King's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "ed6c99939b"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes/cmxxequd4001bfp5xlyt44lxb",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/ub_mario_king66/notes/cmxxequd4001bfp5xlyt44lxb; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "9df6e391f1"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes/cmxxequd4001bfp5xlyt44lxb",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then link \"Colo certe cupressus campana toties tricesimus vobis ascisco sint.\" before the first one's page has arrived, after arriving from /users/ub_mario_king66/notes/cmxxequd5001hfp5xbr0rgc3b by link \"Assumenda coma ipsa itaque consuasor adipiscor appello.\" (step 2)",
+			"match": {
+				"actual": "link \"Mario King Mario King's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "a75e088770"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes/cmxxequd5001hfp5xbr0rgc3b",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then link \"Assumenda coma ipsa itaque consuasor adipiscor appello.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Mario King Mario King's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "45780af6a7"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes/cmxxequd5001hfp5xbr0rgc3b",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/ub_mario_king66/notes/cmxxequd5001hfp5xbr0rgc3b; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "20a9e7c5c2"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes/cmxxequd5001hfp5xbr0rgc3b",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then link \"Assumenda coma ipsa itaque consuasor adipiscor appello.\" before the first one's page has arrived, after arriving from /users/ub_mario_king66/notes/cmxxequd4001bfp5xlyt44lxb by link \"Colo certe cupressus campana toties tricesimus vobis ascisco sint.\" (step 2)",
+			"match": {
+				"actual": "link \"Mario King Mario King's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "fc20d5d2a0"
+		},
+		{
+			"route": "/login?redirectTo=%2Fsettings%2Fprofile%2Fpasskeys",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then link \"Create an account\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Forgot password?\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "7dc7296953"
+		},
+		{
+			"route": "/login?redirectTo=%2Fsettings%2Fprofile%2Fpasskeys",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /login?redirectTo=%2Fsettings%2Fprofile%2Fpasskeys; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "94dceb4c5f"
+		},
+		{
+			"route": "/login?redirectTo=%2Fsettings%2Fprofile%2Fpasskeys",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then link \"Create an account\" before the first one's page has arrived, after arriving from / by link \"Log In\" (step 2)",
+			"match": {
+				"actual": "link \"Forgot password?\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "b1e480d759"
+		},
+		{
+			"route": "/forgot-password",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Back to Login\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /forgot-password"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "c12dc06038"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski's notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/3x_jamie_powlowski; moves while the page changes: link \"Jamie Powlowski's notes\" background-color"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "4ada426f50"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then link \"Tamisium auditor voluptas quidem audio.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Jamie Powlowski Jamie Powlowski's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "ab271fd23a"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/3x_jamie_powlowski/notes"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "d56ace6f03"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbn000qfp5x097b5oz0",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then link \"Officia cui correptius.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Jamie Powlowski Jamie Powlowski's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "32a942a004"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbn000qfp5x097b5oz0",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/3x_jamie_powlowski/notes/cmxxequbn000qfp5x097b5oz0"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "e19bc55bd0"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbp000wfp5xu8af7n76",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then link \"Tamisium auditor voluptas quidem audio.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Jamie Powlowski Jamie Powlowski's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "d1900d060a"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbp000wfp5xu8af7n76",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/3x_jamie_powlowski/notes/cmxxequbp000wfp5xu8af7n76"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "80001a728e"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbq0012fp5x8zyy5lit",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then link \"Tamisium auditor voluptas quidem audio.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Jamie Powlowski Jamie Powlowski's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "03b73e2f8e"
+		},
+		{
+			"route": "/users/3x_jamie_powlowski/notes/cmxxequbq0012fp5x8zyy5lit",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jamie Powlowski Jamie Powlowski's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/3x_jamie_powlowski/notes/cmxxequbq0012fp5x8zyy5lit"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "88882f04c6"
+		},
+		{
+			"route": "/users/7h_jacey_bauch",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jacey Bauch's notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/7h_jacey_bauch; moves while the page changes: link \"Jacey Bauch's notes\" background-color"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "0f402780a6"
+		},
+		{
+			"route": "/users/7h_jacey_bauch/notes",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jacey Bauch Jacey Bauch's Notes\", then link \"Tabula annus tactus conscendo usitas.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Jacey Bauch Jacey Bauch's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "abc70131b2"
+		},
+		{
+			"route": "/users/7h_jacey_bauch/notes",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jacey Bauch Jacey Bauch's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/7h_jacey_bauch/notes"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "a8805df914"
+		},
+		{
+			"route": "/users/7h_jacey_bauch/notes",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jacey Bauch Jacey Bauch's Notes\", then link \"Tabula annus tactus conscendo usitas.\" before the first one's page has arrived, after arriving from /users/7h_jacey_bauch by link \"Jacey Bauch's notes\" (step 2)",
+			"match": {
+				"actual": "link \"Jacey Bauch Jacey Bauch's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "96131c974d"
+		},
+		{
+			"route": "/users/7h_jacey_bauch/notes/cmxxequ8p0004fp5xoluipnug",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jacey Bauch Jacey Bauch's Notes\", then link \"a city scape\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Jacey Bauch Jacey Bauch's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "a75eec6b9c"
+		},
+		{
+			"route": "/users/7h_jacey_bauch/notes/cmxxequ8p0004fp5xoluipnug",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Jacey Bauch Jacey Bauch's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/7h_jacey_bauch/notes/cmxxequ8p0004fp5xoluipnug"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "31cd22027b"
+		},
+		{
+			"route": "/users/go_macie_greenholt",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Macie Greenholt's notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/go_macie_greenholt; moves while the page changes: link \"Macie Greenholt's notes\" background-color"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "b83d68a0a7"
+		},
+		{
+			"route": "/users/go_macie_greenholt/notes",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Macie Greenholt Macie Greenholt's Notes\", then link \"Taedium correptius auxilium astrum eaque.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Macie Greenholt Macie Greenholt's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "24105963ad"
+		},
+		{
+			"route": "/users/go_macie_greenholt/notes",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Macie Greenholt Macie Greenholt's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/go_macie_greenholt/notes"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "06337c0e80"
+		},
+		{
+			"route": "/users/go_macie_greenholt/notes",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Macie Greenholt Macie Greenholt's Notes\", then link \"Taedium correptius auxilium astrum eaque.\" before the first one's page has arrived, after arriving from /users/go_macie_greenholt by link \"Macie Greenholt's notes\" (step 2)",
+			"match": {
+				"actual": "link \"Macie Greenholt Macie Greenholt's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "0893c037c6"
+		},
+		{
+			"route": "/users/go_macie_greenholt/notes/cmxxequek001sfp5xfm8hm0fc",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Macie Greenholt Macie Greenholt's Notes\", then link \"friends being inclusive of someone who looks lonely\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Macie Greenholt Macie Greenholt's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "9f79da6d73"
+		},
+		{
+			"route": "/users/go_macie_greenholt/notes/cmxxequek001sfp5xfm8hm0fc",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Macie Greenholt Macie Greenholt's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/go_macie_greenholt/notes/cmxxequek001sfp5xfm8hm0fc"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "ac77b56212"
+		},
+		{
+			"route": "/users/kody/notes/16d4912a",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "d3a2612f18"
+		},
+		{
+			"route": "/users/kody/notes/16d4912a",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/16d4912a"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "aa02d212c3"
+		},
+		{
+			"route": "/users/kody/notes/16d4912a",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived, after arriving from /users/kody/notes/16d4912a/edit by link \"Coding Mentorship\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "5969e5209c"
+		},
+		{
+			"route": "/users/kody/notes/2030ffd3",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "5d6ecf7e43"
+		},
+		{
+			"route": "/users/kody/notes/2030ffd3",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/2030ffd3"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "54b698a667"
+		},
+		{
+			"route": "/users/kody/notes/2030ffd3",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived, after arriving from /users/kody/notes/2030ffd3/edit by link \"Skiing Adventure\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "61937fed84"
+		},
+		{
+			"route": "/users/kody/notes/260366b1",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "11fe8fddce"
+		},
+		{
+			"route": "/users/kody/notes/260366b1",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/260366b1"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "96946e441a"
+		},
+		{
+			"route": "/users/kody/notes/260366b1",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived, after arriving from /users/kody/notes/260366b1/edit by link \"Not bears\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "df1429ecbd"
+		},
+		{
+			"route": "/users/kody/notes/306021fb",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "dc3d39299d"
+		},
+		{
+			"route": "/users/kody/notes/306021fb",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/306021fb"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "eaf72a3871"
+		},
+		{
+			"route": "/users/kody/notes/306021fb",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived, after arriving from /users/kody/notes/306021fb/edit by link \"Coding Dilemma\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "d1237d609b"
+		},
+		{
+			"route": "/users/kody/notes/3199199e",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "59cab5da3b"
+		},
+		{
+			"route": "/users/kody/notes/3199199e",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/3199199e"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "7741b67ddd"
+		},
+		{
+			"route": "/users/kody/notes/3199199e",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived, after arriving from /users/kody/notes/3199199e/edit by link \"Koala Fun Facts\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "00343a623b"
+		},
+		{
+			"route": "/users/kody/notes/414f0c09",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "ce1081eb62"
+		},
+		{
+			"route": "/users/kody/notes/414f0c09",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/414f0c09"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "70fe66492a"
+		},
+		{
+			"route": "/users/kody/notes/414f0c09",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived, after arriving from /users/kody/notes/414f0c09/edit by link \"Koalas like to cuddle\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "13169bf451"
+		},
+		{
+			"route": "/users/kody/notes/562c541b",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "1e6e38da9f"
+		},
+		{
+			"route": "/users/kody/notes/562c541b",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/562c541b"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "d6b144262e"
+		},
+		{
+			"route": "/users/kody/notes/562c541b",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived, after arriving from /users/kody/notes/562c541b/edit by link \"Koala Conservation Efforts\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "bf4eebff06"
+		},
+		{
+			"route": "/users/kody/notes/9f4308be",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "96623a1c35"
+		},
+		{
+			"route": "/users/kody/notes/9f4308be",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/9f4308be"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "e35a8ec402"
+		},
+		{
+			"route": "/users/kody/notes/9f4308be",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived, after arriving from /users/kody/notes/9f4308be/edit by link \"Onewheel Tricks\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "06a9fc08d4"
+		},
+		{
+			"route": "/users/kody/notes/bb79cf45",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "d3f7ee37d0"
+		},
+		{
+			"route": "/users/kody/notes/bb79cf45",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/bb79cf45"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "c9e4372929"
+		},
+		{
+			"route": "/users/kody/notes/bb79cf45",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived, after arriving from /users/kody/notes/bb79cf45/edit by link \"Snowboarding Adventure\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "9102ec43d7"
+		},
+		{
+			"route": "/users/kody/notes/f375a804",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "748f544d6e"
+		},
+		{
+			"route": "/users/kody/notes/f375a804",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/f375a804"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "830fb7e8c6"
+		},
+		{
+			"route": "/users/kody/notes/f375a804",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived, after arriving from /users/kody/notes/f375a804/edit by link \"Code Jam Success\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "29ae00e8bf"
+		},
+		{
+			"route": "/users/kody/notes/f67ca40b",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "c6d03a8566"
+		},
+		{
+			"route": "/users/kody/notes/f67ca40b",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/f67ca40b"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "1b42f80491"
+		},
+		{
+			"route": "/users/kody/notes/f67ca40b",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived, after arriving from /users/kody/notes/f67ca40b/edit by link \"Game day\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "67dd6e2d9e"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore's notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/lk_esmeralda_damore; moves while the page changes: link \"Esmeralda D'Amore's notes\" background-color"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "735f7617cf"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then link \"Decipio ambitus voluptatem.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "347d193a1f"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/lk_esmeralda_damore/notes"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "bc22bb3372"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then link \"Decipio ambitus voluptatem.\" before the first one's page has arrived, after arriving from /users/lk_esmeralda_damore by link \"Esmeralda D'Amore's notes\" (step 2)",
+			"match": {
+				"actual": "link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "5b20f1bcf3"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes/cmxxequa4000dfp5xcfs9a0v5",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then link \"Considero spoliatio itaque utrum velut surculus nobis.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "3e0f249b78"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes/cmxxequa4000dfp5xcfs9a0v5",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/lk_esmeralda_damore/notes/cmxxequa4000dfp5xcfs9a0v5"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "7131fadf22"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes/cmxxequa6000jfp5xcup084fu",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then link \"Decipio ambitus voluptatem.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "3a75230aec"
+		},
+		{
+			"route": "/users/lk_esmeralda_damore/notes/cmxxequa6000jfp5xcup084fu",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Esmeralda D'Amore Esmeralda D'Amore's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/lk_esmeralda_damore/notes/cmxxequa6000jfp5xcup084fu"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "41ee1fa432"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then link \"Assumenda coma ipsa itaque consuasor adipiscor appello.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Mario King Mario King's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "1fd76c27f7"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/ub_mario_king66/notes"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "b136a58707"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then link \"Assumenda coma ipsa itaque consuasor adipiscor appello.\" before the first one's page has arrived, after arriving from /users/ub_mario_king66 by link \"Mario King's notes\" (step 2)",
+			"match": {
+				"actual": "link \"Mario King Mario King's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "f6a2ea0f5a"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes/cmxxequd4001bfp5xlyt44lxb",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then link \"Colo certe cupressus campana toties tricesimus vobis ascisco sint.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Mario King Mario King's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "aad4276e1f"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes/cmxxequd4001bfp5xlyt44lxb",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/ub_mario_king66/notes/cmxxequd4001bfp5xlyt44lxb"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "4b73feee75"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes/cmxxequd5001hfp5xbr0rgc3b",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then link \"Assumenda coma ipsa itaque consuasor adipiscor appello.\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Mario King Mario King's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "1d7d9968aa"
+		},
+		{
+			"route": "/users/ub_mario_king66/notes/cmxxequd5001hfp5xbr0rgc3b",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Mario King Mario King's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/ub_mario_king66/notes/cmxxequd5001hfp5xbr0rgc3b"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "80e3958260"
+		},
+		{
+			"route": "/login",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then link \"Create an account\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Forgot password?\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"role": "anonymous"
+		},
+		{
+			"route": "/login",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /login; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"role": "anonymous"
+		},
+		{
+			"route": "/login",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then link \"Create an account\" before the first one's page has arrived, after arriving from / by link \"Log In\" (step 2)",
+			"match": {
+				"actual": "link \"Forgot password?\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"role": "anonymous"
+		},
+		{
+			"route": "/forgot-password",
+			"dimension": "behaviour",
+			"check": "click link \"Back to Login\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /forgot-password; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"role": "anonymous"
+		},
+		{
+			"route": "/forgot-password",
+			"dimension": "behaviour",
+			"check": "click link \"Back to Login\", then link \"epic notes\" #2 before the first one's page has arrived",
+			"match": {
+				"expected": "on screen until the result: goes straight to the result",
+				"actual": "/^on screen until the result: shows 1 view in between for \\d+ ms \\(\"Welcome back! Please enter details\\. Remember me password\\? …\"\\) before the result(?:; timed again one side at a time: the new page showed it in \\d of \\d runs, the old in 0 of \\d \\(p = [\\d.]+\\))?$/"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"role": "anonymous"
+		},
+		{
+			"route": "/forgot-password",
+			"dimension": "behaviour",
+			"check": "click link \"Back to Login\", then link \"epic notes\" #2 before the first one's page has arrived, after arriving from /login by link \"Forgot password?\" (step 2)",
+			"match": {
+				"expected": "on screen until the result: goes straight to the result",
+				"actual": "/^on screen until the result: shows 1 view in between for \\d+ ms \\(\"Welcome back! Please enter details\\. Remember me password\\? …\"\\) before the result(?:; timed again one side at a time: the new page showed it in \\d of \\d runs, the old in 0 of \\d \\(p = [\\d.]+\\))?$/"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"role": "anonymous"
 		}
 	]
 }
