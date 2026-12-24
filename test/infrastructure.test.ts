@@ -5,7 +5,8 @@ import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 
 process.env.MARKLESS_MIGRATE_RETRY_BACKOFF_MS = '300';
-const { loadPage, InfrastructureError } = await import('../src/check/infrastructure.ts');
+process.env.MARKLESS_MIGRATE_BODY_WAIT_MS = '200';
+const { loadPage, InfrastructureError, servedHtml } = await import('../src/check/infrastructure.ts');
 const { runCheck } = await import('../src/check/run.ts');
 const { summarize } = await import('../src/check/summary.ts');
 const { VIEWPORTS } = await import('../src/check/types.ts');
@@ -246,3 +247,14 @@ test('at --timeout, an app that has not answered the route\'s pages is an infras
 	}
 });
 
+test('a document whose end the browser never reports is asked for again, not waited for', async () => {
+	const page = await browser.newPage();
+	try {
+		const response = (await page.goto(origin(good)))!;
+		const silent = new Proxy(response, { get: (target, key) => (key === 'text' ? () => new Promise<string>(() => {}) : typeof target[key as keyof typeof target] === 'function' ? (target[key as keyof typeof target] as Function).bind(target) : target[key as keyof typeof target]) });
+		const read = await Promise.race([servedHtml(page, silent), new Promise((done) => setTimeout(done, 5_000, 'still waiting'))]);
+		assert.equal(read, PAGE);
+	} finally {
+		await page.close();
+	}
+});

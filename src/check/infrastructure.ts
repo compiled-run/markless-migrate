@@ -108,13 +108,19 @@ export async function loadPage(page: Page, url: string, options: { timeout?: num
 	}
 }
 
+const BODY_WAIT_MS = Number(process.env.MARKLESS_MIGRATE_BODY_WAIT_MS) || 15_000;
+
 /**
  * The HTML the server sent for a page load. Chrome evicts a document's body from its inspector cache when the page loads a
  * lot (a page of chart iframes), and `response.text()` then fails: the same request is made again from the page's context.
+ * Now and then the browser never reports the end of a document it has shown, and `response.text()` waits for that for good,
+ * the route's check with it: past `BODY_WAIT_MS` the request is made again as well.
  */
 export async function servedHtml(page: Page, response: Response | null): Promise<string> {
 	if (!response) return '';
-	const read = await response.text().catch(() => undefined);
+	let waited: ReturnType<typeof setTimeout> | undefined;
+	const read = await Promise.race([response.text().catch(() => undefined), new Promise<undefined>((done) => (waited = setTimeout(done, BODY_WAIT_MS, undefined)))]);
+	clearTimeout(waited);
 	if (read !== undefined) return read;
 	const { cookie: _, ...headers } = await response.request().allHeaders();
 	const again = await page.context().request.get(response.url(), { headers, maxRedirects: 0, failOnStatusCode: false, timeout: LOAD_TIMEOUT_MS });
