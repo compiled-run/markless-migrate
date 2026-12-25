@@ -1372,7 +1372,7 @@ opened.
 | 23 | A select whose list stays in the page, hidden, after its first use (Base UI) was compared with one that is drawn anew each time by what changes inside it as it opens and closes, which nobody sees apart from the list coming and going. | `check/kept-popup`, `dd79d91e` | `test/kept-popup.test.ts` |
 | 24 | A page that stays as only its query changes asks for its values at `/_markless/values/<node>/<path>`. That was counted as a request the original does not make, on every press. | `check/page-values`, `1a587ab0` | `test/network.test.ts`, `test/journeys.test.ts` |
 | 25 | The pass over every picture scrolled a screen each 50 ms through a list that grows as its end is reached: how many it met depended on which side answered faster. It waits at the end now, ten times at most. | `check/pictures-of-a-growing-list`, `fe9fd226` | `test/media.test.ts` "a list that grows ..." |
-| 26 | While timing, each address is answered from a store. A page that notes the phone in a cookie and loads again got the desktop's page from it. A store a viewport now, and a document is kept by its cookies too. | `check/timed-phone-page` | `test/timing-network.test.ts` |
+| 26 | While timing, each address is answered from a store. A page that notes the phone in a cookie and loads again got the desktop's page from it. A store a viewport now, and a document is kept by its cookies too. | `check/timed-phone-page`, `2d725bbc` | `test/timing-network.test.ts` |
 
 ## Markless problems found
 
