@@ -3,7 +3,7 @@ import { PNG } from 'pngjs';
 import type { Browser, CDPSession, Page } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
 import { installParity } from './control-parity-page.ts';
-import { loadPage } from './infrastructure.ts';
+import { answerDialogs, loadPage } from './infrastructure.ts';
 import { motionEnv } from './motion.ts';
 import { markUse, settle, settleCalm, settleDeferred, trackRequests, trackTimers, type Requests } from './settle.ts';
 import type { Viewport } from './types.ts';
@@ -53,7 +53,7 @@ async function open(browser: Browser, env: SideEnv, viewport: Viewport, route: s
 	const requests = trackRequests(page);
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(String(e.message ?? e).split('\n')[0]!.slice(0, 160)));
-	page.on('dialog', (d) => void d.dismiss().catch(() => {}));
+	answerDialogs(page);
 	try {
 		await loadPage(page, new URL(route, env.origin).href);
 		// A slow live answer (a directory's health JSON) can still change the layout: wait for the network to rest.

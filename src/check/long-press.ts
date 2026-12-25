@@ -3,7 +3,7 @@
 import { devices, type Browser, type Page } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
 import { DESTRUCTIVE } from './destructive.ts';
-import { loadPage } from './infrastructure.ts';
+import { answerDialogs, loadPage } from './infrastructure.ts';
 import { CLICKABLE, locate, quiet, type Target } from './journeys.ts';
 import { HOLD_MS, MAX_HELD, MAX_TRIED, type Held, type LongPressRow } from './long-press-compare.ts';
 import { readOpened } from './menus.ts';
@@ -48,7 +48,7 @@ async function session(browser: Browser, env: SideEnv, viewport: Viewport) {
 	page.on('request', (r) => pending.add(r));
 	page.on('requestfinished', (r) => pending.delete(r));
 	page.on('requestfailed', (r) => pending.delete(r));
-	page.on('dialog', (d) => void d.dismiss().catch(() => {}));
+	answerDialogs(page);
 	const inflight = () => pending.size;
 	return { page, inflight, fresh: async (url: string) => (await loadPage(page, url), await quiet(page, inflight)), close: () => context.close().catch(() => {}) };
 }
