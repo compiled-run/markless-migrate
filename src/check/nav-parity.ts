@@ -3,6 +3,7 @@ import type { Browser, Page } from 'playwright';
 import { openPage, tagHeaders, type SideEnv, type StorageState } from './browser.ts';
 import { bodyText, request } from './http.ts';
 import { pool, quiet } from './journeys.ts';
+import { MARKLESS_MARKUP } from './markless-markup.ts';
 import { RUNTIME_MARKERS } from './residue.ts';
 import { maskedShot } from './embeds.ts';
 import { armThemeFrames, contentFailures, flashFailures, layoutFailures, readThemeFrames, recordSwapShots, themeFrameRecorder, type SwapShot, type ThemeRecording } from './swap-frames.ts';
@@ -246,10 +247,14 @@ export function planNavigation(served: readonly Served[], options: Pick<Navigati
 }
 
 // Runs in the page: what a visitor and the page's own code can see of it, normalised so two loads of one page compare alike.
-function snapshotPage(args: { targets: string[]; props: string[] }): Snap {
+export function snapshotPage(args: { targets: string[]; props: string[]; own: { container: string; paths: string; announcer: string } }): Snap {
 	const origin = location.origin;
 	const clean = (v: string) => v.split(origin).join('');
-	const attrs = (el: Element) => [...el.attributes].filter((a) => a.name !== 'class' || el.classList.length).map((a) => `${a.name}=${a.name === 'class' ? [...el.classList].sort().join(' ') : clean(a.value)}`).sort();
+	// Markless's record of where it served each element differs by how the page was reached; it stands only on a container Markless marks.
+	const ownPaths = (el: Element, name: string) => name === args.own.paths && el.hasAttribute(args.own.container);
+	// The router's announcer and nothing an author could write: that element, last put on <body>, empty but for the live region in its shadow root.
+	const ownAnnouncer = (el: Element) => el.localName === args.own.announcer && el.parentElement === document.body && !el.childNodes.length && el.getAttributeNames().join() === 'style' && el.shadowRoot?.childNodes.length === 1 && el.shadowRoot.firstElementChild?.getAttribute('aria-live') === 'assertive';
+	const attrs = (el: Element) => [...el.attributes].filter((a) => (a.name !== 'class' || el.classList.length) && !ownPaths(el, a.name)).map((a) => `${a.name}=${a.name === 'class' ? [...el.classList].sort().join(' ') : clean(a.value)}`).sort();
 	const js = (s: HTMLScriptElement) => !s.type || /^(module|(text|application)\/(x-)?(java|ecma)script)$/i.test(s.type.trim());
 	const hash = (text: string) => {
 		let h = 2166136261;
@@ -268,6 +273,7 @@ function snapshotPage(args: { targets: string[]; props: string[] }): Snap {
 			if (node.nodeType !== Node.ELEMENT_NODE) continue;
 			const child = node as Element;
 			if (child.localName === 'script' && !js(child as HTMLScriptElement)) continue;
+			if (ownAnnouncer(child)) continue;
 			const at = `${chain}>${label(child)}`;
 			// How a script was scheduled (async, defer) is the router's to choose when it runs a swapped-in page's scripts; whether a file ran is compared apart.
 			const shown = child.localName === 'script' ? attrs(child).filter((a) => !/^(async|defer)=/.test(a)) : attrs(child);
@@ -429,7 +435,7 @@ async function openTab(browser: Browser, env: SideEnv, viewport: Viewport, route
 
 const settled = (tab: Tab) => quiet(tab.page, tab.pending, () => tab.documents);
 
-const snap = (page: Page) => page.evaluate(snapshotPage, { targets: STYLE_TARGETS, props: STYLE_PROPS });
+const snap = (page: Page) => page.evaluate(snapshotPage, { targets: STYLE_TARGETS, props: STYLE_PROPS, own: MARKLESS_MARKUP });
 
 async function click(tab: Tab, path: string): Promise<void> {
 	await tab.page.locator(`css=${path}`).first().click({ timeout: STEP_MS });
