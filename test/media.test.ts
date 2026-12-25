@@ -7,6 +7,7 @@ import { PNG } from 'pngjs';
 import { chromium } from 'playwright';
 import { defaultEnv } from '../src/check/browser.ts';
 import { judgeMedia, type Picture } from '../src/check/media-compare.ts';
+import { observeMedia } from '../src/check/media.ts';
 import { checkNavigation } from '../src/check/nav-parity.ts';
 import { runCheck } from '../src/check/run.ts';
 
@@ -23,13 +24,13 @@ const LARGE = (() => {
 	return PNG.sync.write(p, { filterType: 4 });
 })();
 
-type Answer = { status?: number; type: string; body: string | Buffer };
+type Answer = { status?: number; type: string; body: string | Buffer; wait?: number };
 function serve(answer: (path: string, req: IncomingMessage) => Answer | undefined): Promise<{ server: Server; origin: string }> {
 	return new Promise((done) => {
 		const server = createServer((req, res) => {
 			const a = answer(new URL(req.url ?? '/', 'http://x').pathname, req);
 			if (!a) return void res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
-			res.writeHead(a.status ?? 200, { 'content-type': a.type, 'cache-control': 'no-store' }).end(a.body);
+			setTimeout(() => res.writeHead(a.status ?? 200, { 'content-type': a.type, 'cache-control': 'no-store' }).end(a.body), a.wait ?? 0);
 		});
 		server.listen(0, '127.0.0.1', () => done({ server, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }));
 	});
@@ -49,6 +50,36 @@ test('a picture broken on both sides, a video the port cannot play and another f
 		assert.ok(route.failures.some((f) => f.check === 'image #2 /office-small.png: the file its srcset picks (every picture loaded)' && f.expected === 'office-small.png' && f.actual === 'office-large.png'), lines);
 		assert.ok(route.failures.some((f) => f.check === 'image #1 /gone.png (every picture loaded)' && /broken on both sides/.test(f.actual)), lines);
 		assert.ok(route.failures.some((f) => f.check === 'embed #1 <video>' && /its source never loaded/.test(f.actual) && !/never loaded/.test(f.expected)), lines);
+	} finally {
+		await browser.close();
+		old.server.close();
+		next.server.close();
+	}
+});
+
+// A list that asks for its next ten rows each time its end comes into view, `wait` ms away, sixty in all.
+const feed = (wait: number) => `<!doctype html><html lang="en"><head><title>People</title></head><body><main><h1>People</h1><ul style="margin:0;padding:0"></ul><div id="end">&nbsp;</div></main><script>
+const list = document.querySelector('ul'); let page = 0;
+const more = async () => { if (page === 6) return; const n = page++; if (n) await fetch('/rows?page=' + n + '&wait=${wait}'); for (let i = 0; i < 10; i++) list.insertAdjacentHTML('beforeend', '<li style="height:90px"><img src="/p-' + (n * 10 + i) + '.png" alt="" width="40" height="40"></li>'); };
+more().then(() => new IntersectionObserver((all) => all.some((e) => e.isIntersecting) && more()).observe(document.getElementById('end')));
+</script></body></html>`;
+
+test('a list that grows as its end is reached has the same pictures on both sides, however fast each side answers', { timeout: 300_000 }, async () => {
+	const site = (wait: number) => serve((path) => {
+		if (path === '/') return { type: 'text/html', body: feed(wait) };
+		const at = /^\/p-(\d+)\.png$/.exec(path);
+		return at ? { type: 'image/png', body: png(Number(at[1]) + 1) } : path === '/rows' ? { type: 'text/plain', body: 'ok', wait } : undefined;
+	});
+	const old = await site(0);
+	const next = await site(250);
+	const browser = await chromium.launch();
+	try {
+		const viewport = { name: 'desktop', width: 1280, height: 800, isMobile: false };
+		const row = await observeMedia(browser, { old: defaultEnv(old.origin), new: defaultEnv(next.origin) }, '/', [viewport]);
+		const { olds, next: pictures } = row.viewports[0]!;
+		assert.equal(olds[0]!.length, 60);
+		assert.equal(pictures.length, 60);
+		assert.deepEqual(judgeMedia('/', row), []);
 	} finally {
 		await browser.close();
 		old.server.close();
