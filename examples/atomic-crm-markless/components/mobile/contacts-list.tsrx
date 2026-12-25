@@ -33,19 +33,21 @@ export function MobileContactsList({ rows, hasNext, perPage, activeCount, active
 	};
 
 	<div>
-		<div hidden={rows.length > 0 || activeCount > 0} class="flex flex-col justify-center items-center gap-3" style="height: calc(100dvh - 64px);">
-			<img src="/img/empty.svg" alt="No contacts found" />
-			<div class="flex flex-col gap-0 items-center">
-				<h6 class="text-lg font-bold">No contacts found</h6>
-				<p class="text-sm text-muted-foreground text-center mb-4">It seems your contact list is empty.</p>
+		@if (!rows.length && !activeCount) {
+			<div class="flex flex-col justify-center items-center gap-3" style="height: calc(100dvh - 64px);">
+				<img src="/img/empty.svg" alt="No contacts found" />
+				<div class="flex flex-col gap-0 items-center">
+					<h6 class="text-lg font-bold">No contacts found</h6>
+					<p class="text-sm text-muted-foreground text-center mb-4">It seems your contact list is empty.</p>
+				</div>
+				<div class="flex flex-row gap-2">
+					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'gap-2')} onClick={() => document.querySelector('[data-contact-sheet]')?.dispatchEvent(new CustomEvent('opencontactsheet', { detail: null }))}>
+						<PlusIcon cls="h-4 w-4" />
+						New Contact
+					</button>
+				</div>
 			</div>
-			<div class="flex flex-row gap-2">
-				<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'gap-2')} onClick={() => document.querySelector('[data-contact-sheet]')?.dispatchEvent(new CustomEvent('opencontactsheet', { detail: null }))}>
-					<PlusIcon cls="h-4 w-4" />
-					New Contact
-				</button>
-			</div>
-		</div>
+		}
 		<div hidden={!rows.length && !activeCount}>
 		<MobileHeader>
 			<div class="flex flex-1 items-center justify-between">

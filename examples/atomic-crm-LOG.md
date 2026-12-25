@@ -1000,6 +1000,9 @@ the first check never reached. (Beside its administrator part, 21:43 to 22:02, a
 | 3, 1 | links of the pager get `data-markless-router-prefetch` | part of the values' answer; look again in the next check |
 | 11, 12 | first presses. On a slowed phone filters in 240 to 500 ms, "no visible result" on the original; "Sort by" on the desktop 111 against 63 ms | the phone's are the checker's (problem 26): it showed the port's desktop page on the phone, where there are no such buttons. A phone gets the phone's page at every speed (three of three at 1x and 4x). The desktop's one counts the page's wake-up, see `/profile` above |
 
+With the phone's empty list mended (2026-12-25, SQLite): `forms` 47, `choices` 17, `back` 10, `list-presses` 30, `features` 15. Page changes, the build of the second check and this one in turn, nine runs each, 03:02 to 03:18, load average 12 to 22, once in each order: after a pause the
+middle one 44 and 46 ms, then 45 and 45; at once 47 and 47, then 46 and 46. A contact's page looked slower (32 and 38, then 39 and 52); alone, press by press in turn, 24 each, 44 and 44 ms.
+
 Page changes, the last build with a green round (404b3d46) and this one in turn, nine runs each, 19:25 to 19:33, load average 10 to 27: after a pause 44 to 64 ms before, 36 to 50 ms now (the middle one 47 and 45); at once 43 to 47 and
 44 to 47 ms (46 and 46).
 
