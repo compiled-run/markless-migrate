@@ -3,20 +3,35 @@ import type { Browser } from 'playwright';
 import type { SideEnv } from './browser.ts';
 import { openSession } from './journeys.ts';
 import { judgeMedia, type MediaRow, type Picture } from './media-compare.ts';
+import { trackRequests } from './settle.ts';
 import type { Viewport } from './types.ts';
 
 /** How long the pictures a scroll through the page asked for may take to arrive. */
 const LOAD_MS = 5_000;
+/** At the page's end: how long nothing may be asked for before the end is the end, and the longest wait for that. */
+const END_QUIET_MS = 300;
+const END_CAP_MS = 3_000;
+/** A list that grows each time its end is reached is followed this many times, the same on both sides. */
+const MAX_ENDS = 10;
 
-// Runs in the page: down to the bottom a screen at a time and back to the top, then waits for every picture to finish, and reads each.
+// Runs in the page: from `from` down to the bottom, a screen at a time. Answers where the next screen would start.
+export async function scrollToEnd(from: number): Promise<number> {
+	// The checker's own timer: the page's would move its still clock (freeze.ts) when it fires.
+	const later = ((globalThis as { __markless_migrate_timer__?: typeof setTimeout }).__markless_migrate_timer__ ?? setTimeout);
+	let y = from;
+	// The screens of the page as it is now: a list that grows meanwhile is followed once its rows are there, not as fast as they come.
+	for (const end = document.documentElement.scrollHeight; y < end; y += innerHeight) {
+		scrollTo(0, y);
+		await new Promise<void>((done) => requestAnimationFrame(() => later(done, 50)));
+	}
+	return y;
+}
+
+// Runs in the page: back to the top, then waits for every picture to finish, and reads each.
 export async function loadedPictures(waitMs: number): Promise<Picture[]> {
 	// The checker's own timer: the page's would move its still clock (freeze.ts) when it fires.
 	const later = ((globalThis as { __markless_migrate_timer__?: typeof setTimeout }).__markless_migrate_timer__ ?? setTimeout);
 	const frame = () => new Promise<void>((done) => requestAnimationFrame(() => later(done, 50)));
-	for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight) {
-		scrollTo(0, y);
-		await frame();
-	}
 	scrollTo(0, 0);
 	await frame();
 	const until = performance.now() + waitMs;
@@ -41,9 +56,18 @@ export async function loadedPictures(waitMs: number): Promise<Picture[]> {
 
 async function pictures(browser: Browser, env: SideEnv, route: string, viewport: Viewport): Promise<Picture[]> {
 	const session = await openSession(browser, env, route, viewport);
+	const requests = trackRequests(session.page);
 	try {
+		// A list that grows as its end comes into view: how many rows a fixed pace met depended on how fast each side answered.
+		let y = 0;
+		for (let ends = 0; ends < MAX_ENDS; ends++) {
+			y = await session.page.evaluate(scrollToEnd, y);
+			await requests.quiet(END_QUIET_MS, END_CAP_MS);
+			if (y >= (await session.page.evaluate(() => document.documentElement.scrollHeight))) break;
+		}
 		return await session.page.evaluate(loadedPictures, LOAD_MS);
 	} finally {
+		requests.dispose();
 		await session.close();
 	}
 }
