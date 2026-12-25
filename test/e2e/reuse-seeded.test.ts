@@ -95,7 +95,7 @@ const ROUTES = ['/', '/plain'];
 // 1: a red route; 4: a partial run (two routes of a site) that is green.
 const CHECK_EXITS = [0, 1, 4];
 // What the test needs of a check: the routes' own stages, and nothing measured at the run's level.
-const FLAGS = ['--no-load', '--no-navigation', '--no-embeds', '--no-touch', '--no-media', '--no-probes', '--no-motion', '--no-behaviours', '--no-shortcuts', '--no-long-press', '--no-reentry', '--no-layer-drag', '--no-responsiveness', '--every-dimension', '--concurrency', '2'];
+const FLAGS = ['--no-load', '--no-navigation', '--no-embeds', '--no-touch', '--no-media', '--no-probes', '--no-motion', '--no-behaviours', '--no-shortcuts', '--no-long-press', '--no-feel', '--no-reentry', '--no-layer-drag', '--no-responsiveness', '--every-dimension', '--concurrency', '2'];
 
 describe('check --reuse on a port rebuilt with one seeded part defect', () => {
 	let old: App;

@@ -8,6 +8,7 @@ import type { Failure, HttpCapture, LoginResult } from './types.ts';
 import { VIEWPORTS } from './types.ts';
 import { signedInStorage, storageFailure } from './storage.ts';
 import { classify, RETRY_BACKOFF_MS, sleep } from './infrastructure.ts';
+import { routePath, shellRoute, type OldRouting } from './hash-routes.ts';
 import { ANONYMOUS } from './types.ts';
 
 
@@ -85,17 +86,24 @@ function locate(page: Page, target: Target): Locator {
 	return page.getByRole(target.role as Parameters<Page['getByRole']>[0], target.name ? { name: target.name, exact: true } : {});
 }
 
-async function runStep(page: Page, origin: string, step: LoginStep, timeout: number): Promise<void> {
-	if ('goto' in step) await page.goto(new URL(interpolate(step.goto), origin).href, { waitUntil: 'load', timeout });
+/** Where a login step's path loads: a hash-routed app's route from its shell at `/`, in the hash (`/#/login`). */
+export function stepUrl(path: string, origin: string, routing: OldRouting | undefined): string {
+	return new URL(path.startsWith('/') && shellRoute(path, routing) ? `/#${path}` : path, origin).href;
+}
+
+async function runStep(page: Page, env: Pick<SideEnv, 'origin' | 'routing'>, step: LoginStep, timeout: number): Promise<void> {
+	// A hash-routed app's address is read as the route its hash names, so `wait: "!/login"` sees `/#/` leave `/#/login`.
+	const at = (url: URL) => (env.routing ? new URL(routePath(url.href, env.routing)) : url);
+	if ('goto' in step) await page.goto(stepUrl(interpolate(step.goto), env.origin, env.routing), { waitUntil: 'load', timeout });
 	else if ('fill' in step) await locate(page, step.fill).fill(interpolate(step.value), { timeout });
 	else if ('click' in step) await locate(page, step.click).click({ timeout });
 	else if ('press' in step) await (step.on ? locate(page, step.on) : page.locator(':focus')).press(step.press, { timeout });
 	else if (step.wait.startsWith('!/')) {
 		const path = interpolate(step.wait.slice(1));
-		await page.waitForURL((url) => url.pathname !== path && url.pathname + url.search !== path, { timeout });
+		await page.waitForURL((url) => at(url).pathname !== path && at(url).pathname + at(url).search !== path, { timeout });
 	} else if (step.wait.startsWith('/')) {
 		const path = interpolate(step.wait);
-		await page.waitForURL((url) => url.pathname === path || url.pathname + url.search === path, { timeout });
+		await page.waitForURL((url) => at(url).pathname === path || at(url).pathname + at(url).search === path, { timeout });
 	} else await page.locator(step.wait).first().waitFor({ timeout });
 }
 
@@ -134,7 +142,7 @@ async function runLogin(browser: Browser, env: SideEnv, login: readonly LoginSte
 		const page = await context.newPage();
 		for (const [i, step] of login.entries()) {
 			try {
-				await runStep(page, env.origin, step, timeout);
+				await runStep(page, env, step, timeout);
 			} catch (error) {
 				throw new Error(`step ${i + 1} ${describeStep(step)} failed at ${page.url()}: ${(error as Error).message.split('\n')[0]}`, { cause: error });
 			}

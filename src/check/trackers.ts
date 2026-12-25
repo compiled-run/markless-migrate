@@ -96,3 +96,9 @@ export function blocker(list: BlockList = {}): (host: string) => boolean {
 		return hosts.some((entry) => covers(entry, h)) && !allow.some((entry) => covers(entry, h));
 	};
 }
+
+/** Every host `blocker` blocks, for a page whose requests are not routed one by one. */
+export function blockedHosts(list: BlockList = {}): string[] {
+	const allow = (list.allow ?? []).map((h) => h.toLowerCase());
+	return [...TRACKER_HOSTS, ...(list.add ?? [])].map((h) => h.toLowerCase()).filter((h) => !allow.includes(h));
+}
