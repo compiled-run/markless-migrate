@@ -1009,6 +1009,26 @@ Page changes, the last build with a green round (404b3d46) and this one in turn,
 Page changes, the build before and this one in turn, nine runs each, 12:36 to 12:44, load average 14 to 29: after a pause 43 to 52 ms before, 32 to 50 ms now (the middle one 47 and 46); at once 43 to 50 and
 42 to 48 ms (47 and 45). A first measurement at 12:27 is not used: another server stood on the first port, so both columns were this build.
 
+### Found by the check of `/companies` (2026-12-25)
+
+03:40 to 06:15, SQLite, build of 0266c0c0, both roles to their end, against the original with the left-out controls hidden: signed out 3, administrator 190, member 182. (On 22 December: 360 for the administrator.)
+
+| Administrator, member | What | |
+| --- | --- | --- |
+| 114, 89 only this | `RaStoreCRM.contacts.selectedIds.storeKeys` in the browser's storage | "Accepted differences" |
+| 29, 28 | requests the browser makes to Supabase | the port's server reads its own database |
+| 15, 49: "not exercised" 11 and 22, steps that end in "Something went wrong" or on its "Go Back" 4 and 9, all eight pictures of the member's page, ten motions of the theme's change | **the original fell over** | see below |
+| 20, 3 | order of companies with equally many contacts | "Accepted differences" |
+| 3, 3 Export; 2, 2 Refresh sign; 1, 1 Logout; 1, 1 `config.js`; 1, 1 the strip of the scrollbar | | "Accepted differences" |
+| 0, 2 | names first, then the initials of the contacts (three views, 312 and 405 ms, where the original has them in 65 and 140) | M52, until the port is built on packages with the fix |
+| 3, 2 | first presses: "Sort by" 76 and 83 ms (45 and 55), the choice of rows a page 78 (49), a filter 123 (104), and once "Contacts" on a slowed phone 215 (184) | the page's wake-up, as on `/profile` and `/contacts`; open. None of the eighteen phone ones that `/contacts` had: the checker's mend (problem 26) holds |
+| a few | "Companies" pressed again after ten rows a page: the address keeps `perPage=10` in the original; words typed one by one arrive in six steps there and in one here | to be read again when the original stands still |
+
+**The original's `/companies` falls over on a busy machine.** It then shows "Something went wrong. A client error occurred" in place of the page: React's error 185, more than 50 updates in a row. Its cause is the pictures. Each avatar (Base UI's)
+sets its state again in a layout effect as its picture arrives, and the page has up to 100. Opened again and again with a visitor's stored keys, on 47350: 0 of 40 at full speed; with a processor four times slower 14 of 14 with pictures that answer at once,
+9 of 12 with pictures 60 to 460 ms late, 10 of 12 with none. (Load average 10 to 23 meanwhile, so the counts are rough.) The port draws the pictures in its markup and has nothing like it.
+A page that fell over is no reference, so the copy with the left-out controls hidden (`serve-old.mjs --without-left-out`) now lets React nest 5000 updates in place of 50: 0 of 14 at four times slower, 0 of 14 at six. The original's own files and its server on 47350 are as they were.
+
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
 `tools/feel.mjs --steps` (and `--phone`) records, frame by frame, each time the text, the number of elements or the height of what
