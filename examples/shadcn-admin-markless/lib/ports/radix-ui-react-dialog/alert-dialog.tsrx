@@ -1,4 +1,4 @@
-// markless-migrate certified port radix-ui-react-dialog/alert-dialog.tsrx, copied by markless-migrate parity; do not edit. sha256:1a954f84d0fd8e8e73be8a8041b513193711d7ace4a6fffa673d7fdb619244c6
+// markless-migrate certified port radix-ui-react-dialog/alert-dialog.tsrx, copied by markless-migrate parity; do not edit. sha256:4df79f8794c9b7e6fe1ed0a90ad7dcc143d99e43501482c8a0f128aea45cea6a
 // The Markless port of @radix-ui/react-alert-dialog 1.1.15: the dialog parts with Cancel, which takes the opening focus,
 // and no closing on a press outside. Its own module because a part binds its definition's handles, a handle is bound
 // by one part, and a second definition in one module mints no ids for its handles.
@@ -33,7 +33,7 @@ export const alertDialogState = shared(
 			},
 		};
 	},
-	{ scope: 'widget' },
+	{ scope: 'subtree' },
 );
 
 export function AlertDialogRoot({ open, defaultOpen = false, onOpenChange, children }: DialogRootProps) @{
