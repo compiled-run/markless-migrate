@@ -1,7 +1,10 @@
-import type { Route } from 'playwright';
+import type { Request, Route } from 'playwright';
 
 /** Added to every response while responsiveness is timed, on both sides: about one round trip to a nearby CDN. */
 export const DEFAULT_LATENCY_MS = 40;
+
+/** A document is kept apart by its cookies this many times; past it they change on every load, and the address alone names it. */
+const MAX_COOKIES = 4;
 
 type Stored = { readonly status: number; readonly headers: Record<string, string>; readonly body: Buffer };
 
@@ -14,6 +17,7 @@ export class TimedNetwork {
 	wrote = false;
 	private readonly answers = new Map<string, Promise<Stored | undefined>>();
 	private readonly firstFetch = new Map<string, number>();
+	private readonly cookies = new Map<string, Set<string>>();
 
 	constructor(latencyMs = DEFAULT_LATENCY_MS) {
 		this.latencyMs = latencyMs;
@@ -27,7 +31,7 @@ export class TimedNetwork {
 	/** Answers the request from the stored copy after the fixed latency; `miss` is told when the copy had to be fetched now. */
 	async answer(route: Route, headers: Record<string, string>, miss: () => void): Promise<void> {
 		const request = route.request();
-		const key = `${request.url()}\n${Object.entries(headers).filter(([name]) => !VOLATILE.test(name.toLowerCase())).map(([name, value]) => `${name.toLowerCase()}: ${value}`).sort().join('\n')}`;
+		const key = `${request.url()}\n${request.resourceType() === 'document' ? await this.cookieOf(request) : ''}\n${Object.entries(headers).filter(([name]) => !VOLATILE.test(name.toLowerCase())).map(([name, value]) => `${name.toLowerCase()}: ${value}`).sort().join('\n')}`;
 		let hit = this.answers.get(key);
 		if (!hit) {
 			miss();
@@ -41,6 +45,16 @@ export class TimedNetwork {
 		}
 		await this.delay();
 		await route.fulfill(got).catch(() => {});
+	}
+
+	// A page that notes the window in a cookie and loads again (phone or desktop) gets the page for that cookie, not the first one again.
+	private async cookieOf(request: Request): Promise<string> {
+		const url = request.url();
+		const cookie = (await request.frame().page().context().cookies(url)).map((c) => `${c.name}=${c.value}`).sort().join('; ');
+		const seen = this.cookies.get(url) ?? new Set();
+		this.cookies.set(url, seen);
+		if (seen.size < MAX_COOKIES) seen.add(cookie);
+		return seen.has(cookie) ? cookie : '';
 	}
 
 	delay(): Promise<void> {

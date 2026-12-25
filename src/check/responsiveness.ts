@@ -532,7 +532,13 @@ export async function checkResponsiveness(browser: Browser, envs: { readonly old
 	const all = speeds(cpu, rate);
 	const notMeasured = [...picked.notMeasured];
 	const latencyMs = options.latencyMs ?? DEFAULT_LATENCY_MS;
-	const pair = pairFor(browser, envs, route, { old: new TimedNetwork(latencyMs), new: new TimedNetwork(latencyMs) });
+	// One store a viewport: what a page asks for in place (a fragment) may be another at another width, under the same address.
+	const networks = new Map<string, { readonly old: TimedNetwork; readonly new: TimedNetwork }>();
+	const pair = pairFor(browser, envs, route, (speed) => {
+		const at = networks.get(speed.viewport.name) ?? { old: new TimedNetwork(latencyMs), new: new TimedNetwork(latencyMs) };
+		networks.set(speed.viewport.name, at);
+		return at;
+	});
 	const measured = await timeControls(picked.steps, all, pair, budgetMs);
 	const responsiveness: Responsiveness = { budgetMs, cpu, ...(index ? { rate, benchmarkIndex: index } : {}), latencyMs, controls: measured, notMeasured, worst: worstOf(measured) };
 	return { responsiveness, failures: failuresOf(route, measured, all, budgetMs) };
@@ -593,8 +599,11 @@ export async function timeControls(steps: readonly { readonly step: Step; readon
 	return measured;
 }
 
-function pairFor(browser: Browser, envs: { readonly old: SideEnv; readonly new: SideEnv }, route: string, networks: { readonly old: TimedNetwork; readonly new: TimedNetwork }) {
-	return async (speed: Speed, step: Step) => ({ o: await measureOnce(browser, envs.old, route, speed, step, undefined, networks.old), n: await measureOnce(browser, envs.new, route, speed, step, undefined, networks.new) });
+function pairFor(browser: Browser, envs: { readonly old: SideEnv; readonly new: SideEnv }, route: string, networksOf: (speed: Speed) => { readonly old: TimedNetwork; readonly new: TimedNetwork }) {
+	return async (speed: Speed, step: Step) => {
+		const networks = networksOf(speed);
+		return { o: await measureOnce(browser, envs.old, route, speed, step, undefined, networks.old), n: await measureOnce(browser, envs.new, route, speed, step, undefined, networks.new) };
+	};
 }
 
 // The slowest control at each speed is measured twice even when it passed, so the report states how much runs vary.
