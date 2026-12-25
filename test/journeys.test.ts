@@ -56,6 +56,8 @@ test('data an old page read in the browser on an in-place navigation is the next
 	assert.match(f!.expected, /mutation Upvote/, 'a write is still compared');
 	assert.doesNotMatch(f!.expected, /NewestFeed/);
 	assert.equal(pagePath(new URL('http://127.0.0.1:4872/_markless/fragment/newest?p=2')), '/newest?p=2', 'a prefetched fragment counts for the page it is');
+	assert.equal(pagePath(new URL('http://127.0.0.1:4872/_markless/values/computed~3Apage/newest?p=2')), '/newest?p=2', 'so do the values of a page that stays');
+	assert.equal(pagePath(new URL('http://127.0.0.1:4872/_markless/values/computed~3Apage/?p=2')), '/?p=2');
 	assert.equal(pagePath(new URL('http://127.0.0.1:3000/newest?p=2&_rsc=1x2y')), '/newest?p=2');
 });
 
