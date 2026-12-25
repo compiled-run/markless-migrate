@@ -137,7 +137,7 @@ export function ColorModeToggle({ className, buttonClassName }) {
 				<IconDarkMode aria-hidden={true} className={clsx(s.toggleIcon, s.darkToggleIcon)} />
 				<IconSystemColorMode aria-hidden={true} className={clsx(s.toggleIcon, s.systemToggleIcon)} />
 			</button>
-			<script>{colorModeScript(`theme${siteStorage?.namespace ?? ''}`, labels)}</script>
+			{isReactServerMarkup() ? null : <script>{colorModeScript(`theme${siteStorage?.namespace ?? ''}`, labels)}</script>}
 		</div>
 	);
 }

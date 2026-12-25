@@ -5692,6 +5692,56 @@ export const routeRules: Record<string, Record<string, unknown>> = {
 			"allowQuery": []
 		}
 	},
+	"/lazy/esm-IwwfXYQd.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-core-mgdXn5_T.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-css-CPgOzxXp.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-javadoclike-eVWY4nKK.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-js-extras-BgQZfoX5.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-jsdoc-0Rm8Hs6b.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-markup-Cp04rIa1.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-regex-CBm8Bs8B.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-tsx-p6J2Kc_4.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-typescript-BMqONzxf.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
 	"/sidebars/default-api.cb1d39bc1d.json": {
 		"headers": {
 			"cache-control": "public, max-age=31536000, immutable"
@@ -8555,6 +8605,56 @@ export const cloudflareRouteRules: Record<string, Record<string, unknown>> = {
 	"/_markless/fragment/versions": {
 		"prerender": true
 	},
+	"/lazy/esm-IwwfXYQd.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-core-mgdXn5_T.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-css-CPgOzxXp.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-javadoclike-eVWY4nKK.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-js-extras-BgQZfoX5.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-jsdoc-0Rm8Hs6b.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-markup-Cp04rIa1.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-regex-CBm8Bs8B.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-tsx-p6J2Kc_4.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/lazy/prism-typescript-BMqONzxf.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
 	"/sidebars/default-api.cb1d39bc1d.json": {
 		"headers": {
 			"cache-control": "public, max-age=31536000, immutable"
@@ -8575,7 +8675,7 @@ export const cloudflareRouteRules: Record<string, Record<string, unknown>> = {
 const CACHING_KEYS = ['isr', 'prerender', 'cache', 'swr', 'static'];
 
 interface NitroLike {
-	options: { routeRules: Record<string, Record<string, any>>; preset?: string; output?: { dir: string; publicDir: string; serverDir: string } };
+	options: { routeRules: Record<string, Record<string, any>>; preset?: string; output?: { dir: string; publicDir: string; serverDir: string }; prerender?: Record<string, unknown> };
 	hooks?: { hook(name: string, run: (arg: any) => unknown): void };
 }
 
@@ -8603,12 +8703,15 @@ export function applyRules(nitro: NitroLike): void {
 	// Nitro's prerenderer copies the app's config with each server asset listed twice, and mounting one twice stops it.
 	nitro.hooks?.hook('prerender:init', (renderer) => {
 		const seen = new Set<string>();
-		renderer.options.serverAssets = renderer.options.serverAssets.filter((a) => !seen.has(a.baseName) && Boolean(seen.add(a.baseName)));
+		renderer.options.serverAssets = renderer.options.serverAssets.filter((a: { baseName: string }) => !seen.has(a.baseName) && Boolean(seen.add(a.baseName)));
 	});
 	nitro.hooks?.hook('compiled', () => prerenderFallbacks(nitro));
 	const rules = nitro.options.routeRules;
 	const proxied = (path: string) => Boolean(rules[path]?.proxy);
-	const own = String(nitro.options.preset ?? '').startsWith('cloudflare') ? cloudflareRouteRules : routeRules;
+	const cloudflare = String(nitro.options.preset ?? '').startsWith('cloudflare');
+	// Cloudflare serves /guide from guide.html and redirects it to /guide/ when the file is guide/index.html.
+	if (cloudflare) nitro.options.prerender = { ...nitro.options.prerender, autoSubfolderIndex: false };
+	const own = cloudflare ? cloudflareRouteRules : routeRules;
 	for (const [path, rule] of Object.entries(own)) {
 		if (proxied(path)) continue;
 		const kept = Object.fromEntries(Object.entries(rules[path] ?? {}).filter(([key]) => !CACHING_KEYS.includes(key)));

@@ -67,7 +67,6 @@ function render(container: HTMLElement): void {
 	}
 }
 
-let timer: ReturnType<typeof setTimeout> | undefined;
 const wired = new WeakSet<Element>();
 async function run(container: HTMLElement, query: string, page: number): Promise<void> {
 	const result = await search(query, page);
@@ -90,8 +89,8 @@ function setQuery(container: HTMLElement, query: string): void {
 	history.replaceState(history.state, '', url);
 	state = query ? { query, items: [], totalResults: null, totalPages: 0, lastPage: 0, loading: true } : undefined;
 	render(container);
-	clearTimeout(timer);
-	if (query) timer = setTimeout(() => void run(container, query, 0), 300);
+	// Each key asks 300 ms after it, for what the field holds by then; Docusaurus does not start the wait again.
+	if (query) setTimeout(() => state && void run(container, state.query, 0), 300);
 }
 
 export function init(): void {

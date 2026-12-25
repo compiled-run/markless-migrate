@@ -358,9 +358,11 @@ class Modal {
 		this.wire();
 
 		// The modal's effects, in DocSearch's order.
+		// The scrollbar is measured before the class hides it: its width is what keeps the page where it is.
+		const scrollbar = window.innerWidth - document.documentElement.clientWidth;
 		document.body.classList.add('DocSearch--active');
 		manageStorageQuota();
-		document.body.style.marginInlineEnd = `${window.innerWidth - document.body.clientWidth}px`;
+		document.body.style.marginInlineEnd = `${scrollbar}px`;
 		const setViewportHeight = () => this.modal.style.setProperty('--docsearch-vh', `${window.innerHeight * 0.01}px`);
 		setViewportHeight();
 		this.listen(window, 'resize', setViewportHeight);

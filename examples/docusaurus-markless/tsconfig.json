@@ -1,29 +1,30 @@
 {
+	"contentMappers": [
+		{
+			"package": "@tsrx/content-mapper",
+			"extensions": [
+				".tsrx"
+			]
+		}
+	],
 	"tsrx": {
-		"compiler": "@markless/typescript-plugin/volar"
+		"compiler": "@markless/compiler/editor"
 	},
 	"compilerOptions": {
-		"target": "ES2023",
-		"module": "ESNext",
-		"moduleResolution": "Bundler",
 		"jsx": "preserve",
-		"strict": true,
-		"types": ["vite/client"],
-		"plugins": [
-			{
-				"name": "@markless/typescript-plugin"
-			},
-			{
-				"name": "@markless/router/typescript-plugin"
-			}
-		]
+		"noEmit": true,
+		"allowImportingTsExtensions": true,
+		"skipLibCheck": true,
+		"types": [
+			"vite/client"
+		],
+		"module": "preserve"
 	},
 	"include": [
-		"markless-router-env.d.ts",
+		".output/markless/types/routes.d.ts",
 		"document.tsrx",
-		"pages",
-		"api",
-		"middleware",
-		"vite.config.ts"
+		"lib",
+		"vite.config.ts",
+		"lazy.config.ts"
 	]
 }

@@ -14,5 +14,6 @@ export default defineConfig({
 			'/api/**': { proxy: { to: '/__not-found/api/**' } },
 		},
 	},
-	plugins: [migrateCache(), markless(), router()],
+	// Docusaurus's Link fetches its page once it is in view, on any network, so a press on one waits for nothing.
+	plugins: [migrateCache(), markless(), router({ prefetch: { viewport: 'all' } })],
 });

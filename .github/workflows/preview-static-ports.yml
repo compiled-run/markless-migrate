@@ -1,0 +1,102 @@
+name: Preview static ports
+
+# A push to preview/vite-dev or preview/docusaurus puts that commit's port online at mm-vite-dev-new or mm-docusaurus-new on
+# Cloudflare Workers, as static files with no Worker code (deploy/static-port.mjs): nothing a visitor does can be billed.
+on:
+  push:
+    branches: [preview/vite-dev, preview/docusaurus]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      SITE: ${{ github.ref_name == 'preview/vite-dev' && 'vite-dev' || 'docusaurus' }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The live check opens the preview's pages and names any request that would run a function.
+      - run: pnpm exec playwright install --with-deps chromium
+        timeout-minutes: 10
+      - run: npm ci --no-audit --no-fund
+        working-directory: examples/${{ env.SITE }}-markless
+      - name: The original's sources, which the port's pages are made from
+        if: env.SITE == 'docusaurus'
+        run: |
+          deploy/docusaurus/fetch-source.sh "$RUNNER_TEMP/upstreams"
+          echo "MM_UPSTREAMS=$RUNNER_TEMP/upstreams" >> "$GITHUB_ENV"
+      - name: Build
+        env:
+          KEEP_PAGES: '1'
+        run: bash "deploy/$SITE/deploy.sh" cf-build
+      - name: Files alone, no function
+        run: |
+          node -e '
+            const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            const extra = Object.keys(c).filter((k) => !["compatibility_date", "assets"].includes(k));
+            if (extra.length || c.assets.run_worker_first || c.assets.binding) throw new Error("not files alone: " + JSON.stringify(c));
+          ' "examples/$SITE-markless/.output/server/wrangler.json"
+      # What is uploaded below, for check.yml to check: publish it as a release asset and pass its URL as `build`.
+      - run: tar -czf "$RUNNER_TEMP/output.tar.gz" -C "examples/$SITE-markless" .output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: output
+          path: ${{ runner.temp }}/output.tar.gz
+          retention-days: 14
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SPEND_GUARD_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.SPEND_GUARD_ACCOUNT_ID }}
+        run: BUILT=1 bash "deploy/$SITE/deploy.sh" cf-new
+
+  # The port at its address beside the original's own live site, each page alone on a runner (deploy/live-numbers.mjs).
+  numbers:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        page: [0, 1, 2]
+    env:
+      SITE: ${{ github.ref_name == 'preview/vite-dev' && 'vite-dev' || 'docusaurus' }}
+      ORIGINAL: ${{ github.ref_name == 'preview/vite-dev' && 'https://vite.dev' || 'https://docusaurus.io' }}
+      PAGES: ${{ github.ref_name == 'preview/vite-dev' && '/ /guide/ /guide/features' || '/ /docs /docs/installation' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: |
+          read -ra pages <<< "$PAGES"
+          node deploy/live-numbers.mjs "$ORIGINAL" "https://mm-$SITE-new.long-wildflower-ecf7.workers.dev" "${pages[${{ matrix.page }}]}" "$RUNNER_TEMP/numbers-${{ matrix.page }}.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: numbers-${{ matrix.page }}
+          path: ${{ runner.temp }}/numbers-*.json
+          retention-days: 90

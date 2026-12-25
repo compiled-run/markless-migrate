@@ -44,6 +44,7 @@ The repo pins `pnpm@12.11.2`, whose native binary fails to start on this machine
 | Front door (project `migrate-demo`) | https://markless-migrate-demo.vercel.app, index at `/_migrate/`, report at `/_migrate/report.html` |
 | Markless app (project `vite-dev-markless`) | https://vite-dev-markless.vercel.app |
 | Old app (project `vite-dev-old`) | https://vite-dev-old.vercel.app |
+| The port on Cloudflare (Worker `mm-vite-dev-new`, files alone; from 2026-12-22) | https://mm-vite-dev-new.long-wildflower-ecf7.workers.dev |
 
 `deploy/vite-dev/deploy.sh old|new|front` builds and deploys each. `/` is not switched yet (it is not green;
 see "What is left"), so the front door serves the old app everywhere until the owner switches it; the Markless
@@ -542,3 +543,147 @@ the click's next paint carried the overlay and a relayout without the scrollbar.
 paint, as VitePress opens its box on a later frame. The port measures 24 ms on `/`, as the original does, and on
 `/guide/` both stay under the 16 ms reporting threshold. The box still opens on the first click: 0 clicks lost, against
 the original's 37–38.
+
+## Markless 0.25.0, on Cloudflare (2026-12-22)
+
+The app is on Markless 0.25.0 from npm, from 0.9.0, with the toolchain its starter writes: TypeScript 7.1.1-rc, Vite+ 1.3.0, `@tsrx/content-mapper` and `@tsrx/oxc`. The doctor script is gone, as from the starter; `typecheck` covers the app's own code and its generated pages but two (finding 5).
+
+**The original stays pinned** at vitejs/vite `df7503c` (2026-10-16). vite.dev has changed since: 41 commits touched `docs/` up to 2026-12-22, and its footer now names `e6dcf986` where the pinned build names `b6c20f6a`. The checks compare with the pinned build; the numbers below are taken beside the live site.
+
+The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` takes the `cloudflare-module` build, asks its Worker once, on the build machine, for the not-found page, writes that and the redirects as files, and removes the code. The docs' `/*.txt` rule becomes one redirect for each Markdown file, 52 redirects in all. There is no function for a request to run, so none can be billed: Cloudflare serves static files free and without a limit ([billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), read 2026-12-22). A push to `preview/vite-dev` builds and deploys it on GitHub (`.github/workflows/preview-static-ports.yml`).
+
+### What changed in the port
+
+| Before | Now |
+| --- | --- |
+| On a slow phone (4x slower processor, 1.6 Mbit/s) the homepage's menu button, tapped as soon as it is painted, opened the menu 2.1 s later: the header's code waits behind the fonts and pictures | the menu opens in the tap's own frame, through an inline script (`page-scripts/early-menu.ts`), and the header's code takes over when it arrives |
+| A press on a link waited for its page to be fetched; vite.dev fetches the page of every link in view | `router({ prefetch: { viewport: 'all' } })` does the same |
+| The aside's 18 sponsor pictures were made anew on each page | they are the same elements from page to page, as Vue keeps them (`page-scripts/docs.ts`) |
+| The search field showed once the 139 kB index had been read | it shows at once and the index follows, as VitePress's does |
+| Focus on the search button fetched the index | focus fetches the 20 kB search box only; a pointer on it, a touch or a held shortcut key fetches the index too |
+| The phone menu's logo was a second copy of the file, fetched when the menu opened, and showed 190 ms after it on a slow network | it is the header's file (`page-scripts/docs-header.ts`); a `<template>` takes fixed addresses only, so the script sets it |
+| Typing a version on /releases changed nothing: `SupportedVersions.vue` had never been ported | it answers as the original does, for 14 versions tried on both (`page-scripts/releases.ts`) |
+
+### The check (2026-12-22 and 23)
+
+`check.yml` compared the files of the Cloudflare build with the pinned original in Chromium, Firefox and WebKit: [the full run](https://github.com/compiled-run/markless-migrate/actions/runs/51203757428) on build `72c70e94`. The build now deployed, `144218d3`, differs in the phone menu's logo and in what focus on the search button fetches; [a shorter run](https://github.com/compiled-run/markless-migrate/actions/runs/51218542694) covers it on eight routes and found the same kinds of red, no new one.
+
+- "All 116 routes and 70 redirects and old addresses of vite.dev moved."
+- "44 of the 116 routes pass every check in Chromium: every Markdown and text file. None of the 72 HTML pages does."
+
+Firefox and WebKit repeat the behaviour part only: 52 of 116 routes pass in Firefox and 52 in WebKit. The 44 pass everything in all three.
+
+An HTML page fails when one row of the hundreds it is compared on is red. No row about text, headings or search-engine tags is red on any of them, and pixels differ on 3: `/`, `/acknowledgements` (one width of the check, 1024 px, 262,261 pixels; the same comparison repeated by hand gives 20) and `/blog/announcing-vite6`. What is red, and why:
+
+| Red | Where | Why |
+| --- | --- | --- |
+| JavaScript downloaded is over the original's | 72 pages | The checker leaves out what the original fetches ahead with `<link rel="prefetch">`, and counts what the port fetches ahead. Counting both, the port downloads less (Numbers). What runs is 24 kB on a guide page |
+| An animation of the original is missing | 69 pages | The original's stylesheet comes after its first paint, so its links fade from the browser's blue to their colour. The port's first paint has the colour |
+| A second press, or Back, "before the page has arrived" | 60 pages | The port's page has arrived already: it was fetched when its link came into view. The checker then finds the second link gone, or the page shown sooner. Where it has not arrived, Back leaves the page (finding 6) |
+| In WebKit, a request the original makes is not made | 48 pages | It is the original fetching a page ahead when its link scrolls into view; the port had it |
+| The banner's picture: not loaded on a phone, `loading="lazy"` | 21 pages | On purpose: a phone never shows the picture, and this saves it 360 kB. Loading it early on a desktop slowed the first paint |
+| `.html` addresses answer 307, not 308 | 18 addresses | Cloudflare's own redirect, to the same page. The live vite.dev answers them with 200; the 308 is the checker's local server |
+| "Loading search index..." is shown for a moment | 8 pages | The search box opens before its 139 kB index is there, as in the original, which has it sooner on the checker's local network |
+| Search "changes the banner", the keys of the "Resources" menu, "Copy code" with Space | `/`, and through its shared header 71 pages | Done by hand on both sides, each key and press ends the same |
+| "Copy code" tapped on an iPhone | `/guide/`, one more | The checker's tap fell on a button under the sticky bar. All 8 buttons answer a tap in WebKit on both sides |
+| Feature pictures of another size; 1,444 pixels | `/` | On purpose: they are served at the size they are shown |
+| The last link of the page has another box, or none on a phone; a `section` with other margins | `/` | The box takes its size once its lazy picture loads. The margins belong to a hidden element the checker paired with its neighbour |
+| The YouTube player's look, 1.6 % of its pixels; its picture loads with the page | `/blog/announcing-vite6` | The port shows a picture until the player is asked for. The picture could load later; not changed |
+| The clock's digits | `/live` | It counts seconds, so two visits differ |
+| Pictures of two people do not load | `/`, `/team` | They do not load on the original either |
+| `markless-route-announcer` and `data-markless-paths` are in the page after a navigation | 9 pages | Markless's own: the element tells a screen reader which page came |
+
+Slower than the original, and left so:
+
+- The homepage's "Resources" button, pressed before the header's code is there, reports itself open after 2.82 s on slow 4G, where the original's does after 2.24 s (3G: 4.86 s and 3.63 s; 256 kbit/s: 15.05 s and 10.84 s). The menu itself opens under the pointer from the stylesheet, on both, with no code; Enter on the keyboard has to wait.
+- On a 256 kbit/s network `/blog/announcing-vite6` is first painted after 8.17 s in WebKit, where the original is after 6.79 s: the port's stylesheet, 48.5 kB, comes before the first paint.
+- On a processor 4x slower, the homepage's "Plugins" link shows its page after 445 ms, where the original does after 360 ms.
+- `/`, reached from another page on a phone, shows its footer in another place for 5 frames; `/guide/assets`, reached from `/config/shared-options.html`, does so for 1.
+- After a link to a section (`/guide/assets#the-public-directory`), the language menu's links end in that section. vite.dev does the same (2026-12-23); the check compares them with a fresh load of the page without the section.
+
+**The feel stage** ran on the deployed build in Chromium ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51218546916), 8 routes): 40 findings. 14 are pages that arrive before Back is pressed. In 4 a second tap on "Menu" lands on a link of the sidebar, as it does on the original. In 3 the first tap waits for two of Markless's files (finding 8). In 8 Back builds the page again or fetches it, where the original keeps it. 11 are smaller: fonts asked for after the press, a permalink's zero-width space drawn first, and a page that lands up to one round trip later.
+
+### Numbers (2026-12-23, build `144218d3`)
+
+Taken from the Cloudflare address beside https://vite.dev itself, by the same script on the same GitHub runner, in turns: `node deploy/live-numbers.mjs https://vite.dev https://mm-vite-dev-new.long-wildflower-ecf7.workers.dev <route> <out.json> --runs 9` ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51213143749), 01:08 to 01:14 UTC). Medians of 9 visits, of 3 for JavaScript. The paints and the menu are a phone's, with a 4x slower processor and 1.6 Mbit/s; the JavaScript is a desktop visit's, until 3 s after load, from the site's own address.
+
+| Page | | vite.dev | The port |
+| --- | --- | --- | --- |
+| `/` | JavaScript run at load | 231.6 kB | 85.9 kB |
+| | JavaScript downloaded | 172.7 kB | 157.7 kB |
+| | first text or picture, slow phone | 1,576 ms | 924 ms |
+| | largest text or picture | 2,028 ms | 2,028 ms |
+| | page loaded | 7,578 ms | 4,292 ms |
+| | menu tapped as soon as it shows | 63 ms | 49 ms |
+| | menu tapped on a settled page | 71 ms | 64 ms |
+| `/guide/` | JavaScript run at load | 159.4 kB | 24.4 kB |
+| | JavaScript downloaded | 327.1 kB | 170.6 kB |
+| | first text or picture | 1,248 ms | 892 ms |
+| | largest text or picture | 1,248 ms | 904 ms |
+| | page loaded | 3,411 ms | 2,912 ms |
+| | menu tapped as soon as it shows | 53 ms | 40 ms |
+| | menu tapped on a settled page | 58 ms | 46 ms |
+| `/guide/features` | JavaScript run at load | 247.3 kB | 24.4 kB |
+| | JavaScript downloaded | 288.7 kB | 165.2 kB |
+| | first text or picture | 1,308 ms | 940 ms |
+| | largest text or picture | 1,308 ms | 940 ms |
+| | page loaded | 3,280 ms | 2,883 ms |
+| | menu tapped as soon as it shows | 61 ms | 51 ms |
+| | menu tapped on a settled page | 69 ms | 56 ms |
+
+The homepage's largest picture comes no sooner than on vite.dev. The guide pages also fetch 10.9 kB from other sites, on both sides.
+
+To quote:
+
+- "On a guide page the Markless port of vite.dev runs 24 kB of JavaScript at load, where vite.dev runs 159 kB."
+- "The guide's first page downloads 171 kB of JavaScript, where vite.dev downloads 327 kB."
+- "On a slow phone the port's homepage shows its first content in 0.92 s, where vite.dev takes 1.58 s."
+- "The first press on the homepage's menu button is answered in 49 ms on a slow phone, where vite.dev takes 63 ms."
+
+### Markless 0.25.0 findings
+
+1. **A new app does not install with npm.** `npm create markless@0.25.0` ends in `ERESOLVE`: the starter asks for `typescript` 7.1.1-rc, and Vite+ 1.3.0 takes `^7.0.0`, which leaves a release candidate out. This port was installed with `npm install --legacy-peer-deps`; `npm ci` from its lockfile runs without a flag (seen on GitHub's runner).
+2. **A script's text is served with its braces and quotes when it holds an HTML entity.**
+
+   ```tsx
+   <script>{"document.body.dataset.a = '&amp;'"}</script>
+   ```
+
+   is served as `<script>{"document.body.dataset.a = '&'"}</script>`: a syntax error, or code that quietly does nothing. The same text in a constant (`<script>{CODE}</script>`), or with `&` written `\u0026`, is served as code.
+3. **`&` in a `<style>` is escaped as in text.** `<style>{"p::after { content: '&amp;' }"}</style>` is served with `&amp;amp;`.
+4. **A page made at build time knows the build machine's address as its own.** With `'/': { prerender: true }`, a page's `url` prop is `http://127.0.0.1:<a random port>/`, written into the page and read by its handlers in the browser: `onClick={() => { shown = url?.origin ?? ''; }}` shows that address to a visitor. It also makes two builds of the same source differ. Neither port reads the origin.
+5. **Valid HTML the types refuse:** `width="100%"` on an `<img>`, `hidden=""`, `xmlns` on an element inside `<foreignObject>`, `name` on SVG shapes, `value` on `<meta>`, every MathML element (`<math>`, `<mi>`), and an event of the app's own (`onLogoFit` for a dispatched `logofit`).
+6. **Back pressed while the next page is on its way leaves the site.** The address changes when the page is shown, not when the link is pressed, so Back goes to the entry before this page. With
+
+   ```tsx
+   <Link href="/next">Next page</Link>
+   ```
+
+   and `/_markless/fragment/next` held for 1.5 s, a click and then `history.back()` 100 ms later ends at the page before the site; an app router that changes the address at once (VitePress's, Docusaurus's) stays on the first page. A plain link behaves as Markless does here.
+7. **An element a page's own script adds is taken over by the next page.** The router fits the new page into the old one's elements by their place, so after
+
+   ```ts
+   const mine = Object.assign(document.createElement('p'), { className: 'mine', textContent: 'kept' });
+   document.querySelector('.card').after(mine);
+   ```
+
+   and a press on a link, `mine` is `<p class="note">Note</p>`, the new page's own paragraph. `marklessrouterrendered` comes after it, and no event comes before, so a script cannot take its element out in time.
+8. **The first tap on a link fetches two of Markless's own files, though the page behind it is already here.** On `/`, `/team` and the blog, the page's fragment has been fetched ahead, but `build/chunk-DU_f3l2E.js` and `build/chunk-iaqrZWcH.js` (4 and 6 kB) are asked for when the finger comes down, and the page waits for them: one round trip, 210 to 270 ms where 300 ms are added to each request. Later taps do not wait. Two small apps, with a stateful button on the page and with one in a part both pages share, do not show it, so there is no small example.
+
+9. **A link to the page it is on does nothing.** On a tall page at `/same`,
+
+   ```tsx
+   <a href="/same">This page</a>
+   ```
+
+   pressed at the page's foot leaves it scrolled there, and at `/same#top` the address keeps its `#top`; a browser alone, and an app router, goes to the top. The port's own click handler already did it.
+
+`vp lint` says `EARLY_SEARCH_SCRIPT` in `document.tsrx` is imported and never used. It is used, inside a `<script>`; the linter does not see it there.
+
+### To take down on Vercel once the docs point here
+
+Nothing was taken down or changed. Neither port asks a Vercel address for anything. Each of these answered 200 on 2026-12-22:
+
+- https://vite-dev-markless.vercel.app and its second name https://mm-vite-dev-new.vercel.app: the October port.
+- https://vite-dev-old.vercel.app: the copy of the original.
+- https://markless-migrate-demo.vercel.app: the front door. The docs page reads this port's report from `deploy/vite-dev/front`, and sends readers to it here, so this one goes last.

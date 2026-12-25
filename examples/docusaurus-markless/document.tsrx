@@ -57,7 +57,9 @@ export default function Document({ url, children }: { readonly url?: { readonly 
 				<meta property={s[29]?.["property"]} content={s[29]?.["content"]} />
 				<meta property={s[30]?.["property"]} content={s[30]?.["content"]} />
 				<meta property={s[31]?.["property"]} content={s[31]?.["content"]} />
-				<meta name={s[32]?.["name"]} value={s[32]?.["value"]} />
+				<meta name={s[32]?.["name"]}
+						// @ts-expect-error not an attribute Markless types on <meta>
+						value={s[32]?.["value"]} />
 				<meta name={s[33]?.["name"]} content={s[33]?.["content"]} />
 				<meta name={s[34]?.["name"]} content={s[34]?.["content"]} />
 				<meta name={s[35]?.["name"]} content={s[35]?.["content"]} />

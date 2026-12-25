@@ -60,7 +60,11 @@ const currentPath = () => {
 
 
 // Colour mode: the three-way toggle, the code blocks' Prism colours and the themed images.
+// ?docusaurus-theme=dark in the address of the first page is the choice, and not saved, until the reader makes one.
+const asked = new URLSearchParams(window.location.search).get('docusaurus-theme');
+let addressChoice: Choice = (asked === 'light' || asked === 'dark') && !(window as Window & { __mmColorModeAt?: number }).__mmColorModeAt ? asked : null;
 function choice(): Choice {
+	if (addressChoice) return addressChoice;
 	const saved = storage()?.getItem(THEME_KEY);
 	return saved === 'light' || saved === 'dark' ? saved : null;
 }
@@ -72,7 +76,7 @@ function themeDict(dark: boolean, language: string): Dict {
 	const key = `${dark}:${language}`;
 	let dict = themeDicts.get(key);
 	if (!dict) {
-		const theme = (prismThemes as Record<string, PrismTheme>)[dark ? 'dark' : 'light']!;
+		const theme = (prismThemes as unknown as Record<string, PrismTheme>)[dark ? 'dark' : 'light']!;
 		dict = {};
 		for (const entry of theme.styles) {
 			if (entry.languages && !entry.languages.includes(language)) continue;
@@ -93,7 +97,7 @@ function applyStyle(el: HTMLElement, style: Record<string, string> | undefined):
 	if (!el.getAttribute('style')) el.removeAttribute('style');
 }
 function applyCodeTheme(dark: boolean): void {
-	const theme = (prismThemes as Record<string, PrismTheme>)[dark ? 'dark' : 'light']!;
+	const theme = (prismThemes as unknown as Record<string, PrismTheme>)[dark ? 'dark' : 'light']!;
 	for (const block of document.querySelectorAll<HTMLElement>('.theme-code-block')) {
 		const vars: Record<string, string> = {};
 		if (theme.plain.color) vars['--prism-color'] = theme.plain.color;
@@ -172,6 +176,7 @@ let codeDark = false;
 function cycleColorMode(): void {
 	const current = choice();
 	const next: Choice = current === null ? 'light' : current === 'light' ? 'dark' : null;
+	addressChoice = null;
 	if (next) storage()?.setItem(THEME_KEY, next);
 	else storage()?.removeItem(THEME_KEY);
 	applyColorMode(next);
@@ -280,14 +285,23 @@ function selectTab(tab: HTMLElement): void {
 	if (!container || tab.getAttribute('aria-selected') === 'true') return;
 	const value = tabValue(tab);
 	const info = tabsHint(container);
-	if (info?.groupId) {
-		storage()?.setItem(TAB_KEY(info.groupId), value);
-		for (const other of document.querySelectorAll('.theme-tabs-container')) {
-			const otherInfo = tabsHint(other);
-			if (otherInfo?.groupId === info.groupId && otherInfo.values.includes(value)) selectInContainer(other, value);
-		}
-	} else selectInContainer(container, value);
 	const key = queryKey(info);
+	const top = tab.getBoundingClientRect().top;
+	if (info?.groupId) storage()?.setItem(TAB_KEY(info.groupId), value);
+	selectInContainer(container, value);
+	// The groups with the same id follow, and those that read the same name in the address.
+	for (const other of document.querySelectorAll('.theme-tabs-container')) {
+		const otherInfo = tabsHint(other);
+		if (other === container || !otherInfo?.values.includes(value)) continue;
+		if ((info?.groupId && otherInfo.groupId === info.groupId) || (key && queryKey(otherInfo) === key)) selectInContainer(other, value);
+	}
+	// Panels of the same group above it changed height too; the pressed tab stays where it was on the screen.
+	const moved = tab.getBoundingClientRect().top - top;
+	if (moved) {
+		const from = window.scrollY;
+		window.scrollBy({ left: 0, top: moved });
+		tabScroll = window.scrollY !== from;
+	}
 	if (key) {
 		const url = new URL(window.location.href);
 		url.searchParams.set(key, value);
@@ -323,6 +337,13 @@ function collapseStyle(el: HTMLElement, collapsed: boolean): void {
 // the state the element has then, whichever toggle started it.
 type Collapsing = { collapsed: boolean; frame?: number; done?: () => void; running?: boolean; from?: number; start?: number; duration?: number };
 const collapsibles = new WeakMap<HTMLElement, Collapsing>();
+function endCollapsing(el: HTMLElement, state: Collapsing): void {
+	state.running = false;
+	collapseStyle(el, state.collapsed);
+	const end = state.done;
+	state.done = undefined;
+	end?.();
+}
 function animateCollapsible(el: HTMLElement, collapsed: boolean, done?: () => void): void {
 	let state = collapsibles.get(el);
 	if (!state) {
@@ -330,12 +351,7 @@ function animateCollapsible(el: HTMLElement, collapsed: boolean, done?: () => vo
 		state = created;
 		collapsibles.set(el, created);
 		el.addEventListener('transitionend', (event) => {
-			if (event.propertyName !== 'height' || event.target !== el) return;
-			created.running = false;
-			collapseStyle(el, created.collapsed);
-			const end = created.done;
-			created.done = undefined;
-			end?.();
+			if (event.propertyName === 'height' && event.target === el) endCollapsing(el, created);
 		});
 	}
 	const current = state;
@@ -351,6 +367,9 @@ function animateCollapsible(el: HTMLElement, collapsed: boolean, done?: () => vo
 		el.style.transition = `height ${current.duration}ms ease-in-out`;
 		el.style.height = `${height}px`;
 		current.running = true;
+		// A navigation that moves the sidebar as the transition starts leaves it without a transitionend.
+		const start = current.start;
+		setTimeout(() => current.running && current.start === start && endCollapsing(el, current), current.duration + 100);
 	};
 	current.frame = requestAnimationFrame(() => {
 		current.frame = undefined;
@@ -602,8 +621,37 @@ function markActiveWhenHovered(nav: Element): void {
 		});
 	});
 }
+// An unlisted page is in the sidebar only while the reader is on it, so a sidebar kept from page to page gains and loses its link.
+function syncUnlisted(list: Element, items: SidebarItem[], level: number, path: string): void {
+	let li = list.firstElementChild;
+	const label = (el: Element | null) => el?.querySelector(':scope > a, :scope > .menu__list-item-collapsible > a')?.textContent;
+	for (const item of items) {
+		const markup = itemsMarkup([item], level, 0, path);
+		const listed = li !== null && (item.type === 'html' ? label(li) === undefined : label(li) === item.label);
+		const isCategory = listed && li!.classList.contains('theme-doc-sidebar-item-category');
+		if (listed && markup && isCategory === markup.startsWith('<li class="theme-doc-sidebar-item-category')) {
+			const inner = isCategory && li!.querySelector(':scope > ul.menu__list');
+			if (inner) syncUnlisted(inner, item.items ?? [], level + 1, path);
+			li = li!.nextElementSibling;
+			continue;
+		}
+		if (markup) {
+			if (li) li.insertAdjacentHTML('beforebegin', markup);
+			else list.insertAdjacentHTML('beforeend', markup);
+		}
+		if (listed) {
+			const gone = li!;
+			li = gone.nextElementSibling;
+			gone.remove();
+		}
+	}
+}
+const hasUnlisted = (items: SidebarItem[]): boolean => items.some((item) => item.unlisted || item.linkUnlisted || hasUnlisted(item.items ?? []));
 function markActive(nav: Element): void {
 	const path = currentPath();
+	const all = sidebarOf(nav);
+	const list = nav.querySelector(':scope > ul.menu__list');
+	if (all && list && hasUnlisted(all)) syncUnlisted(list, all, 1, path);
 	for (const li of nav.querySelectorAll('li.theme-doc-sidebar-item-link')) {
 		const link = li.querySelector(':scope > a.menu__link');
 		if (!link || link.classList.contains(data.classes.menuExternalLink)) continue;
@@ -622,7 +670,8 @@ function markActive(nav: Element): void {
 		if (current) link.setAttribute('aria-current', 'page');
 		else link.removeAttribute('aria-current');
 		li.querySelector(':scope > .menu__list-item-collapsible')?.classList.toggle('menu__list-item-collapsible--active', current);
-		if (active && li.classList.contains('menu__list-item--collapsed')) setCategory(li, false);
+		// Opened as by a press on it (useAutoExpandActiveCategory), so its open siblings close.
+		if (active && li.classList.contains('menu__list-item--collapsed')) toggleCategory(li, false, true);
 	}
 }
 function setCategory(item: Element, collapse: boolean, animate = true): void {
@@ -778,6 +827,23 @@ function updateWordWrap(): void {
 		if (!scrollable && button) button.remove();
 	}
 }
+// React renders a page reached by a link, and on any page what is in tabs, with its <details> laid out, and closes them
+// after their code blocks were measured.
+function measureInDetails(within: string): void {
+	const closed = [...document.querySelectorAll<HTMLDetailsElement>(`${within}details[data-collapsed="true"]:not([open])`)].flatMap((details) => {
+		const content = details.querySelector<HTMLElement>(':scope > summary + div');
+		return content?.querySelector('.theme-code-block') ? [{ details, content, display: content.style.display }] : [];
+	});
+	for (const { details, content } of closed) {
+		details.open = true;
+		content.style.display = 'block';
+	}
+	if (closed.length) updateWordWrap();
+	for (const { details, content, display } of closed) {
+		details.open = false;
+		content.style.display = display;
+	}
+}
 function toggleWordWrap(button: HTMLElement): void {
 	const code = button.closest('.theme-code-block')?.querySelector('pre code') as HTMLElement | null;
 	if (!code) return;
@@ -795,9 +861,22 @@ function toggleWordWrap(button: HTMLElement): void {
 let lastScrollY = 0;
 // useHideableNavbar shows the navbar on a location change; the scroll a navigation restores is not the visitor's.
 let navigationScroll = false;
+// Nor is the one that keeps a pressed tab in its place (useScrollPositionBlocker): the next scroll event is its own.
+let tabScroll = false;
+// smoothScrollPolyfill: each frame goes 15% of the way that is left, which is sooner there than the browser's own; a
+// scroll down by the reader stops it.
+let toTop = 0;
+function backToTop(): void {
+	const y = document.documentElement.scrollTop;
+	if (y <= 0) return;
+	toTop = requestAnimationFrame(backToTop);
+	window.scrollTo(0, Math.floor(y * 0.85));
+}
 // Scroll effects of the old theme: the hideable navbar, the sidebar's announcement-bar margin and back-to-top.
 function onScroll(): void {
+	if (tabScroll) return void (tabScroll = false);
 	const y = window.scrollY;
+	if (y > lastScrollY) cancelAnimationFrame(toTop);
 	const navbar = document.querySelector(`nav.${cls('Navbar/Layout', 'navbarHideable')}`) as HTMLElement | null;
 	const hidden = cls('Navbar/Layout', 'navbarHidden');
 	if (navbar && !navigationScroll) {
@@ -1107,7 +1186,13 @@ function playYoutube(article: HTMLElement): void {
 	const search = new URLSearchParams({ autoplay: '1' });
 	if (params) new URLSearchParams(params.startsWith('&') ? params.slice(1) : params).forEach((value, key) => search.append(key, value));
 	article.classList.add('lyt-activated');
-	article.insertAdjacentHTML('beforeend', `<iframe class="" title="${escapeHtml(title)}" width="560" height="315" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen="" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?${search}"></iframe>`);
+	// The picture is a player now, and its button is behind it.
+	article.removeAttribute('role');
+	article.removeAttribute('aria-label');
+	const button = article.querySelector('.lty-playbtn');
+	button?.setAttribute('tabindex', '-1');
+	button?.setAttribute('aria-hidden', 'true');
+	article.insertAdjacentHTML('beforeend', `<iframe class="" title="${escapeHtml(title)}" width="560" height="315" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen="" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?${search}" referrerpolicy="strict-origin-when-cross-origin"></iframe>`);
 }
 
 // The changelog's author avatars: a broken GitHub avatar shows a placeholder; the expand button shows them all.
@@ -1217,7 +1302,10 @@ function boom(button: HTMLElement): void {
 		text.className = cls('ErrorBoundary', 'errorBoundaryError');
 		main.innerHTML = '<main class="container margin-vert--xl"><div class="row"><div class="col col--6 col--offset-3"><h1 class="hero__title">This page crashed.</h1><div class="margin-vert--lg"><button type="button" class="button button--primary shadow--lw">Try again</button></div><hr><div class="margin-vert--md"></div></div></div></main>';
 		main.querySelector('.margin-vert--md')!.append(text);
-		main.querySelector('button')!.addEventListener('click', () => main.replaceChildren(...savedMain));
+		main.querySelector('button')!.addEventListener('click', () => {
+			main.replaceChildren(...savedMain);
+			updateTocHighlight();
+		});
 		return;
 	}
 	const outside = [...root.children].filter((el) => el.contains(button));
@@ -1265,7 +1353,7 @@ function siteClick(event: Event): void {
 	if (tab) return selectTab(tab);
 	const wrap = closest(event, '.theme-code-block button[aria-label="Toggle word wrap"]');
 	if (wrap) return toggleWordWrap(wrap);
-	if (closest(event, '.theme-back-to-top-button')) return window.scrollTo({ top: 0, behavior: 'smooth' });
+	if (closest(event, '.theme-back-to-top-button')) return backToTop();
 	const copy = closest(event, '.theme-code-block button[aria-label="Copy code to clipboard"]');
 	if (copy) return void copyCode(copy);
 	const summary = closest(event, 'details > summary');
@@ -1315,10 +1403,21 @@ function siteClick(event: Event): void {
 	const youtube = closest(event, 'article.yt-lite');
 	if (youtube) return playYoutube(youtube);
 	if (idealClick(event)) return;
+	// CssCarousel (the 2.0 announcement): its arrows move it by its own width.
+	const arrow = closest(event, '[class^="cssCarouselSlider_"] > button');
+	if (arrow) {
+		const slider = arrow.parentElement!;
+		return slider.scrollBy({ left: arrow.className.includes('navButtonNext_') ? slider.offsetWidth : -slider.offsetWidth, behavior: 'smooth' });
+	}
 	const authors = closest(event, `button.${cls('ChangelogAuthors', 'toggleButton')}`);
 	if (authors) return toggleChangelogAuthors(authors);
 	const alerting = closest(event, 'button');
 	if (alerting && hint(alerting, 'alert') !== undefined) return alert(hint(alerting, 'alert'));
+	if (alerting && hint(alerting, 'flip') !== undefined) {
+		const shown = alerting.parentElement?.previousElementSibling;
+		if (shown) shown.textContent = (shown.textContent ?? '').replace(/true|false/, (now) => String(now === 'false'));
+		return;
+	}
 	const boomButton = closest(event, 'button.button--danger');
 	if (boomButton && hint(boomButton, 'boom')) return boom(boomButton);
 	const dropdownToggle = closest(event, '.dropdown > a.navbar__link[role=button][href="#"]');
@@ -1326,6 +1425,8 @@ function siteClick(event: Event): void {
 }
 
 function siteKeyDown(event: KeyboardEvent): void {
+	// The theme's button for a hidden sidebar opens it on any key pressed while it has the focus.
+	if (closest(event, `.${cls('DocRoot/Layout/Sidebar/ExpandButton', 'expandButton')}`)) return setSidebarHidden(false);
 	const toggle = closest(event, '.dropdown > a.navbar__link[role=button]');
 	if (toggle && (event.key === 'Enter' || event.key === ' ')) {
 		event.preventDefault();
@@ -1390,6 +1491,7 @@ function pageInit(navigation?: Event): void {
 	applyDocsVersions();
 	applyWindowSize();
 	queueMicrotask(checkLazyImages);
+	measureInDetails(navigation ? '' : '.theme-tabs-container ');
 	updateWordWrap();
 	lastScrollY = window.scrollY;
 	if (navigation) {
@@ -1425,6 +1527,7 @@ function pageInit(navigation?: Event): void {
 	initImageZoom();
 	startYoutube();
 	initColorGenerator((mode) => {
+		addressChoice = null;
 		storage()?.setItem(THEME_KEY, mode);
 		applyColorMode(mode);
 	});
@@ -1450,6 +1553,20 @@ function loadPlainPage(event: MouseEvent): void {
 	location.assign(url.href);
 }
 
+// A link to the page it is on goes to its top, and drops the address's #hash. The router leaves such a click alone.
+function followToTop(event: MouseEvent): void {
+	if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+	const link = closest(event, 'a[href]');
+	if (!(link instanceof HTMLAnchorElement) || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+	// A sidebar category's link, and a menu's in the phone drawer, open and close it instead.
+	if (link.matches('a.menu__link--sublist')) return;
+	const url = new URL(link.href);
+	if (link.href.includes('#') || url.origin !== location.origin || !samePath(url.pathname, location.pathname) || url.search !== location.search) return;
+	event.preventDefault();
+	if (location.hash) history.pushState(history.state, '', url);
+	window.scrollTo(0, 0);
+}
+
 // The old theme's listeners exist once React hydrates, before the page's load event; these exist once this module has
 // loaded, so a click made in between reaches here through the root's onClick and is handled as they would have.
 export function siteBoot(event?: Event): void {
@@ -1467,6 +1584,7 @@ function startSite(): void {
 		if (choice() === null) applyColorMode(null);
 	});
 	document.addEventListener('click', siteClick);
+	document.addEventListener('click', followToTop);
 	window.addEventListener('click', loadPlainPage, true);
 	document.addEventListener('pointerover', (event) => (pointerTarget = event.target), { passive: true });
 	for (const type of ['mouseover', 'focusin', 'touchstart']) document.addEventListener(type, preloadSearch, { passive: true });

@@ -159,7 +159,7 @@ export function applyRules(nitro: NitroLike): void {
 	// Nitro's prerenderer copies the app's config with each server asset listed twice, and mounting one twice stops it.
 	nitro.hooks?.hook('prerender:init', (renderer) => {
 		const seen = new Set<string>();
-		renderer.options.serverAssets = renderer.options.serverAssets.filter((a) => !seen.has(a.baseName) && Boolean(seen.add(a.baseName)));
+		renderer.options.serverAssets = renderer.options.serverAssets.filter((a: { baseName: string }) => !seen.has(a.baseName) && Boolean(seen.add(a.baseName)));
 	});
 	nitro.hooks?.hook('compiled', () => prerenderFallbacks(nitro));
 	const rules = nitro.options.routeRules;

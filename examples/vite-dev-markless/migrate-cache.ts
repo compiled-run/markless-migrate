@@ -687,6 +687,21 @@ export const routeRules: Record<string, Record<string, unknown>> = {
 			"expiration": false,
 			"allowQuery": []
 		}
+	},
+	"/page-scripts/preload-helper-BLdHbfdN.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/page-scripts/search-index-Dq_7HJfv.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/page-scripts/site-B2GW0ncd.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
 	}
 };
 
@@ -1033,13 +1048,28 @@ export const cloudflareRouteRules: Record<string, Record<string, unknown>> = {
 	},
 	"/_markless/fragment/team": {
 		"prerender": true
+	},
+	"/page-scripts/preload-helper-BLdHbfdN.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/page-scripts/search-index-Dq_7HJfv.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
+	},
+	"/page-scripts/site-B2GW0ncd.js": {
+		"headers": {
+			"cache-control": "public, max-age=31536000, immutable"
+		}
 	}
 };
 
 const CACHING_KEYS = ['isr', 'prerender', 'cache', 'swr', 'static'];
 
 interface NitroLike {
-	options: { routeRules: Record<string, Record<string, any>>; preset?: string; output?: { dir: string; publicDir: string; serverDir: string } };
+	options: { routeRules: Record<string, Record<string, any>>; preset?: string; output?: { dir: string; publicDir: string; serverDir: string }; prerender?: Record<string, unknown> };
 	hooks?: { hook(name: string, run: (arg: any) => unknown): void };
 }
 
@@ -1067,12 +1097,15 @@ export function applyRules(nitro: NitroLike): void {
 	// Nitro's prerenderer copies the app's config with each server asset listed twice, and mounting one twice stops it.
 	nitro.hooks?.hook('prerender:init', (renderer) => {
 		const seen = new Set<string>();
-		renderer.options.serverAssets = renderer.options.serverAssets.filter((a) => !seen.has(a.baseName) && Boolean(seen.add(a.baseName)));
+		renderer.options.serverAssets = renderer.options.serverAssets.filter((a: { baseName: string }) => !seen.has(a.baseName) && Boolean(seen.add(a.baseName)));
 	});
 	nitro.hooks?.hook('compiled', () => prerenderFallbacks(nitro));
 	const rules = nitro.options.routeRules;
 	const proxied = (path: string) => Boolean(rules[path]?.proxy);
-	const own = String(nitro.options.preset ?? '').startsWith('cloudflare') ? cloudflareRouteRules : routeRules;
+	const cloudflare = String(nitro.options.preset ?? '').startsWith('cloudflare');
+	// Cloudflare serves /guide from guide.html and redirects it to /guide/ when the file is guide/index.html.
+	if (cloudflare) nitro.options.prerender = { ...nitro.options.prerender, autoSubfolderIndex: false };
+	const own = cloudflare ? cloudflareRouteRules : routeRules;
 	for (const [path, rule] of Object.entries(own)) {
 		if (proxied(path)) continue;
 		const kept = Object.fromEntries(Object.entries(rules[path] ?? {}).filter(([key]) => !CACHING_KEYS.includes(key)));

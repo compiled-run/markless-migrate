@@ -5,7 +5,8 @@ type Style = Record<string, string> & { ariaLables: { collapseJson: string; expa
 type Hint = { data: unknown; expand: string; style: Style };
 type Node = { value: unknown; level: number; field: string | undefined; expanded: boolean; index: number };
 
-const bound = new WeakSet<Element>();
+// The router keeps a tree's element from one debug page to the next, so what a tree had is let go when it gets new data.
+const bound = new WeakMap<Element, { raw: string; listeners: AbortController }>();
 let ids = 0;
 
 const isObject = (value: unknown): value is Record<string, unknown> | unknown[] => typeof value === 'object' && value !== null && !('$undefined' in value) && !('$function' in value) && !('$date' in value);
@@ -16,8 +17,10 @@ const quoteString = (value: string, quoted?: boolean) => (!value || quoted ? `"$
 export function initJsonViews(hint: (el: Element, name: string) => string | undefined): void {
 	for (const tree of document.querySelectorAll('[role=tree]')) {
 		const raw = hint(tree, 'json-view');
-		if (!raw || bound.has(tree)) continue;
-		bound.add(tree);
+		if (!raw || bound.get(tree)?.raw === raw) continue;
+		bound.get(tree)?.listeners.abort();
+		const listeners = new AbortController();
+		bound.set(tree, { raw, listeners });
 		const { data, expand, style } = JSON.parse(raw) as Hint;
 		const order = new Map<unknown, number>();
 		const number = (value: unknown) => {
@@ -112,7 +115,7 @@ export function initJsonViews(hint: (el: Element, name: string) => string | unde
 			tree.querySelector<HTMLElement>('[role=button][tabindex="0"]')?.setAttribute('tabindex', '-1');
 			button.tabIndex = 0;
 			button.focus();
-		}));
+		}), { signal: listeners.signal });
 		tree.addEventListener('keydown', (event) => {
 			const e = event as KeyboardEvent;
 			const onButton = e.target instanceof Element && e.target.matches('[role=button]') && tree.contains(e.target);
@@ -133,6 +136,6 @@ export function initJsonViews(hint: (el: Element, name: string) => string | unde
 				buttons[next]!.tabIndex = 0;
 				buttons[next]!.focus();
 			}
-		});
+		}, { signal: listeners.signal });
 	}
 }

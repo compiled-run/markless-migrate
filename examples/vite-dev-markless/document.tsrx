@@ -2,6 +2,7 @@ import { Html } from '@markless/router';
 import type { Children } from '@markless/core';
 import docsHeads from './lib/docs-heads.json' with { type: 'json' };
 import pageScriptImports from './lib/page-script-imports.json' with { type: 'json' };
+import { EARLY_MENU_SCRIPT } from './page-scripts/early-menu.ts';
 import { EARLY_SEARCH_SCRIPT } from './page-scripts/search-shell.ts';
 
 interface Head {
@@ -11,8 +12,7 @@ interface Head {
 	readonly links: readonly Readonly<Record<string, string>>[];
 	readonly markdown?: string;
 }
-const heads = docsHeads as Readonly<Record<string, Head>>;
-
+const heads = docsHeads as unknown as Readonly<Record<string, Head>>;
 
 export default function Document({ url, children }: { readonly url?: { readonly pathname: string }; readonly children?: Children }) @{
 	const path = url?.pathname ?? '/';
@@ -69,6 +69,9 @@ export default function Document({ url, children }: { readonly url?: { readonly 
 			<script id="check-dark-mode">{'(function(){let e=localStorage.getItem("vitepress-theme-appearance")||"auto",t=window.matchMedia("(prefers-color-scheme: dark)").matches;if(!e||e==="auto"?t:e==="dark")document.documentElement.classList.add("dark")})();'}</script>
 			<script id="check-mac-os">{'document.documentElement.classList.toggle("mac",/Mac|iPhone|iPod|iPad/i.test(navigator.platform));'}</script>
 			<script id="search-on-click">{EARLY_SEARCH_SCRIPT}</script>
+			@if (!docs) {
+				<script id="menu-on-click">{EARLY_MENU_SCRIPT}</script>;
+			}
 			@for (const file of pageScripts; key file) {
 				<link rel="modulepreload" href={file} />;
 			}

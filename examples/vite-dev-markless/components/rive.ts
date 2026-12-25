@@ -18,10 +18,11 @@ export interface RiveOptions {
 rive.RuntimeLoader.setWasmUrl(riveWasm);
 
 export function riveAnimation(options: RiveOptions) {
+	type Playing = { cleanup(): void; play(): void; resizeDrawingSurfaceToCanvas(): void };
 	return (canvas: HTMLCanvasElement) => {
 		const container = canvas.parentElement!;
 		const breakpoint = options.breakpoint ?? 768;
-		let instance: { cleanup(): void; play(): void; resizeDrawingSurfaceToCanvas(): void } | undefined;
+		let instance: Playing | undefined;
 		let started = false;
 		let mobile = window.innerWidth < breakpoint;
 		let disposed = false;
@@ -39,15 +40,15 @@ export function riveAnimation(options: RiveOptions) {
 
 		const load = () => {
 			if (disposed || instance) return;
-			const created: typeof instance = new rive.Rive({
+			const created: Playing = new rive.Rive({
 				src: riveSource(mobile && options.mobileSrc ? options.mobileSrc : options.desktopSrc),
 				canvas,
 				autoplay: false,
 				stateMachines: options.stateMachines ?? 'State Machine 1',
-				onLoad: () => created?.resizeDrawingSurfaceToCanvas(),
+				onLoad: () => created.resizeDrawingSurfaceToCanvas(),
 			});
 			instance = created;
-			if (started) instance.play();
+			if (started) created.play();
 		};
 
 		const observer = new IntersectionObserver(

@@ -18,12 +18,14 @@ const isEditing = (target: EventTarget | null) =>
 	target instanceof HTMLElement && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA');
 
 // The document's inline script opens search from the search buttons, so a click before this module runs is kept; the
-// box and its index load on intent (a pointer or focus on the button, a held shortcut key), so that click fetches nothing.
+// box and its index load on intent (a pointer on the button, a held shortcut key), so that click fetches nothing.
 const openSearch = () => void import('./search.ts').then((search) => search.openSearch());
 const warmSearch = () => void import('./search.ts').then((search) => search.preloadIndex());
 const SEARCH_BUTTON = '.VPNavBarSearchButton, button[aria-label="Search"]';
-for (const type of ['pointerover', 'focusin', 'touchstart'])
+for (const type of ['pointerover', 'touchstart'])
 	document.addEventListener(type, (event) => (event.target as Element | null)?.closest?.(SEARCH_BUTTON) && warmSearch(), { passive: true });
+// Focus may only be passing through: it fetches the box, not the 139 kB index.
+document.addEventListener('focusin', (event) => (event.target as Element | null)?.closest?.(SEARCH_BUTTON) && void import('./search.ts'));
 // VitePress's useDark stores the appearance it starts with.
 if (localStorage.getItem('vitepress-theme-appearance') === null) localStorage.setItem('vitepress-theme-appearance', 'auto');
 
@@ -34,6 +36,22 @@ window.addEventListener('keydown', (event) => {
 		openSearch();
 	}
 });
+
+interface Sponsor {
+	readonly name: string;
+	readonly img: string;
+	readonly url: string;
+}
+// useSponsor(): sponsors.json, shared by every grid on the site once it has arrived; each grid that mounts before then
+// fetches it itself, as each useSponsor() does (the acknowledgements page's aside and body grids fetch it twice).
+export type Sponsors = Record<'main' | 'partnership' | 'platinum' | 'gold', Sponsor[]>;
+let sponsors: Sponsors | undefined;
+export const loadSponsors = (): Promise<Sponsors> =>
+	sponsors
+		? Promise.resolve(sponsors)
+		: fetch('https://sponsors.vite.dev/sponsors.json')
+				.then((response) => response.json())
+				.then((data: Sponsors) => (sponsors = data));
 
 /** VitePress's scrollTo: the target scrolls to the top and takes focus without scrolling again. */
 export function scrollToHash(hash: string): void {
