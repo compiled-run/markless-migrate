@@ -525,7 +525,7 @@ async function findToggle(browser: Browser, env: SideEnv, viewport: Viewport, ro
 }
 
 // Markless's router asks for the next page at a router-owned path (0.6) or with this header (0.5).
-const routerFetch = (url: URL, headers: Record<string, string>) => url.pathname.startsWith('/_markless/fragment/') || 'x-markless-fragment' in headers;
+const routerFetch = (url: URL, headers: Record<string, string>) => /^\/_markless\/(fragment|values)\//.test(url.pathname) || 'x-markless-fragment' in headers;
 
 /** Clicks a link to `to` on the page (one the visitor can see, else one the checker adds) and reports whether the document stayed, and whether the page's own code (not the router) fetched and swapped it. It ends on `to` or where a fresh load of `to` ends (a login guard's redirect). */
 async function follow(tab: Tab, to: string, origin: string, landing: string, painted = false): Promise<{ inPlace: boolean; injected: boolean; byPage: boolean; frames?: ThemeRecording; shots: SwapShot[] }> {

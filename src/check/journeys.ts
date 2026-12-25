@@ -685,9 +685,9 @@ function keyboardSteps(c: Candidate): Step[] {
 	return [];
 }
 
-/** The page a framework fetch is for: Markless's /_markless/fragment/<path>, or the page URL itself without Next's _rsc. */
+/** The page a framework fetch is for: Markless's /_markless/fragment/<path> or /_markless/values/<node>/<path>, or the page URL itself without Next's _rsc. */
 export function pagePath(url: URL): string {
-	const path = url.pathname.startsWith('/_markless/fragment/') ? url.pathname.slice('/_markless/fragment'.length) : url.pathname;
+	const path = url.pathname.replace(/^\/_markless\/(?:fragment|values\/[^/]+)(?=\/)/, '');
 	const search = new URLSearchParams(url.search);
 	search.delete('_rsc');
 	const query = search.toString();

@@ -167,11 +167,12 @@ const textual = (type: string) => /json|text|xml|javascript|graphql/.test(type);
 const mime = (value: string | undefined) => (value ?? '').split(';')[0]!.trim().toLowerCase();
 
 // Markless's router fetches the next page's HTML for its client-side navigation and prefetch: with `x-markless-fragment: 1`
-// up to 0.5, from `/_markless/fragment/<path>` (the router's FRAGMENT_PATH_PREFIX) from 0.7.
+// up to 0.5, from `/_markless/fragment/<path>` (the router's FRAGMENT_PATH_PREFIX) from 0.7. A page that stays as only its
+// query changes asks for its values alone, at `/_markless/values/<node>/<path>`.
 export function frameworkTransport(request: Pick<Request, 'headers' | 'method'>, url: URL): boolean {
 	const headers = request.headers();
 	// htmx's own fetches (hx-boost swapping a page in, its history restore) carry HX-Request: the mechanism, not what the page shows.
-	return url.pathname.startsWith('/_next/') || url.pathname.startsWith('/_markless/fragment/') || url.searchParams.has('_rsc') || Boolean(headers.rsc || headers['next-router-state-tree'] || headers['next-action'] || headers['x-markless-fragment'] || (request.method() === 'GET' && headers['hx-request'] === 'true')) || (request.method() === 'GET' && url.searchParams.has('_data'));
+	return url.pathname.startsWith('/_next/') || /^\/_markless\/(fragment|values)\//.test(url.pathname) || url.searchParams.has('_rsc') || Boolean(headers.rsc || headers['next-router-state-tree'] || headers['next-action'] || headers['x-markless-fragment'] || (request.method() === 'GET' && headers['hx-request'] === 'true')) || (request.method() === 'GET' && url.searchParams.has('_data'));
 }
 
 /** Requests that make up the page's network contract: API calls anywhere, and documents from other origins. */
