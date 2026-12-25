@@ -79,8 +79,8 @@ importers:
         specifier: 0.14.0
         version: 0.14.0(rolldown@1.2.14)(typescript@5.9.3)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0))
       '@markless/router-latest':
-        specifier: npm:@markless/router@0.26.0
-        version: '@markless/router@0.26.0(rolldown@1.2.14)(typescript@5.9.3)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0))'
+        specifier: npm:@markless/router@0.25.0
+        version: '@markless/router@0.25.0(rolldown@1.2.14)(typescript@5.9.3)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0))'
       '@markless/serializer':
         specifier: 0.14.0
         version: 0.14.0
@@ -935,8 +935,8 @@ packages:
       vite:
         optional: true
 
-  '@markless/bundler@0.26.0':
-    resolution: {integrity: sha512-yMPlAAQlRBo/U0fzG0GvTLNv+0ZJcDn7nNh8JkcYNLIBw7mIixj+gDHo0yJUOFJjA9j5I3zvEpBgLZv250N7yg==}
+  '@markless/bundler@0.25.0':
+    resolution: {integrity: sha512-4EpQtPwhbFVzU/CeQveeoF+j6dfSfdGYTSP8ahtIkgpN++5PSkU/z3xKz4Z2XJ0OHlOGVB6Oya9vTM6G3nEn5g==}
     peerDependencies:
       rolldown: 1.2.14
       vite: 8.3.4
@@ -960,8 +960,8 @@ packages:
   '@markless/compiler@0.14.0':
     resolution: {integrity: sha512-Ingi/qmFaFkrrqzSwah56loGqehTL6yb9bVcTezUOSi7vJjs/98MZeBhH3aphQyoFhOAgoH7bozau/gQfH+1zg==}
 
-  '@markless/compiler@0.26.0':
-    resolution: {integrity: sha512-wTW+BnO2EGq03wOnqyEEpBXZ1PWJQnYd2yOsjGWhzU1OpXWiBcR6gGWD38y5ufPpwnsIl2qor+jaDR66YdAFgg==}
+  '@markless/compiler@0.25.0':
+    resolution: {integrity: sha512-wB9oigOfIRlOB1rWY8jz1rLXLMNO53bik3MdCvksfg5mh/gxLmfTdZPufcuKVtkWA78XhP6gpaSM29sZw4sBBA==}
 
   '@markless/compiler@0.4.0':
     resolution: {integrity: sha512-zB6paUTWh+dmbc2m1nXHYj/blrU/Bb9eMqx+VT5TO/GzCWFfvtCSgg2rZr+WuKkWpeb38lbbxRZXSKLCwEjE2Q==}
@@ -981,10 +981,10 @@ packages:
       vite:
         optional: true
 
-  '@markless/router@0.26.0':
-    resolution: {integrity: sha512-o8xW3NVTt76tmpVvNClMWApZEII0u/AfVIoYEA2tVNdFvQRH9ijR2p1fFP1k8G2YgvB0qLpK7+g4BQklcoY3Ew==}
+  '@markless/router@0.25.0':
+    resolution: {integrity: sha512-UlAxfJ5rp/1+06JJMoEkVY8bUOO+d70j+7X6Vbgi4DSIjpD+2J7Xk82xoefQ1gfoSysdfyNJ2Q9mzLn9d2Nw1Q==}
     peerDependencies:
-      typescript: ^5.9.3 || ^7.1.0
+      typescript: ^5.9.3 || ^7.1.1-rc
       vite: 8.3.4
     peerDependenciesMeta:
       vite:
@@ -1001,8 +1001,8 @@ packages:
   '@markless/runtime@0.14.0':
     resolution: {integrity: sha512-1/IgrXfjaNmAI2tRG+GIQCascDE2fxuwlfAWMOUvfmooV9ldgbi/3c5x3bM57sxP4VR3zhknTTuI2zU24WcG8g==}
 
-  '@markless/runtime@0.26.0':
-    resolution: {integrity: sha512-2zzTWaUtWJYeBkXKvpqlZE9nZ/XfHV8mEWyCSQz2aQ9DTEYh9QJQOKIhHVDqIEL4LFOYnW/eUBRJFxcA38/AQg==}
+  '@markless/runtime@0.25.0':
+    resolution: {integrity: sha512-OMgjJvaocWr01UUVB0af4F+dSf05GTrUfWRKpRReFnpHq4L5C9XFDQ6Z0n5/H6OzSu+dAiR0SzQEiCcBsYEw1Q==}
 
   '@markless/runtime@0.4.0':
     resolution: {integrity: sha512-H4+G3eYJOHX+fzKLkEwo0rcHJLcjLBCTxoy9vKiUdE0UGCpj2eyma5uhS1kGD7tYyOESaPnmcGfhxSTOuVHapg==}
@@ -1010,8 +1010,8 @@ packages:
   '@markless/serializer@0.14.0':
     resolution: {integrity: sha512-AK9OMroPnX1Vo7x9RVTIhZX3FWu89frvknvwd2KgQdlqCbsMhLogwK0vNjyASEFzAyG6amh0fuUBZTLLJgk7GQ==}
 
-  '@markless/serializer@0.26.0':
-    resolution: {integrity: sha512-PWOe3rzqWr9DdbTlTm1QI+nK8DtwERX79sJqLGLTsVSfutvBJ1oH0GhXas9qliRg9hXgwSSToIjgJByZ5gU+4w==}
+  '@markless/serializer@0.25.0':
+    resolution: {integrity: sha512-aDYI9o09XmkgPgNk0p08AOTS/sVQTiWq/G0ckzqteZdjeoebGwlzg8bj37IWJ5tW3MHOVObTWlp/iknuBHJEvA==}
 
   '@markless/serializer@0.4.0':
     resolution: {integrity: sha512-j+JpSzHNNRAZBFOOTv/Lmd3el6l1CquMuXa+HrUkTGf2PCvfpmiFk0hAQnFUiEbA1ah0Afug0a3ntsVAyjVLBg==}
@@ -1025,8 +1025,8 @@ packages:
   '@markless/web@0.14.0':
     resolution: {integrity: sha512-Ea7DoOL4PT7UAdb+QP5Eb6nKl3FHZEB9NAYxgTgNZHipCPmucPgasQgrQsvBINWY7qFShEi+gRmEbkAbJ4b4AA==}
 
-  '@markless/web@0.26.0':
-    resolution: {integrity: sha512-GtVvhaSvZQrNa1+daJI66Pp24GYTWxZja3XYxj/rUuWJ50uDDBl4cejV54LeRzemnGMW+7T8LWlHyHHe1p0vBg==}
+  '@markless/web@0.25.0':
+    resolution: {integrity: sha512-oC7386NYB+4YROYjwI1Nurw5DIbPpl4an9qo5Cu4GgZsyHXvacwwWJcukrEV6SDb4YLSKy59817qGljPrBDT1Q==}
 
   '@markless/web@0.4.0':
     resolution: {integrity: sha512-5IHcwNqAYgHrPH3aVkUzt6toDYe1rtX3vx4uCGD24Uc8NBKYajex3mr3s/q+/Hd5QpvjahJIpaV+eHAiE6pDhQ==}
@@ -6433,11 +6433,11 @@ snapshots:
       rolldown: 1.2.14
       vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)
 
-  '@markless/bundler@0.26.0(rolldown@1.2.14)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0))':
+  '@markless/bundler@0.25.0(rolldown@1.2.14)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0))':
     dependencies:
-      '@markless/compiler': 0.26.0
-      '@markless/serializer': 0.26.0
-      '@markless/web': 0.26.0
+      '@markless/compiler': 0.25.0
+      '@markless/serializer': 0.25.0
+      '@markless/web': 0.25.0
       pathe: 2.0.3
       ufo: 1.6.4
       yuku: 0.30.2
@@ -6467,10 +6467,10 @@ snapshots:
       '@tsrx/yuku': 0.8.0
       yuku-css: 0.1.0
 
-  '@markless/compiler@0.26.0':
+  '@markless/compiler@0.25.0':
     dependencies:
-      '@markless/serializer': 0.26.0
-      '@markless/web': 0.26.0
+      '@markless/serializer': 0.25.0
+      '@markless/web': 0.25.0
       '@tsrx/yuku': 0.9.0
       csstype: 3.2.3
       yuku: 0.30.2
@@ -6558,11 +6558,11 @@ snapshots:
     transitivePeerDependencies:
       - rolldown
 
-  '@markless/router@0.26.0(rolldown@1.2.14)(typescript@5.9.3)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0))':
+  '@markless/router@0.25.0(rolldown@1.2.14)(typescript@5.9.3)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0))':
     dependencies:
-      '@markless/bundler': 0.26.0(rolldown@1.2.14)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0))
-      '@markless/compiler': 0.26.0
-      '@markless/web': 0.26.0
+      '@markless/bundler': 0.25.0(rolldown@1.2.14)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0))
+      '@markless/compiler': 0.25.0
+      '@markless/web': 0.25.0
       '@tsrx/yuku': 0.9.0
       '@virtualstate/navigation': 1.0.1-alpha.212
       confbox: 0.2.4
@@ -6614,9 +6614,9 @@ snapshots:
     dependencies:
       '@markless/serializer': 0.14.0
 
-  '@markless/runtime@0.26.0':
+  '@markless/runtime@0.25.0':
     dependencies:
-      '@markless/serializer': 0.26.0
+      '@markless/serializer': 0.25.0
 
   '@markless/runtime@0.4.0':
     dependencies:
@@ -6624,7 +6624,7 @@ snapshots:
 
   '@markless/serializer@0.14.0': {}
 
-  '@markless/serializer@0.26.0': {}
+  '@markless/serializer@0.25.0': {}
 
   '@markless/serializer@0.4.0': {}
 
@@ -6652,10 +6652,10 @@ snapshots:
       '@markless/runtime': 0.14.0
       '@markless/serializer': 0.14.0
 
-  '@markless/web@0.26.0':
+  '@markless/web@0.25.0':
     dependencies:
-      '@markless/runtime': 0.26.0
-      '@markless/serializer': 0.26.0
+      '@markless/runtime': 0.25.0
+      '@markless/serializer': 0.25.0
 
   '@markless/web@0.4.0':
     dependencies:
