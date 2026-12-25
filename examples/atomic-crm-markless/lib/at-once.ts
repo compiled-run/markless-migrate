@@ -15,12 +15,26 @@ function dress(el: Element, on: boolean, [whenOn, whenOff]: readonly [string[], 
 	el.classList.remove(...(on ? whenOff : whenOn));
 	el.classList.add(...(on ? whenOn : whenOff));
 }
+const SOON = 'data-soon';
+/** The mark put in at the press goes in the moment the list's own is there: its page may stay and change only what differs. */
+function markSoon(filter: Element): void {
+	filter.insertAdjacentHTML('beforeend', CROSS);
+	const mark = filter.lastElementChild!;
+	mark.setAttribute(SOON, '');
+	const own = new MutationObserver(() => {
+		if (mark.isConnected && !filter.querySelector(`.lucide-circle-x:not([${SOON}])`)) return;
+		mark.remove();
+		own.disconnect();
+	});
+	own.observe(filter, { childList: true, subtree: true });
+}
 function setFilter(filter: Element, on: boolean): void {
 	if (filter.classList.contains('bg-secondary') === on) return;
 	dress(filter, on, FILTER);
 	const cross = filter.querySelector('.lucide-circle-x');
-	if (cross) (cross.parentElement!.matches('span') ? cross.parentElement! : cross).toggleAttribute('hidden', !on);
-	else if (on) filter.insertAdjacentHTML('beforeend', CROSS);
+	if (cross?.hasAttribute(SOON) && !on) cross.remove();
+	else if (cross) (cross.parentElement!.matches('span') ? cross.parentElement! : cross).toggleAttribute('hidden', !on);
+	else if (on) markSoon(filter);
 }
 /** The pressed link gets the look of the one that has it now, which gets the other look. */
 function trade(pressed: Element, all: Element[], isOn: (el: Element) => boolean): void {

@@ -2,6 +2,7 @@
 // are there, in place of the old ones, which stay until then; the page of the new address follows and brings its handlers.
 // While one types they are asked for before the search itself is due.
 import { withoutMarks } from './drawn.ts';
+import { loading } from './loading.ts';
 import { LIST_DEFAULTS, paramsSearch, readParams } from './list-params.ts';
 import { regions, rowsHeader } from './only-rows.ts';
 
@@ -58,7 +59,8 @@ export function showRows(path: string, search: string): void {
 	if (!LIST_DEFAULTS[path] || location.pathname !== path || matchMedia('(max-width: 767px)').matches) return;
 	const mine = latest;
 	const were = regions().map((region) => document.querySelector(`[${region}]`));
-	void rowsOf(path, search).then((parts) => {
+	// The header's sign turns until they are there: a page that stays shows its new address long before its rows.
+	void loading(rowsOf(path, search)).then((parts) => {
 		if (!parts || latest !== mine || location.pathname !== path || location.search === search) return;
 		parts.forEach((part, i) => {
 			const here = document.querySelector(`[${regions()[i]}]`);

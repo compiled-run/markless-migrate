@@ -10,7 +10,7 @@ import { Layout } from '../../components/layout.tsrx';
 import { ListSearch } from '../../components/list-search.tsrx';
 import { Pagination } from '../../components/pagination.tsrx';
 import { exportList } from '../../lib/export.ts';
-import { goTo, readParams, searchNow } from '../../lib/list-params.ts';
+import { goTo, readParams } from '../../lib/list-params.ts';
 import { badge, button, table } from '../../lib/ui.ts';
 import { users } from '../../server/pages.ts';
 
@@ -24,7 +24,7 @@ const COLUMNS = [
 
 export default function Sales({ url }: PageProps) @{
 	const page = computed(async () => users(url.search, DEFAULTS));
-	const current = () => readParams(searchNow(), DEFAULTS);
+	const current = () => readParams(url.search, DEFAULTS);
 	const sortBy = (field: string) => {
 		const p = current();
 		void goTo('/sales', { ...p, sort: field, order: p.sort === field && p.order === 'ASC' ? 'DESC' : 'ASC', page: 1 });

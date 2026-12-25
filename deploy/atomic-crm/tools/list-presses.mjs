@@ -48,8 +48,26 @@ async function side(origin) {
 			},
 			[names, gap],
 		);
+	/** Frame by frame: whether the sign turned while the rows on their way were not there, and how many marks the button had, each count once. */
+	const watch = (name) =>
+		page.evaluate(([name, wait]) => {
+			const button = [...document.querySelectorAll('main button, main nav a')].find((el) => (el.getAttribute('aria-label') ?? el.textContent).trim() === name);
+			const rows = () => document.querySelector('main a[href$="/show"]')?.getAttribute('href');
+			const were = rows();
+			const watched = (window.watched = { turned: false, marks: [] });
+			let frames = 0;
+			const look = () => {
+				const marks = [...button.querySelectorAll('svg.lucide-circle-x')].filter((el) => el.getClientRects().length).length;
+				if (watched.marks.at(-1) !== marks) watched.marks.push(marks);
+				// At least half the time an answer takes, at 60 frames a second.
+				if (rows() === were && document.querySelector('header .animate-spin')) frames++;
+				watched.turned = frames >= wait;
+				requestAnimationFrame(look);
+			};
+			look();
+		}, [name, Math.floor(WAIT / 32)]);
 	const link = (name) => page.locator('header').getByRole('link', { name, exact: true }).click();
-	return { page, open, settled, address, range, quick, link };
+	return { page, open, settled, address, range, quick, link, watch };
 }
 
 const CASES = [
@@ -127,6 +145,25 @@ const CASES = [
 				const bar = [...document.querySelectorAll('main span')].find((el) => /selected$/.test(el.textContent));
 				return Boolean(bar.compareDocumentPosition(document.querySelector('nav[aria-label="pagination"]')) & Node.DOCUMENT_POSITION_FOLLOWING);
 			});
+		},
+	],
+	...[['/contacts', 'vip'], ['/contacts', 'Go to next page'], ['/companies', '2-9 employees'], ['/companies', 'Go to next page']].map(([path, name]) => [
+		`${path}, ${name}: the header's sign turns until the list is there, and a filter has one mark in every frame`,
+		async (s) => {
+			await s.open(path);
+			await s.watch(name);
+			await s.quick([name], 0);
+			await s.settled();
+			return s.page.evaluate(() => ({ turned: window.watched.turned, marks: window.watched.marks }));
+		},
+	]),
+	[
+		'a page number pressed keeps the focus',
+		async (s) => {
+			await s.open('/contacts');
+			await s.page.locator('nav[aria-label="pagination"] a').filter({ hasText: /^5$/ }).click();
+			await s.settled();
+			return s.page.evaluate(() => document.activeElement.textContent.trim().slice(0, 40));
 		},
 	],
 	['no picture of an empty list in a list that has rows', async (s) => (await s.open('/contacts'), s.page.evaluate(() => document.querySelectorAll('img[src*="empty.svg"]').length))],
