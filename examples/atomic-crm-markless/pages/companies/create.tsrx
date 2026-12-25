@@ -1,10 +1,10 @@
 // /companies/create: acrm/companies/CompanyCreate.tsx: the company inputs in a card with Cancel and "Create Company".
 // Saving creates the company for the signed-in user (unless another manager is picked) and opens its page.
-import { computed } from '@markless/core';
+import { computed, state } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { CompanyInputs } from '../../components/companies/company-inputs.tsrx';
 import { CircleXIcon } from '../../components/icons/circle-x.tsrx';
-import { SaveIcon } from '../../components/icons/save.tsrx';
+import { SaveButton } from '../../components/save-button.tsrx';
 import { Layout } from '../../components/layout.tsrx';
 import { companyErrors, companyFromForm } from '../../lib/company-form.ts';
 import { create } from '../../lib/data.ts';
@@ -18,6 +18,7 @@ const FORM_ID = 'company-create';
 
 export default function CompanyCreate({ url }: PageProps) @{
 	const page = computed(async () => newCompany());
+	let saving = state(false);
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
@@ -27,10 +28,15 @@ export default function CompanyCreate({ url }: PageProps) @{
 			notifyInvalid();
 			return;
 		}
-		const logo = await pictureFromForm(form, 'logo');
-		const company = await create('companies', { ...companyFromForm(form), ...(logo === undefined ? {} : { logo }) });
-		notify('ra.notification.created', { messageArgs: { smart_count: 1 } });
-		await navigate(`/companies/${company.id}/show`);
+		saving = true;
+		try {
+			const logo = await pictureFromForm(form, 'logo');
+			const company = await create('companies', { ...companyFromForm(form), ...(logo === undefined ? {} : { logo }) });
+			notify('ra.notification.created', { messageArgs: { smart_count: 1 } });
+			await navigate(`/companies/${company.id}/show`);
+		} finally {
+			saving = false;
+		}
 	};
 
 	@try {
@@ -46,10 +52,7 @@ export default function CompanyCreate({ url }: PageProps) @{
 										<CircleXIcon />
 										Cancel
 									</button>
-									<button type="submit" tabindex="0" data-slot="button" class={button('default', 'default', 'cursor-pointer')}>
-										<SaveIcon cls="h-4 w-4" />
-										Create Company
-									</button>
+									<SaveButton saving={saving} label="Create Company" />
 								</div>
 							</div>
 						</div>

@@ -5,12 +5,12 @@
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { ContactPicker } from '../contact-picker.tsrx';
-import { SaveIcon } from '../icons/save.tsrx';
+import { SaveButton } from '../save-button.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { notifyInvalid } from '../../lib/notify.ts';
 import { create, getOne, update } from '../../lib/data.ts';
 import { readAhead } from '../../lib/first-rows.ts';
-import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
+import { DRAWER_CLOSE, DRAWER_POPUP } from '../../lib/drawer.ts';
 import { field } from '../../lib/forms.ts';
 
 const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
@@ -71,10 +71,7 @@ function NoteSheetDrawer({ meId, contactId, title }: { meId: number; contactId: 
 							</div>
 						</div>
 						<div class="mt-auto border-t flex flex-row w-full gap-4 p-4">
-							<button type="submit" tabindex="0" data-slot="button" class={DRAWER_SAVE} disabled={saving} data-disabled={saving ? '' : undefined}>
-								<SaveIcon cls="h-4 w-4" />
-								Save
-							</button>
+							<SaveButton saving={saving} label="Save" cls="flex-1 h-12" />
 						</div>
 					</form>
 					<button type="button" tabindex="0" data-slot="drawer-close" class={DRAWER_CLOSE} onClick={close}>

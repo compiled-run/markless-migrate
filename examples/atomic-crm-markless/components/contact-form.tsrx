@@ -2,7 +2,7 @@
 // Cancel and Save. `contactsave` gets the record to write.
 import { ContactInputs } from './contact-inputs.tsrx';
 import { CircleXIcon } from './icons/circle-x.tsrx';
-import { SaveIcon } from './icons/save.tsrx';
+import { SaveButton } from './save-button.tsrx';
 import { notifyInvalid } from '../lib/notify.ts';
 import { checkContact } from '../lib/contact-form.ts';
 import type { Row } from '../lib/data.ts';
@@ -11,7 +11,7 @@ import { button, card, cardContent } from '../lib/ui.ts';
 
 const TOOLBAR = 'sticky flex pt-4 pb-4 md:pb-0 bottom-0 bg-linear-to-b from-transparent to-card to-10% flex-row justify-end gap-2';
 
-export function ContactForm({ contact, sales, companyName, meId, formId }: { contact: Row; sales: { value: string; label: string }[]; companyName: string; meId: number; formId: string }) @{
+export function ContactForm({ contact, sales, companyName, meId, formId, saving = false }: { contact: Row; sales: { value: string; label: string }[]; companyName: string; meId: number; formId: string; saving?: boolean }) @{
 	const validate = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
@@ -33,10 +33,7 @@ export function ContactForm({ contact, sales, companyName, meId, formId }: { con
 						<CircleXIcon />
 						Cancel
 					</button>
-					<button type="submit" tabindex="0" data-slot="button" class={button('default', 'default', 'cursor-pointer')}>
-						<SaveIcon cls="h-4 w-4" />
-						Save
-					</button>
+					<SaveButton saving={saving} label="Save" />
 				</div>
 			</div>
 		</div>

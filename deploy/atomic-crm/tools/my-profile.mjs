@@ -17,7 +17,7 @@ for (const [side, at] of SIDES) {
 	const save = async (what) => {
 		await rest();
 		const el = button('Save');
-		say(what, `Save ${(await el.isDisabled()) ? 'off' : 'on'}`);
+		say(what, `Save ${(await el.isDisabled()) ? 'off' : 'on'}${(await el.getAttribute('data-disabled')) === null ? '' : ', marked'}`);
 	};
 	/** What is on show each time it changes, for `ms` after the act. */
 	const frames = async (what, selector, act, ms = 600) => {

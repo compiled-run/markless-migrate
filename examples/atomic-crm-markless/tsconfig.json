@@ -10,5 +10,5 @@
 		"skipLibCheck": true,
 		"types": ["vite/client"]
 	},
-	"include": [".output/markless/types/routes.d.ts", "document.tsrx", "pages", "vite.config.ts"]
+	"include": [".output/markless/types/routes.d.ts", "document.tsrx", "lib/events.d.ts", "pages", "vite.config.ts"]
 }

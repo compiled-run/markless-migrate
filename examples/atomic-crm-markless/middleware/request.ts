@@ -7,7 +7,7 @@ import { AuthError, isInitialized, signUp } from '../server/auth.ts';
 import { configurationOf, mobileRequest, saleOf } from '../server/client.ts';
 import { db } from '#db';
 import { buildHeader, isPiece, ofAnotherBuild } from '../lib/build.ts';
-import { cutDeals, cutMain, cutRegions, rowsHeader } from '../lib/only-rows.ts';
+import { cutDeals, cutMain, rowsHeader } from '../lib/only-rows.ts';
 import '../server/agent.ts';
 import '../server/zone.ts';
 
@@ -30,7 +30,7 @@ export default async function request(http: MiddlewareHttpContext) {
 	record?.catch(() => {});
 	const sale = await saleOf(request);
 	if (sale && isPiece(request) && url.searchParams.has('of')) return shownOf(url, request);
-	if (sale && request.headers.has(rowsHeader())) return onlyRows(request, path.startsWith('/deals/ahead/') ? cutDeals : cutRegions);
+	if (sale && request.headers.has(rowsHeader()) && path.startsWith('/deals/ahead/')) return dealsAhead(request);
 	if (sale) {
 		const elsewhere = await whereTo(path, sale, request, record);
 		if (!elsewhere) keepAWhile(http);
@@ -47,13 +47,13 @@ function readable(request: Request): Headers {
 	return headers;
 }
 
-/** The rows of a list, out of its page. Not kept: the page that follows is, and lib/list-ahead.ts has them until then. */
-async function onlyRows(request: Request, cut: (html: string) => string): Promise<Response> {
+/** The deals' dialogs, out of their page. Not kept: lib/deal-ahead.ts has them. */
+async function dealsAhead(request: Request): Promise<Response> {
 	const headers = readable(request);
 	headers.delete(rowsHeader());
 	const res = await serverFetch(new Request(request.url, { headers, redirect: 'manual' }));
 	if (res.status !== 200) return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
-	return new Response(cut(await res.text()), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+	return new Response(cutDeals(await res.text()), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
 /** What is seen of some pages, asked for before one is pressed (lib/page-ahead.ts). One that is not there is left out. */

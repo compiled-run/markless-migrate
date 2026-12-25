@@ -9,7 +9,7 @@ import { NoteItem } from '../note-item.tsrx';
 import { ArchiveIcon } from '../icons/archive.tsrx';
 import { ArchiveRestoreIcon } from '../icons/archive-restore.tsrx';
 import { PencilIcon } from '../icons/pencil.tsrx';
-import { SaveIcon } from '../icons/save.tsrx';
+import { SaveButton } from '../save-button.tsrx';
 import { TrashIcon } from '../icons/trash.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { askedAhead } from '../../lib/at-once.ts';
@@ -216,10 +216,7 @@ export function DealShow({ dealId }: { dealId: string }) @{
 											</div>
 										</div>
 										<div class="flex justify-end">
-											<button type="submit" tabindex="0" data-slot="button" disabled={saving} data-disabled={saving ? '' : undefined} class={button('default', 'default', 'cursor-pointer')}>
-												<SaveIcon cls="h-4 w-4" />
-												Add this note
-											</button>
+											<SaveButton saving={saving} label="Add this note" />
 										</div>
 									</div>
 								</form>

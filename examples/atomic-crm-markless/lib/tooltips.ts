@@ -12,7 +12,8 @@ const EDGE = 5;
 export const tips = { show: (_trigger: HTMLElement) => {}, quietly: (move: () => void) => move() };
 
 export const tooltips = (_el: HTMLElement) => {
-	let shown: { trigger: HTMLElement; portal: HTMLElement; words: MutationObserver } | undefined;
+	/** `byKey`: brought by the focus, not by the pointer, which then has no say in it. */
+	let shown: { trigger: HTMLElement; portal: HTMLElement; words: MutationObserver; byKey?: boolean } | undefined;
 	const wordsOf = (trigger: HTMLElement) => trigger.dataset.tip ?? trigger.getAttribute('aria-label') ?? '';
 
 	const place = (trigger: HTMLElement, portal: HTMLElement) => {
@@ -87,13 +88,20 @@ export const tooltips = (_el: HTMLElement) => {
 	const over = (event: PointerEvent) => {
 		if (event.pointerType !== 'mouse') return;
 		const trigger = triggerOf(event);
-		if (trigger) show(trigger);
-		else if (!(event.target as Element).closest?.('[data-tooltip]')) hide();
+		if (trigger) {
+			show(trigger);
+			if (shown) shown.byKey = false;
+			// Also said of a pointer that rests, as the page scrolls under it to what has the focus.
+		} else if (!shown?.byKey && !(event.target as Element).closest?.('[data-tooltip]')) hide();
 	};
-	const left = () => hide();
+	const left = () => {
+		if (!shown?.byKey) hide();
+	};
 	const focus = (event: FocusEvent) => {
 		const trigger = triggerOf(event);
-		if (!quiet && trigger?.matches(':focus-visible')) show(trigger);
+		if (quiet || shown?.trigger === trigger || !trigger?.matches(':focus-visible')) return;
+		show(trigger);
+		if (shown) shown.byKey = true;
 	};
 	const blur = (event: FocusEvent) => {
 		if (triggerOf(event) === shown?.trigger) hide();
@@ -115,6 +123,8 @@ export const tooltips = (_el: HTMLElement) => {
 	document.addEventListener('focusin', focus);
 	document.addEventListener('focusout', blur);
 	document.addEventListener('pointerdown', press);
+	// Enter and Space press it too.
+	document.addEventListener('click', press, true);
 	document.addEventListener('keydown', key, true);
 	return () => {
 		gone.disconnect();
@@ -124,6 +134,7 @@ export const tooltips = (_el: HTMLElement) => {
 		document.removeEventListener('focusin', focus);
 		document.removeEventListener('focusout', blur);
 		document.removeEventListener('pointerdown', press);
+		document.removeEventListener('click', press, true);
 		document.removeEventListener('keydown', key, true);
 	};
 };

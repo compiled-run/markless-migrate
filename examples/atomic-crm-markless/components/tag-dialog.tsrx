@@ -74,7 +74,7 @@ export function TagDialog() @{
 							</div>
 						</div>
 						<div class="flex justify-end gap-2 pt-4">
-							<button type="submit" tabindex="0" data-slot="button" disabled={!name.trim() || saving} class={button('outline', 'default', 'text-primary cursor-pointer')}>
+							<button type="submit" tabindex="0" data-slot="button" disabled={!name.trim() || saving} data-disabled={(!name.trim() || saving) ? '' : undefined} class={button('outline', 'default', 'text-primary cursor-pointer')}>
 								<SaveIcon />
 								Save
 							</button>

@@ -61,7 +61,13 @@ export const notifyInvalid = (): void => {
 		if (wrong !== document.activeElement) wrong?.focus();
 	};
 	requestAnimationFrame(focus);
-	setTimeout(focus, 50);
+	// Before it is drawn: the page does not show the message where it was scrolled to and then jump to the field.
+	const marked = new MutationObserver(focus);
+	marked.observe(document.body, { subtree: true, attributeFilter: ['aria-invalid'] });
+	setTimeout(() => {
+		marked.disconnect();
+		focus();
+	}, 50);
 };
 
 /** The toast went away (closed, timed out, or the page left): an undoable change is sent now. */

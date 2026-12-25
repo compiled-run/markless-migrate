@@ -193,7 +193,7 @@ export default function Contacts({ url }: PageProps) @{
 						<ContactFilters mobile={false} q={page.list.q} lastSeen={page.list.lastSeen} statuses={page.list.statuses} tags={page.list.tags} withTasks={page.list.withTasks} managers={page.list.managers} admin={page.me.administrator} />
 						<div class="w-full flex flex-col gap-4">
 							<div data-slot="card" data-size="default" class={card('py-0')}>
-								<div class="md:divide-y" data-list-rows="" onRowselect={onSelect} onSelectionload={(event: Event) => (selected = (event as CustomEvent<number[]>).detail)} attach={restoreSelection}>
+								<div class="md:divide-y" onRowselect={onSelect} onSelectionload={(event: Event) => (selected = (event as CustomEvent<number[]>).detail)} attach={restoreSelection}>
 									@for (const row of rows; key row.id) {
 										<div class="flex flex-row items-center pl-2 pr-4 py-2 hover:bg-muted transition-colors first:rounded-t-xl last:rounded-b-xl">
 											<RowCheckbox id={row.id} />
@@ -210,7 +210,7 @@ export default function Contacts({ url }: PageProps) @{
 															<span>
 																<div class="flex gap-2">
 																	@for (const tag of row.tags; key tag.id) {
-																		<span data-slot="badge" data-variant="outline" class={badge('outline', 'text-black font-normal')} source="name" style={tag.style}>{tag.name}</span>
+																		<span data-slot="badge" data-variant="outline" class={badge('outline', 'text-black font-normal')} style={tag.style}>{tag.name}</span>
 																	}
 																</div>
 															</span>
@@ -318,7 +318,7 @@ export default function Contacts({ url }: PageProps) @{
 											tagMode = 'select';
 											document.querySelector<HTMLElement>('[role="dialog"][data-slot="dialog-content"]')?.focus();
 										}}>Back to tags</button>
-										<button type="submit" tabindex="0" disabled={!tagName.trim() || tagBusy} data-slot="button" class={button('outline', 'default', 'text-primary cursor-pointer')}>
+										<button type="submit" tabindex="0" disabled={!tagName.trim() || tagBusy} data-disabled={(!tagName.trim() || tagBusy) ? '' : undefined} data-slot="button" class={button('outline', 'default', 'text-primary cursor-pointer')}>
 											<SaveIcon />
 											Save
 										</button>

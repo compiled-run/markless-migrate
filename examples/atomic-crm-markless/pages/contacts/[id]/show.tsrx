@@ -4,7 +4,7 @@ import { computed, state } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { Avatar } from '../../../components/avatar.tsrx';
 import { InfinitePagination } from '../../../components/infinite-pagination.tsrx';
-import { SaveIcon } from '../../../components/icons/save.tsrx';
+import { SaveButton } from '../../../components/save-button.tsrx';
 import { ContactAside } from '../../../components/contacts/contact-aside.tsrx';
 import { Layout } from '../../../components/layout.tsrx';
 import { MobileContactShow } from '../../../components/mobile/contact-show.tsrx';
@@ -120,10 +120,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 												</div>
 											</div>
 											<div class="flex justify-end">
-												<button type="submit" tabindex="0" data-slot="button" disabled={saving} data-disabled={saving ? '' : undefined} class={button('default', 'default', 'cursor-pointer')}>
-													<SaveIcon cls="h-4 w-4" />
-													Add this note
-												</button>
+												<SaveButton saving={saving} label="Add this note" />
 											</div>
 										</div>
 									</form>

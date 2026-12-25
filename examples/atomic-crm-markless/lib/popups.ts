@@ -85,11 +85,97 @@ function alignOver(target: HTMLElement, el: HTMLElement, popup: HTMLElement): bo
 	popup.style.height = '100%';
 	popup.setAttribute('data-side', 'none');
 	if (el.hasAttribute('data-side')) el.setAttribute('data-side', 'none');
-	popup.scrollTop = whole ? popup.scrollHeight : scroll;
+	const list = popup.querySelector<HTMLElement>('[role="listbox"]') ?? popup;
+	if (list !== popup) list.setAttribute('style', 'position: relative; max-height: 100%; overflow: hidden auto; scrollbar-width: none;');
+	list.scrollTop = whole ? list.scrollHeight : scroll;
+	const edge = !whole ? 'bottom' : p.height >= room - 2 * margin ? 'top' : undefined;
+	growWithScroll(el, popup, list, edge, vh - margin, p.top);
 	popup.style.setProperty('--transform-origin', `50% ${text ? Math.max(0, Math.min(100, ((text.top + text.height / 2 - p.top) / p.height) * 100)) : 50}%`);
 	void popup.offsetWidth;
 	popup.style.removeProperty('transition');
 	return true;
+}
+
+const CHEVRON = { up: 'm18 15-6-6-6 6', down: 'm6 9 6 6 6-6' };
+const ARROW = "z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4";
+/**
+ * A list over its trigger that is cut off by the window grows as it is scrolled, from the `edge` of the window it hangs on, and shows an
+ * arrow where there is more, which scrolls it while the pointer moves over it (SelectPopup.js: handleScroll; SelectScrollArrow.js).
+ */
+function growWithScroll(el: HTMLElement, popup: HTMLElement, list: HTMLElement, edge: 'top' | 'bottom' | undefined, floor: number, from: number): void {
+	const most = Math.min(floor - 10, parseFloat(getComputedStyle(popup).maxHeight) || Infinity);
+	let full = !edge || el.offsetHeight >= most - 1;
+	const last = () => Math.max(0, list.scrollHeight - list.clientHeight);
+	const arrows: Partial<Record<'up' | 'down', HTMLElement>> = {};
+	const show = (way: 'up' | 'down', on: boolean) => {
+		if (on === Boolean(arrows[way]?.isConnected)) return;
+		if (!on) return arrows[way]!.remove();
+		const arrow = (arrows[way] ??= document.createElement('div'));
+		if (!arrow.firstChild) {
+			for (const [name, value] of Object.entries({ 'aria-hidden': 'true', 'data-direction': way, 'data-visible': '', 'data-side': 'none', 'data-slot': `select-scroll-${way}-button`, class: `${way === 'up' ? 'top-0' : 'bottom-0'} ${ARROW}`, style: 'position: absolute;' })) arrow.setAttribute(name, value);
+			arrow.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-${way}" aria-hidden="true"><path d="${CHEVRON[way]}"></path></svg>`;
+			let going: ReturnType<typeof setTimeout> | undefined;
+			const step = () => {
+				going = undefined;
+				const items = [...list.querySelectorAll<HTMLElement>('[role="option"]')];
+				const covered = arrow.offsetHeight;
+				if (!arrow.isConnected || !items.length) return;
+				if (way === 'up') {
+					const next = items.filter((item) => item.offsetTop < list.scrollTop + covered - 1).at(-1);
+					list.scrollTop = next ? next.offsetTop - covered : 0;
+				} else {
+					const next = items.find((item) => item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight - covered + 1);
+					list.scrollTop = next ? next.offsetTop + next.offsetHeight - list.clientHeight + covered : last();
+				}
+				going = setTimeout(step, 40);
+			};
+			arrow.addEventListener('mousemove', (event) => {
+				if (going || (!event.movementX && !event.movementY)) return;
+				popup.focus({ preventScroll: true });
+				going = setTimeout(step, 40);
+			});
+			arrow.addEventListener('mouseleave', () => {
+				clearTimeout(going);
+				going = undefined;
+			});
+		}
+		if (list === popup) popup[way === 'up' ? 'prepend' : 'append'](arrow);
+		else list[way === 'up' ? 'before' : 'after'](arrow);
+	};
+	const look = () => {
+		show('up', list.scrollTop > 1);
+		show('down', list.scrollTop < last() - 1);
+	};
+	const grow = () => {
+		if (full) return look();
+		const height = el.offsetHeight;
+		const more = edge === 'top' ? last() - list.scrollTop : list.scrollTop;
+		const next = Math.ceil(Math.min(height + more, most));
+		const set = (to: number) => {
+			el.style.height = `${to}px`;
+			if (edge === 'bottom') el.style.top = `${floor - to - from}px`;
+			const spot = spots.get(el);
+			if (spot && edge === 'bottom') spots.set(el, { ...spot, y: floor - to });
+		};
+		if (more <= 1) {
+			if (more > 0) set(Math.min(height + more, most));
+			list.scrollTop = edge === 'top' ? last() : 0;
+			full = most - (height + more) <= 1;
+			return look();
+		}
+		const over = height + more - most;
+		const at = most - next > 1 ? (edge === 'top' ? Infinity : 0) : edge === 'bottom' && list.scrollTop < last() ? list.scrollTop - (more - over) : undefined;
+		set(next);
+		if (at !== undefined) {
+			const to = Math.max(0, Math.min(at, last()));
+			if (Math.abs(list.scrollTop - to) > 1) list.scrollTop = to;
+		}
+		full = next >= most - 1;
+		look();
+	};
+	look();
+	// Not for where it was just put.
+	requestAnimationFrame(() => list.addEventListener('scroll', grow));
 }
 
 /** Beside its trigger, on a side with room for it. */

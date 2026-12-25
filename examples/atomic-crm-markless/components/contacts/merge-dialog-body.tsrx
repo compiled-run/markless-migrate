@@ -165,7 +165,7 @@ export function MergeDialogBody({ loser }: { loser: MergeLoser }) @{
 					<CircleXIcon />
 					Cancel
 				</button>
-				<button type="button" tabindex="0" data-slot="button" class={button('default')} disabled={!winner || merging} onClick={merge}>
+				<button type="button" tabindex="0" data-slot="button" class={button('default')} disabled={!winner || merging} data-disabled={(!winner || merging) ? '' : undefined} onClick={merge}>
 					<MergeIcon />
 					{merging ? 'Merging...' : 'Merge Contacts'}
 				</button>

@@ -5,7 +5,6 @@ import { state } from '@markless/core';
 import { SearchIcon } from './icons/search.tsrx';
 import { XIcon } from './icons/x.tsrx';
 import { cancelDebounce, debounce } from '../lib/debounce.ts';
-import { typedAhead } from '../lib/list-ahead.ts';
 import { button, input } from '../lib/ui.ts';
 
 const CLEAR = 'absolute right-8 top-1/2 transform -translate-y-1/2 h-6 w-6 rounded-full p-0 text-muted-foreground';
@@ -18,7 +17,6 @@ export function ListSearch({ id, q, placeholder }: { id: string; q: string; plac
 		const el = event.target as HTMLInputElement;
 		text = el.value;
 		debounce('list-search', WAIT_MS, () => tell(el, el.value));
-		typedAhead(el.value);
 	};
 	const enter = (event: KeyboardEvent) => {
 		if (event.key !== 'Enter' || event.isComposing) return;

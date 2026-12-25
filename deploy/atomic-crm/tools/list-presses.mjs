@@ -1,7 +1,7 @@
 // Presses on a list that follow each other quickly, and what stays the same element while the list changes: the same on both sides.
 // The original is the one without what the port leaves out (local.sh old-without-left-out).
 //   node deploy/atomic-crm/tools/list-presses.mjs [http://127.0.0.1:47360]
-// `WAIT` ms are added to every answer, 60 where nothing is said, and 150 more to the port's pages.
+// `WAIT` ms are added to every answer, 60 where nothing is said.
 import { launch } from './browser.mjs';
 
 const port = process.argv[2] ?? 'http://127.0.0.1:47360';
@@ -19,9 +19,7 @@ async function side(origin) {
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await page.waitForURL((u) => !/login/.test(u.href));
 	await context.route(/\/(rest|api|_markless)\//, async (route) => {
-		// The port's page comes after its rows, which it shows by themselves (lib/list-ahead.ts).
-		const page = /\/_markless\//.test(route.request().url()) && !route.request().headers()['x-atomic-only-rows'];
-		await new Promise((ok) => setTimeout(ok, page ? WAIT + 150 : WAIT));
+		await new Promise((ok) => setTimeout(ok, WAIT));
 		await route.continue().catch(() => {});
 	});
 	const open = async (path, stored) => {

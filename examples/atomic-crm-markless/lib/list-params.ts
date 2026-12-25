@@ -3,9 +3,8 @@
 import { holdPopups } from './popups.ts';
 import { navigate } from '@markless/router';
 import { holdFocus, holdTyped } from './focus.ts';
-import { showRows } from './list-ahead.ts';
 import { rememberList } from './list-memory.ts';
-import { loading } from './loading.ts';
+import { loading, rowsThere } from './loading.ts';
 
 export interface ListParams {
 	readonly filter: Record<string, unknown>;
@@ -76,14 +75,13 @@ export function goTo(path: string, p: ListParams): Promise<void> {
 	const refocus = holdFocus();
 	const retype = holdTyped();
 	const reopen = holdPopups();
-	showRows(path, search);
-	return loading(navigate(`${path}${search}`, { scroll: false })).finally(() => {
+	const shown = navigate(`${path}${search}`, { scroll: false }).finally(() => {
 		if (going === mine) going = undefined;
-	}).then(() => {
-		retype();
-		reopen();
-		refocus();
-		if (pressed) [...document.querySelectorAll<HTMLElement>('[data-pagination] a')].find((a) => a.textContent?.trim() === pressed)?.focus({ preventScroll: true });
+	});
+	void shown.then(() => (retype(), reopen(), refocus()));
+	return loading(shown.then(rowsThere)).then(() => {
+		// Unless something else was chosen meanwhile.
+		if (pressed && going === undefined && (document.activeElement === document.body || document.activeElement?.closest('[data-pagination]'))) [...document.querySelectorAll<HTMLElement>('[data-pagination] a')].find((a) => a.textContent?.trim() === pressed)?.focus({ preventScroll: true });
 	});
 }
 

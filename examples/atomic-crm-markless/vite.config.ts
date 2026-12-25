@@ -1,6 +1,8 @@
 import { markless } from '@markless/core/vite';
 import { router } from '@markless/router/vite';
 import { defineConfig, type Plugin } from 'vite-plus';
+// `nitro` as a setting of this file.
+import type {} from 'nitro/vite';
 
 const file = (path: string) => new URL(path, import.meta.url).pathname;
 // A Cloudflare build reads D1 through its binding and carries neither node:sqlite nor pg (package.json "imports": `#db`).

@@ -134,7 +134,7 @@ export default function Profile({ url }: PageProps) @{
 										{editing ? 'Cancel' : 'Edit'}
 									</button>
 									@if (editing) {
-										<button type="submit" tabindex="0" data-slot="button" class={button('outline')} disabled={!dirty}>
+										<button type="submit" tabindex="0" data-slot="button" class={button('outline')} disabled={!dirty} data-disabled={!dirty ? '' : undefined}>
 											<SaveIcon />
 											Save
 										</button>

@@ -4,7 +4,7 @@ import { computed, state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { Avatar } from '../avatar.tsrx';
 import { CircleXIcon } from '../icons/circle-x.tsrx';
-import { SaveIcon } from '../icons/save.tsrx';
+import { SaveButton } from '../save-button.tsrx';
 import { TrashIcon } from '../icons/trash.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { DealInputs } from './deal-inputs.tsrx';
@@ -93,10 +93,7 @@ export function DealEdit({ dealId }: { dealId: string }) @{
 							<CircleXIcon />
 							Cancel
 						</button>
-						<button type="submit" tabindex="0" data-slot="button" disabled={saving} data-disabled={saving ? '' : undefined} class={button('default', 'default', 'cursor-pointer')}>
-							<SaveIcon cls="h-4 w-4" />
-							Save
-						</button>
+						<SaveButton saving={saving} label="Save" />
 					</div>
 				</form>
 				</>

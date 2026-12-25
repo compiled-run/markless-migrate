@@ -13,6 +13,20 @@ export function loading<T>(work: Promise<T>): Promise<T> {
 	return work;
 }
 
+/** A list goes to another address: the page stays, and Markless marks what shows the old rows as busy until the new ones are there
+ * (the first time a few frames late, as the code for it is loaded then). */
+export const rowsThere = (): Promise<void> =>
+	new Promise((there) => {
+		let first = 10;
+		const look = () => {
+			const busy = document.querySelector('[aria-busy="true"]:not(form)');
+			if (busy) first = 0;
+			else if (!first--) return there();
+			requestAnimationFrame(look);
+		};
+		look();
+	});
+
 /** On the refresh button, which comes with its own icon. */
 export const loadingSign = (button: HTMLElement) => {
 	const icon = button.firstElementChild!;

@@ -2,7 +2,7 @@
 // "Add task" or the dashboard's +): description, due date, type. Saving creates the task, marks the contact seen
 // now, says "Task added" and shows the page again.
 import { state } from '@markless/core';
-import { SaveIcon } from './icons/save.tsrx';
+import { SaveButton } from './save-button.tsrx';
 import { XIcon } from './icons/x.tsrx';
 import { ContactPicker } from './contact-picker.tsrx';
 import { SelectField } from './select-field.tsrx';
@@ -99,10 +99,7 @@ export function AddTask({ meId, taskTypes, pickContact }: { meId: number; taskTy
 							</div>
 						</div>
 						<div data-slot="dialog-footer" class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end w-full justify-end">
-							<button type="submit" tabindex="0" data-slot="button" disabled={saving} data-disabled={saving ? '' : undefined} class={button('default', 'default', 'cursor-pointer')}>
-								<SaveIcon cls="h-4 w-4" />
-								Save
-							</button>
+							<SaveButton saving={saving} label="Save" />
 						</div>
 					</form>
 					<button type="button" tabindex="0" data-slot="dialog-close" class={button('ghost', 'icon-sm', 'absolute top-4 right-4')} onClick={() => (open = false)}>

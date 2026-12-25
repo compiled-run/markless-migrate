@@ -60,11 +60,16 @@ export const menuKeys = (_el: HTMLElement) => {
 		const items = itemsOf(popup);
 		const at = items.indexOf(target.closest<HTMLElement>(ITEM)!);
 		const list = popup.matches('[data-slot="select-content"]');
+		// As far into view as it takes, no more: a browser that focuses an item scrolls on to the end of the list.
+		const reach = (item: HTMLElement | undefined) => {
+			item?.focus({ preventScroll: true });
+			item?.scrollIntoView({ block: 'nearest' });
+		};
 		const go = (i: number) => {
 			event.preventDefault();
 			// A menu goes round, a list ends.
 			if (list && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) i = Math.max(0, Math.min(i, items.length - 1));
-			items[(i + items.length) % items.length]?.focus();
+			reach(items[(i + items.length) % items.length]);
 		};
 		if (event.key === 'ArrowDown') go(at + 1);
 		else if (event.key === 'ArrowUp') go(at < 0 ? -1 : at - 1);
@@ -81,7 +86,7 @@ export const menuKeys = (_el: HTMLElement) => {
 			const order = items.map((_, i) => items[(Math.max(from, 0) + i) % items.length]!);
 			const found = order.find((i) => (i.textContent ?? '').trim().toLowerCase().startsWith(typed));
 			// Letters that find nothing are forgotten: the next one begins anew.
-			if (found) found.focus();
+			if (found) reach(found);
 			else typed = '';
 		}
 	};
