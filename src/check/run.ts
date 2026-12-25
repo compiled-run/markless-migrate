@@ -710,7 +710,8 @@ async function slicedJourneys(browser: Browser, run: Run, route: string, viewpor
 		const { at, of } = slicing.slice!;
 		const journeys = sliceJourneys(plain.length, at, of);
 		const mine = journeys.map((j) => plain[j]!);
-		const [again, next] = await profiled(route, `replay ${mine.length} journeys old and new`, () => Promise.all([replayAll(browser, run.old, route, viewport, mine), replayAll(browser, front, route, viewport, mine)]));
+		// The second old run draws with the drawn seed, as an unsliced check's does: a value the original draws at random then differs from the explored run's.
+		const [again, next] = await profiled(route, `replay ${mine.length} journeys old and new`, () => Promise.all([replayAll(browser, drawnSide(run.old), route, viewport, mine), replayAll(browser, front, route, viewport, mine)]));
 		const differing = mine.flatMap((j, i) => (JSON.stringify(j.expected, unframed) !== JSON.stringify(again[i], unframed) ? [i] : []));
 		const third = differing.length ? await profiled(route, `third old replay of ${differing.length} journeys`, () => replayAll(browser, run.old, route, viewport, differing.map((i) => mine[i]!))) : [];
 		await writePart(slicing.dir, { route, at, of, journeys, again, next, third: differing.map((i, k) => [journeys[i]!, third[k]!] as const) });
@@ -718,7 +719,7 @@ async function slicedJourneys(browser: Browser, run: Run, route: string, viewpor
 	}
 	const rounds = joinRounds(plain.length, await readParts(slicing.dir));
 	const runs: RunResults[] = [plain.map((j) => j.expected), rounds.again, ...(rounds.third ? [rounds.third] : [])];
-	return journeysTail(browser, run, route, viewport, front, explored, runs, rounds.next);
+	return withDrawnReplays(browser, route, viewport, front, await journeysTail(browser, run, route, viewport, front, explored, runs, rounds.next));
 }
 
 /** The new side's half of the journeys row, against the original's stored exploration and replays. */
