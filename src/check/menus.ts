@@ -1,7 +1,7 @@
 import type { Browser, Locator, Page } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
 import { DESTRUCTIVE } from './destructive.ts';
-import { loadPage } from './infrastructure.ts';
+import { answerDialogs, loadPage } from './infrastructure.ts';
 import { locate, quiet, snapshot, stepDiff, type Target } from './journeys.ts';
 import { MAX_ITEMS, MAX_OPENERS, type Copies, type MenusRow, type MenusSide, type MenusViewport, type Opened, type Press } from './menus-compare.ts';
 import type { Viewport } from './types.ts';
@@ -91,7 +91,7 @@ async function side(browser: Browser, env: SideEnv, route: string, viewport: Vie
 	page.on('request', (r) => pending.add(r));
 	page.on('requestfinished', (r) => pending.delete(r));
 	page.on('requestfailed', (r) => pending.delete(r));
-	page.on('dialog', (d) => void d.dismiss().catch(() => {}));
+	answerDialogs(page);
 	const inflight = () => pending.size;
 	const touch = Boolean(viewport.isMobile);
 	const origins = [new URL(env.origin).origin];

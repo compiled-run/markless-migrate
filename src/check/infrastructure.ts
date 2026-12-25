@@ -57,6 +57,12 @@ export function learnedTimeout(url: string): number {
 	return Math.max(LOAD_TIMEOUT_MS, 3 * (slowest.get(loadKey(url)) ?? 0));
 }
 
+/** A dialog of the page is dismissed, but one that asks before the page is left (a save that can still be undone) is agreed to:
+ * dismissed, the page stays, and the check's next load of it fails with ERR_ABORTED. */
+export function answerDialogs(page: Page): void {
+	page.on('dialog', (dialog) => void (dialog.type() === 'beforeunload' ? dialog.accept() : dialog.dismiss()).catch(() => {}));
+}
+
 /** Loads a page, retrying once after a backoff when the network fails it; a second failure is an InfrastructureError naming the cause. */
 export async function loadPage(page: Page, url: string, options: { timeout?: number; backoffMs?: number } = {}): Promise<Response | null> {
 	const timeout = options.timeout ?? learnedTimeout(url);

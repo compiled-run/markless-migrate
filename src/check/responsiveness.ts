@@ -7,7 +7,7 @@ import { describeStep, describeTarget } from './journeys-compare.ts';
 import type { Failure, Viewport } from './types.ts';
 import { BUDGET_DECIDED_FROM, BUDGET_MAX_RUNS, budgetPairs, calibratedRate, failuresOf, oldReference, ROBUST_RUNS, SLACK_MS, SLACK_RATIO, speeds, speedTiming, timeOf, verdictFor, worstOf } from './responsiveness-compare.ts';
 import { holdIdleWork } from './idle.ts';
-import { loadPage } from './infrastructure.ts';
+import { answerDialogs, loadPage } from './infrastructure.ts';
 import { mannWhitneyGreater, median, SIGNIFICANCE } from './stats.ts';
 import { judgeInTurn, judgeTiming, type Samples } from './timing-verdicts.ts';
 import { DEFAULT_LATENCY_MS, TimedNetwork } from './timing-network.ts';
@@ -330,7 +330,7 @@ export async function measureOnce(browser: Browser, env: SideEnv, route: string,
 		await context.addInitScript(responsivenessProbe);
 		await context.addInitScript(holdIdleWork);
 		if (speed.cpu > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: speed.cpu });
-		page.on('dialog', (dialog) => dialog.dismiss().catch(() => {}));
+		answerDialogs(page);
 		context.on('page', (popup) => (popup !== page ? popup.close().catch(() => {}) : undefined));
 		const pending = new Set<Request>();
 		let documents = 0;
