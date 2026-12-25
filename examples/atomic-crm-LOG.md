@@ -1069,6 +1069,17 @@ The steps between pages, which every page had:
 | 6, 6 signed out, and 3, 3 | the first frame on a slow line; the redirect to `/login` | "Accepted differences" |
 | 1 signed out, `/companies/52` | the link from `/companies/create` was not followed | both are behind the sign-in; to be read again |
 
+### Where the next page of `/companies` spends its time (2026-12-25, by reading; nothing measured)
+
+126 ms on the build with Markless's `main`, 94 on the one before, 33 in the original. The filter "2-9 employees" on the same page goes the same way and takes 58: it brings 10 cards with 30 avatars of people, the next page 25 with 65 (counted in the seed). So most of the time grows with the cards, on the server and in the browser together. How it is divided is not known until it is measured.
+
+- **Each card is rendered as components in the browser.** With a component in it (`Avatar`, `HandshakeIcon`) a row is no template: Markless renders each card whole, reads the markup and registers it, then does the same for each avatar of a person (65), one after the other. The build before put the server's finished markup in (`lib/list-ahead.ts`) and did this afterwards; that is the likely difference between 94 and 126.
+- **The server draws the whole page and sends only its values** (`renderPageValues` in Markless: a first pass that starts the reads, then the page to its end, with what it needs to wake up; the markup is thrown away).
+- **The server reads all of 257 contacts**, every column with their tags and a count of tasks each, for three avatars and a "+n" a card. The original shows its cards first and asks for these afterwards.
+- **The page's code for changing in place starts with the press.** Markless starts it when the pointer rests on a link to another query, but the pager's links are `href="#"`, as the original's. Every list has this; how much it costs is open.
+
+Prepared, not built: the card as markup only, which the compiler then makes a template of (compiled by itself, seen), and the contacts read with five columns. To be measured against this build after the round.
+
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
 `tools/feel.mjs --steps` (and `--phone`) records, frame by frame, each time the text, the number of elements or the height of what
