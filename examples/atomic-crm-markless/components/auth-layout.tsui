@@ -5,7 +5,7 @@ import { Toaster } from './toaster.tsui';
 import { Brand } from './brand.tsui';
 
 export function AuthLayout({ children }: { children?: Children }) @{
-	<div id="root">
+	<div id="root" aria-live="off">
 		<div class="min-h-screen flex">
 			<div class="container relative grid flex-col items-center justify-center sm:max-w-none lg:grid-cols-2 lg:px-0">
 				<div class="relative hidden h-full flex-col bg-muted p-10 text-white dark:border-r lg:flex">

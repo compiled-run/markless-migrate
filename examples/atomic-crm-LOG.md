@@ -1114,6 +1114,23 @@ The steps between pages, which every page had:
 | 6, 6 signed out, and 3, 3 | the first frame on a slow line; the redirect to `/login` | "Accepted differences" |
 | 1 signed out, `/companies/52` | the link from `/companies/create` was not followed | both are behind the sign-in; to be read again |
 
+### Found by the check of `/login` (2026-12-26, 13:00 to 13:43, SQLite, build of 0ba9b955, against the copy without the storage key)
+
+Signed out 6 findings, administrator 3, member 4.
+
+| Signed out, administrator, member | What | |
+| --- | --- | --- |
+| 1, 1, 1 | the form sent, its answer held back by the check: an empty answer reads as another error on each side, which no server gives. **And the port said "Updated" beside it**: after a wrong password a screen reader heard "Invalid login credentials" and then Markless's own "Update failed" | the second is the port's, **mended**: `aria-live="off"` on the root of the pages without a header too (`/login`, `/sign-up`, `/forgot-password`, `/set-password`), as on the others |
+| 1, 1, 1 | `/config.js` | "Accepted differences", but signed out it was answered 500, not 404, and so was every missing file with an ending: the page "Not Found" was drawn for a visitor who is nobody. **Mended** (`middleware/request.ts`) |
+| 1, 1, 1 | the browser's storage: the cookies `atomic_mobile` and `atomic_zone`; signed in only because this copy does not write the key | "Accepted differences" |
+| 1, 0, 0 | requests to Supabase | "Accepted differences" |
+| 1, 0, 1 | "Forgot password?" on a slowed phone 107 ms (72 and 70) | the press before the page's first idle moment, held back by the check. By hand, seven times each in turn: 63, 67, 65 and 63 ms after 0, 300, 1,500 and 4,000 ms (the original 65, 66, 65 and 63) |
+| 1, 0, 0 | the first press on "Password" on a slowed phone | not judged: the original's own runs lie too far apart (135 to 188 ms; the port 24 to 40) |
+
+`tools/signed-out.mjs` (new, in the round) compares these pages after a wrong password and three forms not filled in, with what is said to a screen reader, and asks the port for two files that are not there: 3 of 6 apart on the build before, none now.
+
+Page changes, the build before and this one in turn, nine runs each, 13:48 to 13:56, load average 6 to 9: after a pause 42 to 49 ms before, 44 to 49 now (the middle one 46 and 47); at once 44 to 47 and 41 to 48 ms (46 and 46).
+
 ### Where the next page of `/companies` spends its time (2026-12-25: first by reading, then measured)
 
 126 ms on the build with Markless's `main`, 94 on the one before, 33 in the original. The filter "2-9 employees" on the same page goes the same way and takes 58: it brings 10 cards with 30 avatars of people, the next page 25 with 65 (counted in the seed). So most of the time grows with the cards, on the server and in the browser together. How it is divided is not known until it is measured.

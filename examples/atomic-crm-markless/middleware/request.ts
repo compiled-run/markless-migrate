@@ -12,12 +12,15 @@ import '../server/agent.ts';
 import '../server/zone.ts';
 
 const OPEN = /^\/(login|sign-up|sign-up\/confirm|forgot-password|set-password|auth-callback)\/?$/;
+/** A file asked for that is not there: those that are never come this far. Its page would be one for who is signed in. */
+const FILE = /^\/(?!(api|_markless|@|node_modules|contacts|companies|deals|sales)\b).*\.[a-z0-9]+$/i;
 const NOT_PAGES = /^\/(api|assets|_markless|@|node_modules|favicons|logos|img)\b|\.[a-z0-9]+$/i;
 
 export default async function request(http: MiddlewareHttpContext) {
 	const { url, request } = http;
 	const path = url.pathname;
 	if (path === '/auth/v1/signup' && request.method === 'POST') return gotrueSignUp(request);
+	if (import.meta.env.PROD && request.method === 'GET' && FILE.test(path)) return new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 	if (request.method !== 'GET' || NOT_PAGES.test(path)) return;
 	// A piece of a page for a tab of another build, or of one that did not say: it loads the whole page instead.
 	if (ofAnotherBuild(request)) return new Response(null, { status: 409, headers: { 'cache-control': 'no-store' } });

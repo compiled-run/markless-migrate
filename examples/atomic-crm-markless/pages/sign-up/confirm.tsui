@@ -4,7 +4,7 @@ import { Brand } from '../../components/brand.tsui';
 import { Toaster } from '../../components/toaster.tsui';
 
 export default function SignUpConfirm() @{
-	<div id="root">
+	<div id="root" aria-live="off">
 		<div class="h-screen p-8">
 			<Brand variant="signup" />
 			<div class="h-full text-center">

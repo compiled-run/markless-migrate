@@ -31,7 +31,8 @@ export default function Login() @{
 		}
 	};
 
-	<div id="root">
+	{/* Markless's "Updated" is not said: see components/layout.tsui. */}
+	<div id="root" aria-live="off">
 		<div class="min-h-screen flex">
 			<div class="relative grid w-full lg:grid-cols-2">
 				<div class="relative hidden h-full flex-col bg-muted p-10 text-white dark:border-r lg:flex">

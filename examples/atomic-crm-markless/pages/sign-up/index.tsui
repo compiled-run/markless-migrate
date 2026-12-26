@@ -31,7 +31,7 @@ export default function SignUp() @{
 		}
 	};
 
-	<div id="root">
+	<div id="root" aria-live="off">
 		<div class="h-screen p-8">
 			<Brand variant="signup" />
 			<div class="h-full">
