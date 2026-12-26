@@ -1013,6 +1013,21 @@ Page changes, the last build with a green round (404b3d46) and this one in turn,
 Page changes, the build before and this one in turn, nine runs each, 12:36 to 12:44, load average 14 to 29: after a pause 43 to 52 ms before, 32 to 50 ms now (the middle one 47 and 46); at once 43 to 50 and
 42 to 48 ms (47 and 45). A first measurement at 12:27 is not used: another server stood on the first port, so both columns were this build.
 
+**The third check** (2026-12-26, 09:25 to 12:53, SQLite, on Markless 0.28.0, build of 0ba9b955, against the copy without the storage key; both roles to their end): signed out 3, administrator 118, member 112. Nothing in it is new of the port's.
+
+| Administrator, member | What | |
+| --- | --- | --- |
+| 42, 43 | rows that tie in the sorted column, by first or last name; nothing else differs in these | with the owner |
+| 20, 20, and 43, 37 more in one line | the colours of tags fade as a filter changes the list | as in the second check: proposed in "Accepted differences" |
+| 19, 19 | "Tag": the button "Create new tag" is off until the tags are there | proposed in "Accepted differences" |
+| 9, 9; 4, 4; 7, 6 | Export; "Select all"; requests to Supabase | "Accepted differences" |
+| 1, 1 each | Logout, `config.js`, "Delete" of ticked contacts; the browser's storage, here only because this copy does not write the key | as above |
+| 2, 2 | "Search" in Safari: two unnamed buttons around the dialog | "Accepted differences" |
+| 4, 0 | "a large part of the page moves" | not the port's, as in the second check |
+| 2, 2 | the last line of the phone's list fades at the end of the page | the checker's, **mended** (problem 31) |
+| 1, 1 | JavaScript run at load: 1.18 MB against 0.80 MB | open, as on every page |
+| 2, 0 and 1, 1 | first presses: "Sort by" 72 ms (45), "Today" 122 (99), "Dashboard" on a slowed phone 192 to 384 (74 to 105) | the check presses before the page's first idle moment. By hand, seven times each in turn: "Today" 66 ms from 300 ms after the page is there (original 66 to 80), 215 in its very first moment (77), but the rows are there after 51 ms instead of 161. "Dashboard" 101, 74 and 74 ms after 300, 1,500 and 4,000 ms (97, 100, 100) |
+
 ### Found by the check of `/companies` (2026-12-25)
 
 03:40 to 06:15, SQLite, build of 0266c0c0, both roles to their end, against the original with the left-out controls hidden: signed out 3, administrator 190, member 182. (On 22 December: 360 for the administrator.)
@@ -1509,6 +1524,7 @@ opened.
 | 28 | Where the page's own link is covered (a menu still open over it), the navigation check adds a link of its own, presses it and leaves it there: a page that changes in place keeps it, and is read as different in its elements, its picture and every frame of the change. | open; on the list, small | |
 | 29 | A Mac's scrollbars take no room: their thumb is drawn over the page for about 0.7 s after a scroll. Before a step the check scrolls its control into view, so the picture before it held the thumb and the one after it did not, whenever the answer took longer than that: "the view changes at (1264, 528) 16x272", mostly on the original. | in this branch | `test/reaction-scrollbar.test.ts` |
 | 30 | The check's page clock stands still between timers. A search that measures on it how long ago the last key was (lodash's `debounce`, which the original uses) then reads its own wait as a pause, and answered in the middle of the word: "in 6 changes over 3364 ms". The clock now moves on by what lies between two keys. | in this branch | `test/typing-still-clock.test.ts` |
+| 31 | The reading of what moves with the scroll went on with elements the page had taken out: they have no style, which counted as opacity 0. The end of the contacts' list on a phone, which the original draws anew as more rows come, had "faded out" there. Such an element keeps what it showed last. | in this branch | `test/scroll-motion-replaced.test.ts` |
 
 ## Markless problems found
 

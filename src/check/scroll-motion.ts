@@ -54,7 +54,12 @@ export async function sampleScrollPage({ steps, max, want }: { steps: number; ma
 	for (const share of shares) {
 		scrollTo(0, Math.round(reach * share));
 		await settle();
-		for (const e of els) readings.get(e)!.push(read(e));
+		// An element the page has taken out (a list that draws its end anew as more rows come) has no style left to read, which would
+		// count as faded out: it keeps what it showed last.
+		for (const e of els) {
+			const at = readings.get(e)!;
+			at.push(e.isConnected || !at.length ? read(e) : at.at(-1)!);
+		}
 	}
 	watch.disconnect();
 	scrollTo(0, 0);
