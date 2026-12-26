@@ -1,1 +1,1 @@
-export * from './components.tsrx';
+export * from './components.tsui';

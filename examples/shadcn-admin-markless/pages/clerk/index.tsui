@@ -1,0 +1,5 @@
+import { ClerkMissingKey } from '../../components/clerk/missing-key.tsui';
+
+export default function ClerkIndex() @{
+	<ClerkMissingKey active="/clerk" />
+}

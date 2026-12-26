@@ -42,7 +42,7 @@ for (const pack of PACKS) {
 		out.push('}', '');
 	}
 	await mkdir(join(app, 'lib/parity', pack.dir), { recursive: true });
-	await writeFile(join(app, 'lib/parity', pack.dir, 'components.tsrx'), out.join('\n'));
-	await writeFile(join(app, 'lib/parity', pack.dir, 'index.ts'), `export * from './components.tsrx';\n`);
+	await writeFile(join(app, 'lib/parity', pack.dir, 'components.tsui'), out.join('\n'));
+	await writeFile(join(app, 'lib/parity', pack.dir, 'index.ts'), `export * from './components.tsui';\n`);
 	process.stdout.write(`${pack.library}: ${names.length} icons -> lib/parity/${pack.dir}/components.tsrx\n`);
 }

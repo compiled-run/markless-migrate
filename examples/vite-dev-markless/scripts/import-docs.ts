@@ -273,7 +273,7 @@ const assetOption =
 
 // The layout parts several pages render alike (the header, a section's sidebar): one component each, taking the page's path.
 const CHROME_DIR = 'components/docs';
-const chromeFile = (region: SharedRegion) => `${CHROME_DIR}/${region.base}.tsrx`;
+const chromeFile = (region: SharedRegion) => `${CHROME_DIR}/${region.base}.tsui`;
 function writeChrome(region: SharedRegion): void {
 	const file = join(APP, chromeFile(region));
 	const converted = convertElement(region.element, { asset: assetOption(file), expressions: (el) => region.expressions.get(el) });
@@ -288,11 +288,11 @@ function writePage(file: string, body: string, chrome: readonly SharedRegion[] =
 	const used = (name: string) => converted.tsrx.includes(`<${name} `) || converted.tsrx.includes(`<${name}>`);
 	const up = relative(dirname(file), APP) || '.';
 	const components = [
-		['DocsTopBanner', 'components/docs/top-banner.tsrx'],
-		['DocsHeader', 'components/docs/header.tsrx'],
-		['TopBanner', 'components/top-banner.tsrx'],
-		['Header', 'components/header.tsrx'],
-		['YouTubeEmbed', 'components/embeds/youtube-embed.tsrx'],
+		['DocsTopBanner', 'components/docs/top-banner.tsui'],
+		['DocsHeader', 'components/docs/header.tsui'],
+		['TopBanner', 'components/top-banner.tsui'],
+		['Header', 'components/header.tsui'],
+		['YouTubeEmbed', 'components/embeds/youtube-embed.tsui'],
 		...chrome.map((region) => [region.name, chromeFile(region)]),
 	].filter(([name], i, all) => used(name!) && all.findIndex(([other]) => other === name) === i);
 	const lines = [
@@ -384,7 +384,7 @@ for (const relativePath of [...siteConfig.pages, '404.md']) {
 	const html = isHome
 		? marketingLayout(marked, `/@fs${themeAssets}`)
 		: docsLayout(marked, notFound ? 'not-found' : frontmatter.layout === 'page' ? 'page' : 'doc', viteconf, `/@fs${themeAssets}`);
-	const file = join(APP, 'pages', notFound ? '404.tsrx' : `${relativePath.replace(/\.md$/, '')}.tsrx`);
+	const file = join(APP, 'pages', notFound ? '404.tsui' : `${relativePath.replace(/\.md$/, '')}.tsui`);
 	layouts.push({ route: page.route, file, html, content: page.content });
 	heads[notFound ? '/404' : route] = headOf(route, pageData, relativePath);
 	written.push(relative(APP, file));
@@ -424,7 +424,7 @@ const hashmap = Object.fromEntries(
 	siteConfig.pages.map((relativePath: string) => [
 		relativePath.replace(/\//g, '_'),
 		createHash('sha256')
-			.update(readFileSync(join(APP, 'pages', `${relativePath.replace(/\.md$/, '')}.tsrx`)))
+			.update(readFileSync(join(APP, 'pages', `${relativePath.replace(/\.md$/, '')}.tsui`)))
 			.digest('base64url')
 			.slice(0, 8),
 	]),

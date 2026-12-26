@@ -21,15 +21,15 @@ const slug = (route: string) => route.slice(1).replace(/\//g, '-');
 
 const persistedByRoute: Record<string, Record<string, string>> = {};
 for (const [index, page] of docs.entries()) {
-	const module = page.doc.demos.length ? `demos/${slug(page.route)}.tsrx` : undefined;
+	const module = page.doc.demos.length ? `demos/${slug(page.route)}.tsui` : undefined;
 	const translated = translateDemos(page.doc.demos, { route: page.route, up: '../' });
 	if (module && translated.module) write(out(module), translated.module);
 	if (Object.keys(translated.persisted).length) persistedByRoute[page.route] = translated.persisted;
-	write(out(`pages${page.route}.tsrx`), docsPage(page, docs[index - 1], docs[index + 1], translated.refs, translated.module ? module : undefined));
+	write(out(`pages${page.route}.tsui`), docsPage(page, docs[index - 1], docs[index + 1], translated.refs, translated.module ? module : undefined));
 }
 
 const sections = loadSections(out('content/docs'));
-for (const section of sections) write(out(`pages${section.route}/index.tsrx`), docsPage(section, undefined, undefined, [], undefined, true));
+for (const section of sections) write(out(`pages${section.route}/index.tsui`), docsPage(section, undefined, undefined, [], undefined, true));
 
 // The sidebar: top-level pages, then each section's pages, in the order the docs' front matter gives them.
 const nav = [] as string[];

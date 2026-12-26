@@ -179,16 +179,16 @@ function scaffold(name) {
 	rmSync(join(scratch, '.output'), { recursive: true, force: true });
 	mkdirSync(join(scratch, 'pages'), { recursive: true });
 	writeFileSync(
-		join(scratch, 'document.tsrx'),
+		join(scratch, 'document.tsui'),
 		"import type { Children } from '@markless/core';\nimport { Html } from '@markless/router';\n\nexport default function Document({ children }: { readonly children?: Children }) @{\n\t<Html>\n\t\t<head>\n\t\t\t<meta charset=\"utf-8\" />\n\t\t\t<title>repro</title>\n\t\t</head>\n\t\t<body>{children}</body>\n\t</Html>\n}\n",
 	);
 	cpSync(join(here, name), join(scratch, 'repros', name), { recursive: true });
-	rmSync(join(scratch, 'repros', name, 'page.tsrx'));
-	const page = readFileSync(join(here, name, 'page.tsrx'), 'utf8').replace(
+	rmSync(join(scratch, 'repros', name, 'page.tsui'));
+	const page = readFileSync(join(here, name, 'page.tsui'), 'utf8').replace(
 		/from '\.\/([^']+)'/g,
 		`from '../repros/${name}/$1'`,
 	);
-	writeFileSync(join(scratch, 'pages', `${name}.tsrx`), page);
+	writeFileSync(join(scratch, 'pages', `${name}.tsui`), page);
 }
 
 function run(command, cmdArgs, timeoutMs) {

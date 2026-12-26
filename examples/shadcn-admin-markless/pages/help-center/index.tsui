@@ -1,0 +1,8 @@
+import { Shell } from '../../components/layout/shell.tsui';
+import { ComingSoon } from '../../components/errors/errors.tsui';
+
+export default function HelpCenter() @{
+	<Shell active="/help-center" header="none">
+		<ComingSoon />
+	</Shell>
+}

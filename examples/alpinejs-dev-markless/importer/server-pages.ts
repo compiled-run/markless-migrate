@@ -118,7 +118,7 @@ function dialogFor(html: string): string {
 	if (!dialogs.has(key)) {
 		const name = `UiAuthDialog${dialogs.size || ''}`;
 		dialogs.set(key, name);
-		write(out(`components/${kebab(name)}.tsrx`), dialogComponent(name, html));
+		write(out(`components/${kebab(name)}.tsui`), dialogComponent(name, html));
 	}
 	return dialogs.get(key)!;
 }
@@ -164,7 +164,7 @@ ${section.items.map((item) => `\t\t\t<li>
 	</nav>
 }
 `;
-	write(out('components/ui-component-sidebar.tsrx'), sidebar);
+	write(out('components/ui-component-sidebar.tsui'), sidebar);
 	for (const page of read<ComponentPage[]>('component-pages')) {
 		addHead(page.route, page.head);
 		const dialog = dialogFor(page.dialog);
@@ -180,12 +180,12 @@ ${section.items.map((item) => `\t\t\t<li>
 			dialog: (_el, d) => `${'\t'.repeat(d)}<${dialog} />\n`,
 		}).replace(/\n\t<\/div>\n$/, '\n\t\t<Attribution />\n\t</div>\n');
 		write(
-			out(`pages${page.route}.tsrx`),
+			out(`pages${page.route}.tsui`),
 			`${GENERATED}${imports(
 				`import type { PageProps } from '@markless/router';`,
-				`import UiComponentSidebar from '../../components/ui-component-sidebar.tsrx';`,
-				`import ${dialog} from '../../components/${kebab(dialog)}.tsrx';`,
-				`import Attribution from '../../components/attribution.tsrx';`,
+				`import UiComponentSidebar from '../../components/ui-component-sidebar.tsui';`,
+				`import ${dialog} from '../../components/${kebab(dialog)}.tsui';`,
+				`import Attribution from '../../components/attribution.tsui';`,
 				/openAuth\(\)/.test(body) ? `import { openAuth } from '../../components/ui-auth.ts';` : '',
 			)}
 
@@ -202,10 +202,10 @@ ${body}}
 		const dialog = dialogFor(page.dialog);
 		const body = pageBody(page.body, 1, { dialog: (_el, d) => `${'\t'.repeat(d)}<${dialog} />\n` }).replace(/\n\t<\/div>\n$/, '\n\t\t<Attribution />\n\t</div>\n');
 		write(
-			out('pages/components.tsrx'),
+			out('pages/components.tsui'),
 			`${GENERATED}${imports(
-				`import ${dialog} from '../components/${kebab(dialog)}.tsrx';`,
-				`import Attribution from '../components/attribution.tsrx';`,
+				`import ${dialog} from '../components/${kebab(dialog)}.tsui';`,
+				`import Attribution from '../components/attribution.tsui';`,
 				/openAuth\(\)/.test(body) ? `import { openAuth } from '../components/ui-auth.ts';` : '',
 			)}
 
@@ -220,13 +220,13 @@ ${body}}
 		const page = read<{ route: string; head: Head; content: string }>('license');
 		addHead(page.route, page.head);
 		write(
-			out('pages/license.tsrx'),
+			out('pages/license.tsui'),
 			`${GENERATED}import type { PageProps } from '@markless/router';
-import DocsHeader from '../components/docs-header.tsrx';
-import DocsSidebar from '../components/docs-sidebar.tsrx';
-import Sponsor from '../components/sponsor.tsrx';
-import Toc from '../components/toc.tsrx';
-import Attribution from '../components/attribution.tsrx';
+import DocsHeader from '../components/docs-header.tsui';
+import DocsSidebar from '../components/docs-sidebar.tsui';
+import Sponsor from '../components/sponsor.tsui';
+import Toc from '../components/toc.tsui';
+import Attribution from '../components/attribution.tsui';
 
 const HEADINGS = [] as const;
 
@@ -260,8 +260,8 @@ ${htmlToTsrx(page.content, 4)}				<Sponsor wrapper="my-12 border-y border-gray-2
 		const rules = (el: Element, depth: number): string | undefined => (el.tagName === 'form' ? element(el, depth, ` onSubmit={(event) => event.preventDefault()}`, rules) : undefined);
 		const nodes = htmlToTsrx(page.body, 2, { element: rules });
 		write(
-			out(`pages/${name}.tsrx`),
-			`${GENERATED}import Attribution from '../components/attribution.tsrx';
+			out(`pages/${name}.tsui`),
+			`${GENERATED}import Attribution from '../components/attribution.tsui';
 
 export default function Guest() @{
 	<div style="display: contents">

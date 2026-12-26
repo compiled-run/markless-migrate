@@ -1,4 +1,4 @@
-# Writes examples/shadcn-admin-markless/pages/tasks.tsrx from tasks.template.tsrx: expands the icon tokens
+# Writes examples/shadcn-admin-markless/pages/tasks.tsui from tasks.template.tsui: expands the icon tokens
 # (%%ICON:name:classes%%, the old app's rendered SVGs in tasks-icons.json) and the per-column macros, so the
 # faceted filters and sortable headers are written once.
 #   python3 gen-tasks.py [out]
@@ -6,7 +6,7 @@ import json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ICONS = json.load(open(os.path.join(HERE, 'tasks-icons.json')))
-OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '../../../examples/shadcn-admin-markless/pages/tasks.tsrx')
+OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '../../../examples/shadcn-admin-markless/pages/tasks.tsui')
 
 
 def icon(name, classes):
@@ -166,7 +166,7 @@ def select_items():
 	return '\n'.join(f'''<SelectItem menu="tasks-form-status" selected={{status{key}Selected}} onSelect={{() => {{ values.status = '{value}'; errors = revalidate(form, submitted, values, errors); }}}}>{label}</SelectItem>''' for label, value, key in SELECT)
 
 
-text = open(os.path.join(HERE, 'tasks.template.tsrx')).read()
+text = open(os.path.join(HERE, 'tasks.template.tsui')).read()
 macros = {
 	'FACET_TRIGGER:status': facet_trigger('status', 'Status'),
 	'FACET_TRIGGER:priority': facet_trigger('priority', 'Priority'),

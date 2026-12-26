@@ -1,0 +1,7 @@
+import Label from './Label.tsui';
+
+export default function Page() @{
+	<main>
+		<Label label="apples" />
+	</main>
+}
