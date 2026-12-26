@@ -77,3 +77,15 @@ test('of two elements written alike, the one whose ancestors and position among 
 	assert.deepEqual(at('b', 'New', 'html:1>body:1>div:1>section:1>article:2>b:1'), ['Card.tsx', 4], 'a component file matches the end of the page chain');
 	assert.deepEqual(at('p', 'Free entry', ''), ['index.html', 2], 'without a chain, the first one written');
 });
+
+test('a .tsui file is read as a .tsrx one is, and names the page of its route', async () => {
+	const { mkdir, mkdtemp, writeFile } = await import('node:fs/promises');
+	const { tmpdir } = await import('node:os');
+	const { pageFilesByConvention } = await import('../src/cache/pages.ts');
+	const dir = await mkdtemp(join(tmpdir(), 'mm-tsui-'));
+	await mkdir(join(dir, 'pages/guides'), { recursive: true });
+	await writeFile(join(dir, 'pages/guides/index.tsui'), 'export default function Guides() @{\n\tconst open = true;\n\t@if (open) {\n\t\t<h1>About the guides</h1>\n\t}\n}\n');
+	const index = await indexMarkup(dir);
+	assert.deepEqual(pick(locate(index, el('h1', 'About the guides', 'About the guides'))), ['pages/guides/index.tsui', 4]);
+	assert.deepEqual(await pageFilesByConvention(dir, ['/guides']), { '/guides': 'pages/guides/index.tsui' });
+});

@@ -191,7 +191,7 @@ export async function locateFailures(result: RouteResult, input: LocateInput): P
 	const preferOld = oldFiles(input.route, facts, oldIndex);
 	// Without a page file the app names, the new checkout's files at the old route's paths (a port that kept its layout).
 	const mirrored = newIndex ? preferOld.filter((f) => newIndex.imports.has(f)) : [];
-	const preferNew = newIndex ? withImports(newIndex, routeFile ? [routeFile, 'document.tsrx'] : mirrored) : routeFile ? [routeFile] : [];
+	const preferNew = newIndex ? withImports(newIndex, routeFile ? [routeFile, 'document.tsrx', 'document.tsui'] : mirrored) : routeFile ? [routeFile] : [];
 	const newRouteLink = (): SourceLink | undefined => {
 		if (!routeFile) return mirrored[0] ? { file: mirrored[0], ...absolute(newIndex, mirrored[0]), how: 'source route' } : undefined;
 		const root = newIndex?.elements.filter((e) => e.file === routeFile).sort((a, b) => a.line - b.line || a.column - b.column)[0];

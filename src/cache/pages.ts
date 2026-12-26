@@ -8,7 +8,7 @@ async function pageFiles(app: string, rel = 'pages'): Promise<string[]> {
 	for (const entry of await readdir(join(app, rel), { withFileTypes: true }).catch(() => [])) {
 		const path = `${rel}/${entry.name}`;
 		if (entry.isDirectory()) out.push(...(await pageFiles(app, path)));
-		else if (/\.(tsrx|mdx?)$/.test(entry.name)) out.push(path);
+		else if (/\.(tsrx|tsui|mdx?)$/.test(entry.name)) out.push(path);
 	}
 	return out;
 }
@@ -17,7 +17,7 @@ async function pageFiles(app: string, rel = 'pages'): Promise<string[]> {
 export function filePattern(file: string): string {
 	const segments = file
 		.replace(/^pages\//, '')
-		.replace(/\.(tsrx|mdx?)$/, '')
+		.replace(/\.(tsrx|tsui|mdx?)$/, '')
 		.split('/')
 		.filter((s, i, all) => !(s === 'index' && i === all.length - 1));
 	return `/${segments.map((s) => s.replace(/^\[\.\.\.(\w+)\]$/, '*$1').replace(/^\[\[(\w+)\]\]$/, ':$1?').replace(/^\[(\w+)\]$/, ':$1')).join('/')}`;
@@ -25,7 +25,7 @@ export function filePattern(file: string): string {
 
 /** The page file that renders each route, by the router's file names: the most specific pattern that matches. */
 export async function pageFilesByConvention(app: string, routes: readonly string[]): Promise<Record<string, string>> {
-	const files = (await pageFiles(app)).filter((f) => !/\/(404|500|_[^/]*)\.(tsrx|mdx?)$/.test(f));
+	const files = (await pageFiles(app)).filter((f) => !/\/(404|500|_[^/]*)\.(tsrx|tsui|mdx?)$/.test(f));
 	const patterns = files.map((file) => ({ file, pattern: filePattern(file) }));
 	const out: Record<string, string> = {};
 	for (const route of routes) {

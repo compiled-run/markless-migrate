@@ -33,7 +33,7 @@ export interface MarkupIndex {
 }
 
 const SKIP = new Set(['node_modules', 'dist', 'build', 'out', 'coverage', 'vendor', 'tmp', 'target']);
-const MARKUP = /\.(tsrx|[cm]?[jt]sx?|vue|svelte|astro|html?|css|mdx?)$/;
+const MARKUP = /\.(tsrx|tsui|[cm]?[jt]sx?|vue|svelte|astro|html?|css|mdx?)$/;
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 // Framework components that render one host element of a known tag.
 const ALIASES: Record<string, string> = { Link: 'a', NavLink: 'a', RouterLink: 'a', NuxtLink: 'a', Image: 'img', NuxtImg: 'img', Html: 'html' };
@@ -226,7 +226,7 @@ async function build(root: string): Promise<MarkupIndex> {
 		imports.set(file, imported.flatMap((spec) => files.filter((f) => f === spec || f.replace(/\.\w+$/, '') === spec || f.replace(/\/index\.\w+$/, '') === spec)));
 		try {
 			if (file.endsWith('.css')) css.push(...parseRules([{ url: file, text }]));
-			else if (file.endsWith('.tsrx')) fromJsx(file, text, parseTsrx(text, { lang: 'tsx' }).program, elements, strings);
+			else if (/\.ts(rx|ui)$/.test(file)) fromJsx(file, text, parseTsrx(text, { lang: 'tsx' }).program, elements, strings);
 			else if (/\.[cm]?[jt]sx?$/.test(file)) fromJsx(file, text, parse(text, { path: file, sourceType: 'module' }).program, elements, strings);
 			else if (/\.mdx?$/.test(file)) {
 				fromMarkdown(file, text, strings);

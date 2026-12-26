@@ -161,7 +161,7 @@ export function ownerOf(source: string): { owner: Owner; module: string } {
 		const rel = path.slice(parts + APP_PARTS_DIR.length + 1);
 		// An app converted before registries were per page has one, registry.ts.
 		if (rel.startsWith(`${PARTS_REGISTRIES}/`) || rel === 'registry.ts') return { owner: { kind: 'parts registry', name: `${APP_PARTS_DIR}/${rel}` }, module: rel };
-		return { owner: { kind: 'library port', name: `${APP_PARTS_DIR}/${rel.replace(/\.[cm]?[jt]sx?$|\.tsrx$/, '')}` }, module: rel };
+		return { owner: { kind: 'library port', name: `${APP_PARTS_DIR}/${rel.replace(/\.[cm]?[jt]sx?$|\.ts(rx|ui)$/, '')}` }, module: rel };
 	}
 	if (/(^|\/)pages\//.test(path)) return { owner: { kind: 'page', name: path.slice(path.search(/(^|\/)pages\//)).replace(/^\//, '') }, module: path };
 	return { owner: { kind: 'app', name: path }, module: path };
