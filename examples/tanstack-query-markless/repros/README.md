@@ -1,7 +1,7 @@
 # Markless repros from the kitchen-sink port
 
-Each page here is the smallest `.tsrx` that shows one defect the port hit, on the published Markless 0.9.0 packages. They
-are pages of one small app, so a single build shows all of them:
+Each page here is the smallest `.tsui` that shows one defect the port hit. The results below are from Markless 0.9.0; the
+app now installs 0.28.0, and the table was not run again. They are pages of one small app, so a single build shows all of them:
 
 ```bash
 npm install            # or link ../node_modules

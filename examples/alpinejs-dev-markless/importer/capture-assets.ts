@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 
 const APP = join(import.meta.dirname, '..');
 const origin = process.argv[2] ?? 'http://127.0.0.1:4420';
-const files = (dir: string): string[] => readdirSync(join(APP, dir), { recursive: true }).map(String).filter((f) => f.endsWith('.tsrx')).map((f) => join(APP, dir, f));
+const files = (dir: string): string[] => readdirSync(join(APP, dir), { recursive: true }).map(String).filter((f) => f.endsWith('.tsui')).map((f) => join(APP, dir, f));
 const wanted = new Set(['/robots.txt']);
 // The sitemap goes out from the server with the old one's content type (text/xml), so it is content, not a static file.
 const endpoints: Record<string, string> = { '/sitemap.xml': 'content/endpoints/sitemap.xml' };

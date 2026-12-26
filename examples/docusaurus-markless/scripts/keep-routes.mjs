@@ -8,10 +8,10 @@ const pages = join(app, 'pages');
 const keep = new Set(process.argv.slice(2).map((r) => r.replace(/\/$/, '') || '/'));
 if (!keep.size) throw new Error('usage: keep-routes.mjs <route>...');
 const routeOf = (file) => {
-	const path = `/${relative(pages, file).replace(/\.tsrx$/, '').split('\\').join('/')}`;
+	const path = `/${relative(pages, file).replace(/\.tsui$/, '').split('\\').join('/')}`;
 	return path === '/index' ? '/' : path.replace(/\/index$/, '');
 };
-const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.tsrx') ? [join(dir, e.name)] : []));
+const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.tsui') ? [join(dir, e.name)] : []));
 const all = files(pages);
 const found = new Set(all.map(routeOf));
 const missing = [...keep].filter((r) => !found.has(r));

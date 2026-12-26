@@ -13,11 +13,11 @@ export function docsPage(page: DocPage, previous: DocPage | undefined, next: Doc
 	const up = '../'.repeat(page.route.split('/').length - 1 + (index ? 1 : 0));
 	const imports = [
 		`import type { PageProps } from '@markless/router';`,
-		`import DocsHeader from '${up}components/docs-header.tsrx';`,
-		`import DocsSidebar from '${up}components/docs-sidebar.tsrx';`,
-		`import Sponsor from '${up}components/sponsor.tsrx';`,
-		`import Toc from '${up}components/toc.tsrx';`,
-		`import Attribution from '${up}components/attribution.tsrx';`,
+		`import DocsHeader from '${up}components/docs-header.tsui';`,
+		`import DocsSidebar from '${up}components/docs-sidebar.tsui';`,
+		`import Sponsor from '${up}components/sponsor.tsui';`,
+		`import Toc from '${up}components/toc.tsui';`,
+		`import Attribution from '${up}components/attribution.tsui';`,
 	];
 	const used = demos.filter((d) => !d.inline).map((d) => d.name);
 	if (used.length && demoModule) imports.push(`import { ${used.join(', ')} } from '${up}${demoModule}';`);

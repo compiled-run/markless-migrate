@@ -7,6 +7,6 @@ MARKLESS="${MARKLESS:?set MARKLESS to a Markless checkout}"
 OUT="$APP/.markless-local"
 (cd "$MARKLESS" && pnpm install --frozen-lockfile && pnpm run build)
 rm -rf "$OUT" && mkdir -p "$OUT"
-for p in core router runtime compiler bundler serializer web analyzer typescript-plugin; do (cd "$MARKLESS/packages/$p" && pnpm pack --pack-destination "$OUT" > /dev/null); done
+for p in core router runtime compiler bundler serializer web; do (cd "$MARKLESS/packages/$p" && pnpm pack --pack-destination "$OUT" > /dev/null); done
 node "$APP/scripts/link-markless.mjs" "$APP" "$OUT"
 (cd "$APP" && rm -rf node_modules/@markless && npm install --no-audit --no-fund)

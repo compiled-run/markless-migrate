@@ -1,0 +1,9 @@
+import type { PageProps } from '@markless/router';
+import App from '../../components/App.tsui';
+import Permalinked from '../../components/Permalinked.tsui';
+
+export default function CommentPage({ url, params }: PageProps<{ id: string }>) @{
+	<App path={url.pathname} search={url.search}>
+		<Permalinked id={params.id} />
+	</App>
+}

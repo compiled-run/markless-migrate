@@ -50,6 +50,7 @@ import { blocker } from './check/trackers.ts';
 import { DEFAULT_FREEZE } from './check/freeze.ts';
 import { VIEWPORTS, type RouteResult } from './check/types.ts';
 import { discoverEndpoints, redirectTargets, UNKNOWN_PATH } from './check/endpoints.ts';
+import { endWith } from './check/end.ts';
 import { readSamples, routeTargets } from './plan/routes.ts';
 import { plannedRoutes } from './plan/inventory.ts';
 import { inventoryRoutes } from './check/unlisted.ts';
@@ -1777,4 +1778,5 @@ const code = await main(process.argv.slice(2)).catch((error: unknown) => {
 	err(`markless-migrate: ${error instanceof Error ? (process.env.MARKLESS_MIGRATE_STACK ? error.stack : error.message) : String(error)}\n`);
 	return 1;
 });
-if (code >= 0) process.exitCode = code;
+if (process.argv[2] === 'check' && code >= 0) endWith(code);
+else if (code >= 0) process.exitCode = code;

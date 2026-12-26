@@ -1,12 +1,12 @@
-# Builds examples/shadcn-admin-markless/components/layout/shell.tsrx from the old app's rendered sidebar and
+# Builds examples/shadcn-admin-markless/components/layout/shell.tsui from the old app's rendered sidebar and
 # header (captured with dom-to-tsrx.mjs), inserting the Markless bindings. Run after capturing:
-#   node dom-to-tsrx.mjs <old>/ '[data-slot=sidebar]' --click 'button:has-text("Secured by Clerk")' ... > /tmp/p-sidebar-open.tsrx
+#   node dom-to-tsrx.mjs <old>/ '[data-slot=sidebar]' --click 'button:has-text("Secured by Clerk")' ... > /tmp/p-sidebar-open.tsui
 import re, sys
 
 def indent(text, n):
     return '\n'.join(('\t' * n + l) if l.strip() else l for l in text.split('\n'))
 
-side = open('/tmp/p-sidebar-open.tsrx').read().rstrip('\n')
+side = open('/tmp/p-sidebar-open.tsui').read().rstrip('\n')
 groups = {'radix-_r_7_': 'clerk', 'radix-_r_9_': 'auth', 'radix-_r_b_': 'errors', 'radix-_r_d_': 'settings'}
 
 # Sidebar root: expanded/collapsed and icon mode follow the toggle.
@@ -84,17 +84,17 @@ def header(path, menus_topnav):
                lambda m: '<button data-slot="sheet-trigger" %s type="button" aria-haspopup="dialog" aria-expanded={drawerExpanded} aria-controls="config-drawer" data-state={drawerState} onClick={openDrawer}>' % m.group(1), h)
     return h
 
-open(sys.argv[2], 'w').write(header('/tmp/p-header.tsrx', True) + '\n')
-open(sys.argv[3], 'w').write(header('/tmp/p-header-users.tsrx', False) + '\n')
+open(sys.argv[2], 'w').write(header('/tmp/p-header.tsui', True) + '\n')
+open(sys.argv[3], 'w').write(header('/tmp/p-header-users.tsui', False) + '\n')
 
 # ---- assemble the shell ----
 TEMPLATE = open(sys.argv[4]).read()
-out = TEMPLATE.replace('\t\t\t%%SIDEBAR%%', indent(side, 3)).replace('\t\t\t\t\t%%HEADER_DASHBOARD%%', indent(header('/tmp/p-header.tsrx', True), 5)).replace('\t\t\t\t\t%%HEADER_USERS%%', indent(header('/tmp/p-header-users.tsrx', False), 5))
+out = TEMPLATE.replace('\t\t\t%%SIDEBAR%%', indent(side, 3)).replace('\t\t\t\t\t%%HEADER_DASHBOARD%%', indent(header('/tmp/p-header.tsui', True), 5)).replace('\t\t\t\t\t%%HEADER_USERS%%', indent(header('/tmp/p-header-users.tsui', False), 5))
 open(sys.argv[5], 'w').write(out)
 
 # ---- the command palette (cmdk in a Radix dialog), rendered once and shown by the Search button ----
 def search_dialog():
-    d = open('/tmp/p-search.tsrx').read().rstrip('\n')
+    d = open('/tmp/p-search.tsui').read().rstrip('\n')
     d = d.replace('<div role="dialog" id="radix-_r_16_" aria-describedby="radix-_r_18_" aria-labelledby="radix-_r_17_" data-state="open"',
                   '<div role="dialog" id="command-palette" aria-describedby="command-palette-description" aria-labelledby="command-palette-title" hidden={searchClosed} data-state={searchState}', 1)
     d = d.replace(' style="pointer-events: auto;">', ' style="pointer-events: auto;" onKeydown={searchKeys}>', 1)
@@ -129,6 +129,6 @@ def search_dialog():
 out = open(sys.argv[5]).read().replace('\t\t%%SEARCH%%', indent(search_dialog(), 2))
 open(sys.argv[5], 'w').write(out)
 
-# Text with an "@" reads as a control-flow block in .tsrx: write it as a string expression.
+# Text with an "@" reads as a control-flow block in .tsui: write it as a string expression.
 final = open(sys.argv[5]).read()
 open(sys.argv[5], 'w').write(re.sub(r'>([^<>{}\n]*@[^<>{}\n]*)<', lambda m: ">{'%s'}<" % m.group(1), final))

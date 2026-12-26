@@ -2,10 +2,10 @@
 export default {
 	darkMode: 'class',
 	content: [
-		'./pages/**/*.tsrx',
-		'./components/**/*.{tsrx,ts}',
-		'./lib/**/*.{tsrx,ts}',
-		'./document.tsrx',
+		'./pages/**/*.tsui',
+		'./components/**/*.{tsui,ts}',
+		'./lib/**/*.{tsui,ts}',
+		'./document.tsui',
 	],
 	theme: {
 		fontFamily: {
