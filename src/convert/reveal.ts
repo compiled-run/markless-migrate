@@ -497,15 +497,28 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 			else mark.removeAttribute('aria-describedby');
 			layers.set(a.node, layer);
 		}
-		// An empty style attribute holds no declaration: a script that set an inline style and took it off again leaves it, at
-		// whatever moment that ran, so its place among the other attributes differs from one visit to the next (Base UI's
-		// hover card held it before data-instant on one recording of /docs/components/base/hover-card and after it on the
-		// other, run 48926109203). It is left out of what is recorded; every other attribute keeps the page's order.
+		// What a library's timers set comes in the order they ran, which differs from one visit to the next and means nothing:
+		// an empty style attribute, which holds no declaration (Base UI's hover card held it before data-instant on one
+		// recording of /docs/components/base/hover-card and after it on the other, run 48926109203), is left out; a style's
+		// custom properties come first, by name, and an element's bare flags (data-open="") after its other attributes, by
+		// name, then the recorders' own marks (Base UI's select and menu on /docs/components/base/navigation-menu, run
+		// 51934721866). Every other attribute and declaration keeps the page's order.
 		const ordered = (node: Element): string => {
-			const empty = [node, ...node.querySelectorAll('[style=""]')].filter((el) => el.getAttribute('style') === '');
-			if (!empty.length) return node.outerHTML;
 			const copy = node.cloneNode(true) as Element;
-			for (const el of [copy, ...copy.querySelectorAll('[style=""]')]) if (el.getAttribute('style') === '') el.removeAttribute('style');
+			for (const el of [copy, ...copy.querySelectorAll('*')]) {
+				if (el.getAttribute('style') === '') el.removeAttribute('style');
+				const style = (el as HTMLElement).style;
+				const custom = style ? [...style].filter((name) => name.startsWith('--')).sort() : [];
+				if (custom.length) {
+					const own = custom.map((name) => `${name}: ${style.getPropertyValue(name)}${style.getPropertyPriority(name) && ' !important'};`);
+					for (const name of custom) style.removeProperty(name);
+					el.setAttribute('style', [...own, style.cssText].filter(Boolean).join(' '));
+				}
+				const attrs = [...el.attributes];
+				const marks = attrs.filter((a) => a.name.startsWith('data-mm-'));
+				const flags = attrs.filter((a) => a.name.startsWith('data-') && a.value === '' && !marks.includes(a)).sort((a, b) => (a.name < b.name ? -1 : 1));
+				if (flags.length) for (const a of [...flags, ...marks]) (el.removeAttributeNode(a), el.setAttributeNode(a));
+			}
 			return copy.outerHTML;
 		};
 		return added.map((a) => {

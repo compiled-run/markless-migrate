@@ -18,6 +18,19 @@ const page = `<!doctype html><html><body><main><button aria-expanded="false" id=
 const open = document.getElementById('open');
 open.addEventListener('click', () => {
 	open.setAttribute('aria-expanded', 'true');
+	if (location.pathname.startsWith('/popup')) {
+		const late = location.pathname === '/popup-late';
+		const popup = document.createElement('div');
+		if (!late) popup.setAttribute('data-open', '');
+		popup.setAttribute('role', 'dialog');
+		popup.setAttribute('data-side', 'top');
+		const set = (...names) => names.forEach((name) => popup.style.setProperty(name, { position: 'absolute', left: '5px', bottom: '7px', '--height': '10px', '--width': '20px' }[name]));
+		if (late) set('position', 'left', 'bottom', '--width', '--height');
+		else set('position', '--height', 'left', '--width', 'bottom');
+		if (late) popup.setAttribute('data-open', '');
+		popup.textContent = 'Popup';
+		return document.body.append(popup);
+	}
 	const card = document.createElement('div');
 	card.setAttribute('role', 'dialog');
 	card.className = 'card';
@@ -52,6 +65,18 @@ test('two visits whose scripts leave an empty style at different moments record 
 		const late = await html('/late');
 		assert.deepEqual(early, ['<div role="dialog" class="card" data-instant="focus"><p data-side="left" class="text">Card</p></div>']);
 		assert.deepEqual(late, early);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test('a style\'s custom properties and the bare flags a library sets at different moments are recorded in one order, the rest in the page\'s', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'reveal-attribute-order-'));
+	try {
+		const html = async (route: string) => (await captureReveals(browser, origin, route, join(dir, route.slice(1)), [VIEWPORTS[0]!])).reveals.flatMap((r) => r.added.map((a) => a.html));
+		const early = await html('/popup-early');
+		assert.deepEqual(early, ['<div role="dialog" data-side="top" style="--height: 10px; --width: 20px; position: absolute; left: 5px; bottom: 7px;" data-open="">Popup</div>']);
+		assert.deepEqual(await html('/popup-late'), early);
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
