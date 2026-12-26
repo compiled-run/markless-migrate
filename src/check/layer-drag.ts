@@ -1,7 +1,7 @@
 // A finger's drag on an open dialog, drawer or sheet: each layer the original opens (found as the menus stage finds openers) is opened on a fresh page and dragged from inside its popup, at a phone width with touch input; a drag the original's layer follows is run again on the original and on the port.
 import type { Browser, CDPSession, Page } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
-import { loadPage } from './infrastructure.ts';
+import { answerDialogs, loadPage } from './infrastructure.ts';
 import { locate, quiet, type Target } from './journeys.ts';
 import { MAX_DRAGS, MAX_LAYERS, MOVE_PX, type Direction, type Dragged, type Edge, type LayerDragRow, type LayerFound } from './layer-drag-compare.ts';
 import { LAYER, listOpeners, openedBy, pressOpener } from './menus.ts';
@@ -23,7 +23,7 @@ async function session(browser: Browser, env: SideEnv, viewport: Viewport): Prom
 	page.on('request', (r) => pending.add(r));
 	page.on('requestfinished', (r) => pending.delete(r));
 	page.on('requestfailed', (r) => pending.delete(r));
-	page.on('dialog', (d) => void d.dismiss().catch(() => {}));
+	answerDialogs(page);
 	const cdp = await context.newCDPSession(page);
 	return { page, cdp, inflight: () => pending.size, close: () => context.close().catch(() => {}) };
 }

@@ -2,7 +2,7 @@ import type { Browser, Page } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
 import { pageRouting, shownUrl } from './hash-routes.ts';
 import { markHandlers } from './handlers.ts';
-import { loadPage } from './infrastructure.ts';
+import { answerDialogs, loadPage } from './infrastructure.ts';
 import { perform as performStep, quiet, type RecordedJourney, type Step } from './journeys.ts';
 import { installProbe, probeControls, type ProbeControl } from './probe-page.ts';
 import { matchParts, partSelectors, type PartSelectors } from './probe-parts.ts';
@@ -90,7 +90,7 @@ async function openSide(browser: Browser, env: SideEnv, viewport: Viewport): Pro
 	page.on('request', (r) => pending.add(r));
 	page.on('requestfinished', (r) => pending.delete(r));
 	page.on('requestfailed', (r) => pending.delete(r));
-	page.on('dialog', (d) => void d.dismiss().catch(() => {}));
+	answerDialogs(page);
 	return { page, close: () => context.close(), inflight: () => pending.size };
 }
 

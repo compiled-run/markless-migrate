@@ -1,6 +1,6 @@
 import type { Browser, Page } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
-import { loadPage } from './infrastructure.ts';
+import { answerDialogs, loadPage } from './infrastructure.ts';
 import { focusedElement, quiet } from './journeys.ts';
 import { MAX_WIDGETS, type FocusAt, type ReentryRow, type ReentryRun, type ReentryWidget } from './reentry-compare.ts';
 import type { Viewport } from './types.ts';
@@ -111,7 +111,7 @@ async function session(browser: Browser, env: SideEnv, viewport: Viewport) {
 	page.on('request', (r) => pending.add(r));
 	page.on('requestfinished', (r) => pending.delete(r));
 	page.on('requestfailed', (r) => pending.delete(r));
-	page.on('dialog', (d) => void d.dismiss().catch(() => {}));
+	answerDialogs(page);
 	return { page, inflight: () => pending.size, close: () => context.close().catch(() => {}) };
 }
 
