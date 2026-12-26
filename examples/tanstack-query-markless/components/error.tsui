@@ -1,7 +1,7 @@
 import { state } from '@markless/core';
 
 // TanStack Router's ErrorComponent as a production build renders it: the message hidden until asked for.
-export function ErrorComponent({ error }: { error: unknown }) @{
+export function ErrorComponent({ message }: { message: string }) @{
 	let show = state(false);
 
 	<div style="padding: 0.5rem; max-width: 100%;">
@@ -18,7 +18,7 @@ export function ErrorComponent({ error }: { error: unknown }) @{
 		@if (show) {
 			<div>
 				<pre style="font-size: 0.7em; border: 1px solid red; border-radius: 0.25rem; padding: 0.3rem; color: red; overflow: auto;">
-					<code>{(error as Error)?.message ?? ''}</code>
+					<code>{message}</code>
 				</pre>
 			</div>
 		}

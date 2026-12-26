@@ -6,7 +6,7 @@ const counter = shared(
 		const box = state({ version: 0 });
 		return { ...box };
 	},
-	{ scope: 'page' },
+	{ scope: 'app' },
 );
 
 // Expected: "loaded v0", and "loaded v1" after the click. Actual: the recipe throws undefined on the server and in the browser, so @catch shows "caught undefined" and slow() never runs.

@@ -18,7 +18,7 @@ export default function FooBar({ url, http }: PageProps) @{
 		@if (valid) {
 			<div>{shown}</div>
 		} @else {
-			<ErrorComponent error={{ message }} />
+			<ErrorComponent message={message} />
 		}
 	</Shell>
 }

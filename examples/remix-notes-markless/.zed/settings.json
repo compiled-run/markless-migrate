@@ -11,17 +11,7 @@
 					"tsdk": "./node_modules/typescript/lib"
 				},
 				"vtsls": {
-					"autoUseWorkspaceTsdk": true,
-					"tsserver": {
-						"globalPlugins": [
-							{
-								"name": "@markless/typescript-plugin",
-								"location": "./node_modules/@markless/typescript-plugin",
-								"languages": ["typescriptreact"],
-								"configNamespace": "typescript"
-							}
-						]
-					}
+					"autoUseWorkspaceTsdk": true
 				}
 			}
 		}

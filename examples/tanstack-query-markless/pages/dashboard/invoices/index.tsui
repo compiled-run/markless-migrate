@@ -44,7 +44,7 @@ export default function InvoicesIndex({ url, http }: PageProps) @{
 						<Spinner />
 					</div>
 				} @catch (error) {
-					<ErrorComponent error={error} />
+					<ErrorComponent message={error.message} />
 				}
 			</div>
 			<div class="flex-1 border-l">

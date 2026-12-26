@@ -1,4 +1,7 @@
 {
+	"tsrx": {
+		"compiler": "@markless/typescript-plugin/volar"
+	},
 	"compilerOptions": {
 		"target": "ES2023",
 		"module": "ESNext",
@@ -17,7 +20,7 @@
 	},
 	"include": [
 		"markless-router-env.d.ts",
-		"document.tsui",
+		"document.tsrx",
 		"pages",
 		"api",
 		"middleware",

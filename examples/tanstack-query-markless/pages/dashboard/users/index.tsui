@@ -99,7 +99,7 @@ export default function UsersIndex({ url, http }: PageProps) @{
 						<Spinner />
 					</div>
 				} @catch (error) {
-					<ErrorComponent error={error} />
+					<ErrorComponent message={error.message} />
 				}
 			</div>
 			<div class="flex-initial border-l">

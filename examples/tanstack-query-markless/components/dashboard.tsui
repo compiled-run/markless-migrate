@@ -12,7 +12,7 @@ export const usersSearch = shared(
 		const view = state({ json: '' });
 		return { ...view };
 	},
-	{ scope: 'page' },
+	{ scope: 'app' },
 );
 
 export function Dashboard({ url }: { url: Url }) @{
