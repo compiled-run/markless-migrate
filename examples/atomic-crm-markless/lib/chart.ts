@@ -86,7 +86,7 @@ function nice(d0: number, d1: number, count = 10): [number, number] {
 	return [start, stop];
 }
 
-/** What of the chart depends on its data and width, for the markup the server sends (components/dashboard/deals-chart.tsrx)
+/** What of the chart depends on its data and width, for the markup the server sends (components/dashboard/deals-chart.tsui)
  * and for the same drawn again here. */
 export function chartShape(months: readonly ChartMonth[], width: number) {
 	// nivo indexes by the month's name alone: of two months with one name it draws the first.

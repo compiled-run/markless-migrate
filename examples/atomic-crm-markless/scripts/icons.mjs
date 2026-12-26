@@ -1,4 +1,4 @@
-// Writes components/icons/<name>.tsrx: each lucide icon the port uses, as lucide-react renders it (same attributes, same
+// Writes components/icons/<name>.tsui: each lucide icon the port uses, as lucide-react renders it (same attributes, same
 // `lucide lucide-<name>` class), read from the original's installed lucide-react. Run after adding a name to ICONS.
 // A file each: what a page downloads of a module is all of it, and one module of them all was most of every page's code.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -34,6 +34,6 @@ for (const name of ICONS) {
 		'}',
 		'',
 	];
-	writeFileSync(`${ROOT}components/icons/${name}.tsrx`, out.join('\n'));
+	writeFileSync(`${ROOT}components/icons/${name}.tsui`, out.join('\n'));
 }
 console.log(`wrote ${ICONS.length} icons`);

@@ -1,6 +1,6 @@
 // ra-core's memory of a list (useListParams, useRecordSelection), under its own keys in localStorage: a list comes back
 // as it was left (filter, sort, page) from a link, a typed address or after a save, with its ticked rows. The address
-// always carries what is shown, so a list's bare address is filled in: by the boot script (document.tsrx) as a document
+// always carries what is shown, so a list's bare address is filled in: by the boot script (document.tsui) as a document
 // loads, by `listAddress` for the app's own links and navigations. Signing out forgets it all.
 import { LIST_DEFAULTS, paramsSearch, type ListParams } from './list-params.ts';
 import { showTheme } from './theme.ts';

@@ -30,7 +30,7 @@ function guardLeaving(): void {
 	else window.removeEventListener('beforeunload', ask);
 }
 
-/** The Toaster listens for this event on its own element (components/toaster.tsrx). */
+/** The Toaster listens for this event on its own element (components/toaster.tsui). */
 export const TOAST_EVENT = 'atomictoast';
 
 export function notify(message: string, options: { type?: ToastType; messageArgs?: Record<string, unknown>; undoable?: boolean; commit?: () => Promise<unknown> | void; undo?: () => Promise<unknown> | void } = {}): number {

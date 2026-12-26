@@ -62,7 +62,7 @@ export async function contact(id: number) {
 	const sale = await me();
 	void contactAhead(id);
 	const phone = mobile();
-	// The phone's tasks stand behind a tab, the desktop's beside the page (components/task-list.tsrx).
+	// The phone's tasks stand behind a tab, the desktop's beside the page (components/task-list.tsui).
 	const [view, sales, open] = await Promise.all([contactPage(id, sale.id), phone ? activeSales() : [], phone ? tasks(null, id) : { phone, taskTypes: [], tasks: [] }]);
 	return { me: sale, mobile: phone, sales, view, tasks: open };
 }

@@ -1,4 +1,4 @@
-// What a submitted company form (components/companies/company-inputs.tsrx) describes, and its checks
+// What a submitted company form (components/companies/company-inputs.tsui) describes, and its checks
 // (acrm/companies/CompanyInputs.tsx: name required, website and context links URLs, LinkedIn URL from linkedin.com;
 // CompanyCreate.tsx and CompanyEdit.tsx put https:// before a website without a scheme).
 import type { Row } from './data.ts';

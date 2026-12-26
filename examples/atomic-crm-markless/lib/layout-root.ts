@@ -14,7 +14,7 @@ import { tabKeys } from './tab-keys.ts';
 import { tooltips } from './tooltips.ts';
 
 /** The layouts' root: when the window crosses 768 px the page is drawn again for the other admin, as the original's
- * useIsMobile swaps them. The boot script (document.tsrx) keeps the cookies. One reading at a time, until the
+ * useIsMobile swaps them. The boot script (document.tsui) keeps the cookies. One reading at a time, until the
  * page is the one for the window: crossed back while it is read, a second reading would be given the first one's page. */
 let drawnNarrow: boolean | undefined;
 let drawing = false;

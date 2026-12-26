@@ -1,4 +1,4 @@
-// What the settings form (pages/settings.tsrx, acrm/settings/SettingsPage.tsx) saves: `transformFormValues`, each
+// What the settings form (pages/settings.tsui, acrm/settings/SettingsPage.tsx) saves: `transformFormValues`, each
 // list item given a value from its label when it has none (`ensureValues`, lib/toSlug.ts), and its checks
 // (`validateItemsInUse`: no duplicate value, no stage or category removed while a deal still uses it).
 import { getList, type Row } from './data.ts';

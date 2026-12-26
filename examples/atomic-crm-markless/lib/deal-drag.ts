@@ -2,7 +2,7 @@
 // a finger (held for 120 ms) or the keyboard (space lifts and drops, the arrows move, escape puts it back). The card
 // itself follows, the others make room, each column it is over is marked, and every step is said to screen readers in the
 // library's words. A card dropped elsewhere is told to the board (`dealmove`), which shows it in its new place and saves the
-// move (components/deals/board.tsrx).
+// move (components/deals/board.tsui).
 import type { Move } from './board-moves.ts';
 
 const OUT_OF_THE_WAY = '0.2s cubic-bezier(0.2, 0, 0, 1)';

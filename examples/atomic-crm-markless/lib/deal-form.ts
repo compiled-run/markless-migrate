@@ -1,4 +1,4 @@
-// What a submitted deal form (components/deals/deal-inputs.tsrx) describes, and the required fields it misses.
+// What a submitted deal form (components/deals/deal-inputs.tsui) describes, and the required fields it misses.
 import type { Row } from './data.ts';
 import { field } from './forms.ts';
 

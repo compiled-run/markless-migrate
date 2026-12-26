@@ -1,4 +1,4 @@
-// Written into the document's head as text (document.tsrx), so it must not use anything outside itself: it is there before
+// Written into the document's head as text (document.tsui), so it must not use anything outside itself: it is there before
 // the first picture, and stays while pages are swapped. An avatar holds its picture, hidden, and its initials; whichever
 // applies is shown. A picture seen before is there with its element, in the same frame; none is shown before it is complete.
 export function avatars(): void {

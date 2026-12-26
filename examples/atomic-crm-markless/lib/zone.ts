@@ -1,5 +1,5 @@
 // The visitor's time zone, for texts the original writes in the browser and the port on the server. In the browser
-// `Date` is already in it; on the server it comes from the `atomic_zone` cookie (document.tsrx's boot script), which
+// `Date` is already in it; on the server it comes from the `atomic_zone` cookie (document.tsui's boot script), which
 // server/zone.ts reads for the request being answered. Without one, the server's own zone.
 type Reader = () => string | undefined;
 const zone = () => (globalThis as { __atomicZone?: Reader }).__atomicZone?.();

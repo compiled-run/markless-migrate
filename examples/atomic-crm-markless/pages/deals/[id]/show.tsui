@@ -1,0 +1,10 @@
+// /deals/:id/show: the board with the deal open over it (components/deals/page.tsui).
+import type { PageProps } from '@markless/router';
+import { DealShow } from '../../../components/deals/deal-show.tsui';
+import { DealsPage } from '../../../components/deals/page.tsui';
+
+export default function DealsShow({ url, params }: PageProps<{ id: string }>) @{
+	<DealsPage path={url.pathname} search={url.search}>
+		<DealShow dealId={params.id} />
+	</DealsPage>
+}

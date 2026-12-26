@@ -1,5 +1,5 @@
 // The deals board's dialogs (a deal, its form, a new deal) are pages of their own over the board. A press shows its dialog at
-// once, as `opening` (components/deals/opening.tsrx) with what the board knows and has asked for ahead (lib/deal-ahead.ts);
+// once, as `opening` (components/deals/opening.tsui) with what the board knows and has asked for ahead (lib/deal-ahead.ts);
 // the page follows with the dialog itself.
 import { navigate } from '@markless/router';
 import { askAhead, fillOpened } from './deal-ahead.ts';

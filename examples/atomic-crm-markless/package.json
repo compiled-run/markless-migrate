@@ -12,14 +12,14 @@
 		"check": "vp check && vp run typecheck",
 		"fmt": "vp fmt",
 		"lint": "vp lint",
-		"postinstall": "node -e \"import('@tsrx/oxc/compat').then((oxc) => oxc.setupCompatibility())\"",
+		"postinstall": "node -e \"import('@markless/oxc/compat').then((oxc) => oxc.setupCompatibility())\"",
 		"test": "vp test run",
 		"test:watch": "vp test",
 		"typecheck": "node scripts/route-types.mjs && tsc --runExternalCode"
 	},
 	"dependencies": {
-		"@markless/core": "file:/private/tmp/mk-main-tgz/markless-core-0.26.0.tgz",
-		"@markless/router": "file:/private/tmp/mk-main-tgz/markless-router-0.26.0.tgz",
+		"@markless/core": "file:/private/tmp/mk-main2-tgz/markless-core-0.26.0.tgz",
+		"@markless/router": "file:/private/tmp/mk-main2-tgz/markless-router-0.26.0.tgz",
 		"bcryptjs": "^3.0.3",
 		"clsx": "^2.1.1",
 		"cropperjs": "1.7.0",
@@ -30,9 +30,8 @@
 		"vite-plus": "1.3.0"
 	},
 	"devDependencies": {
-		"@markless/compiler": "file:/private/tmp/mk-main-tgz/markless-compiler-0.26.0.tgz",
-		"@tsrx/content-mapper": "0.1.2",
-		"@tsrx/oxc": "0.25.0",
+		"@markless/compiler": "file:/private/tmp/mk-main2-tgz/markless-compiler-0.26.0.tgz",
+		"@markless/oxc": "0.27.0",
 		"@types/pg": "^8.23.1",
 		"jsonexport": "3.2.0",
 		"typescript": "7.1.2",
@@ -43,11 +42,11 @@
 		"@markless/core": "$@markless/core",
 		"@markless/router": "$@markless/router",
 		"@markless/compiler": "$@markless/compiler",
-		"@markless/analyzer": "file:/private/tmp/mk-main-tgz/markless-analyzer-0.26.0.tgz",
-		"@markless/serializer": "file:/private/tmp/mk-main-tgz/markless-serializer-0.26.0.tgz",
-		"@markless/runtime": "file:/private/tmp/mk-main-tgz/markless-runtime-0.26.0.tgz",
-		"@markless/web": "file:/private/tmp/mk-main-tgz/markless-web-0.26.0.tgz",
-		"@markless/bundler": "file:/private/tmp/mk-main-tgz/markless-bundler-0.26.0.tgz"
+		"@markless/analyzer": "file:/private/tmp/mk-main2-tgz/markless-analyzer-0.26.0.tgz",
+		"@markless/serializer": "file:/private/tmp/mk-main2-tgz/markless-serializer-0.26.0.tgz",
+		"@markless/runtime": "file:/private/tmp/mk-main2-tgz/markless-runtime-0.26.0.tgz",
+		"@markless/web": "file:/private/tmp/mk-main2-tgz/markless-web-0.26.0.tgz",
+		"@markless/bundler": "file:/private/tmp/mk-main2-tgz/markless-bundler-0.26.0.tgz"
 	},
 	"engines": {
 		"node": "^22.22.0 || ^24.11.0 || >=26.0.0"

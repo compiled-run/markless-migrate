@@ -77,7 +77,7 @@ function keepAWhile({ request, response, url }: MiddlewareHttpContext): void {
 	response.headers.set('vary', `cookie, ${buildHeader()}`);
 }
 
-/** What the boot script (document.tsrx) puts in cookies, guessed for a browser that has not sent them yet: the admin for its
+/** What the boot script (document.tsui) puts in cookies, guessed for a browser that has not sent them yet: the admin for its
  * window's width, by its user agent, and the time zone, the server's own. */
 function guessed(headers: Headers): string[] {
 	const sent = headers.get('cookie') ?? '';

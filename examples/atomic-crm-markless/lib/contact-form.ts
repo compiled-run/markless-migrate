@@ -1,4 +1,4 @@
-// What a submitted contact form (components/contact-form.tsrx) describes.
+// What a submitted contact form (components/contact-form.tsui) describes.
 import type { Row } from './data.ts';
 import { field, rowsOf } from './forms.ts';
 

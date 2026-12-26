@@ -1,4 +1,4 @@
-// A note's Markdown as plain data that the page draws with elements of its own (components/note-blocks.tsrx): it is there with the
+// A note's Markdown as plain data that the page draws with elements of its own (components/note-blocks.tsui): it is there with the
 // page, where HTML could only be put in once the page has woken (LOG "Content that came in more than one step"), and no HTML
 // of a visitor's is written, so nothing has to be made safe but the addresses. What this does not know (tables, lists in lists, the small headings,
 // HTML, marks within marks) gives null, and `markdown` in lib/markdown.ts draws the note in the browser, as before.

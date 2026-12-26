@@ -28,7 +28,7 @@ const X = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBo
 const ITEM = `${command.item.replace('cursor-default ', '')} cursor-pointer`;
 const GROUP = 'p-1 text-foreground **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-muted-foreground h-full overflow-auto';
 
-/** components/avatar.tsrx as HTML. */
+/** components/avatar.tsui as HTML. */
 export const avatarHtml = (src: string | null, first: string, second: string, cls: string, fallbackCls: string) =>
 	`<span data-slot="avatar" data-size="default" class="${esc(avatar(cls))}">${src ? `<img hidden data-slot="avatar-image" class="${esc(avatarImage())}" src="${esc(src)}">` : ''}<span data-slot="avatar-fallback" class="${esc(avatarFallback(first + second, fallbackCls))}">${esc(first)}${esc(second)}</span></span>`;
 

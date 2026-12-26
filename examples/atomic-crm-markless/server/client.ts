@@ -59,7 +59,7 @@ export async function configuration() {
 }
 
 /** Whether a request gets the original's mobile admin (hooks/use-mobile.ts: viewport under 768 px). The browser tells it
- * in the `atomic_mobile` cookie (document.tsrx's boot script); before it has, the user agent decides. */
+ * in the `atomic_mobile` cookie (document.tsui's boot script); before it has, the user agent decides. */
 export function mobileRequest(headers: Headers): boolean {
 	const cookie = /(?:^|;\s*)atomic_mobile=([01])/.exec(headers.get('cookie') ?? '');
 	if (cookie) return cookie[1] === '1';

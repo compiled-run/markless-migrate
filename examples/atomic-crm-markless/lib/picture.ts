@@ -1,4 +1,4 @@
-// What a form's picture editor (components/image-editor.tsrx) leaves to save: its hidden field `name` is empty while
+// What a form's picture editor (components/image-editor.tsui) leaves to save: its hidden field `name` is empty while
 // the picture is untouched, `null` once deleted, else the new picture, which is uploaded here as the original's data
 // provider does before a write (`uploadToBucket`).
 import { uploadFile } from './data.ts';

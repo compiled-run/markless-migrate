@@ -3,7 +3,7 @@
 /** The browser asks for deals ahead of their dialogs with this header (lib/deal-ahead.ts). */
 export const rowsHeader = (): string => 'x-atomic-only-rows';
 
-/** What the board asks ahead of its deals (pages/deals/ahead/[ids].tsrx). */
+/** What the board asks ahead of its deals (pages/deals/ahead/[ids].tsui). */
 export const cutDeals = (html: string): string => cut(html, 'data-deal-ahead').join('');
 /** What is seen of a page under the app's bars. */
 export function cutMain(html: string): string {

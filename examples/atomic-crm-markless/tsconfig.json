@@ -1,8 +1,5 @@
 {
-	"contentMappers": [{ "package": "@tsrx/content-mapper", "extensions": [".tsrx"] }],
-	"tsrx": {
-		"compiler": "@markless/compiler/editor"
-	},
+	"contentMappers": [{ "package": "@markless/compiler", "extensions": [".tsui"] }],
 	"compilerOptions": {
 		"jsx": "preserve",
 		"noEmit": true,
@@ -10,5 +7,5 @@
 		"skipLibCheck": true,
 		"types": ["vite/client"]
 	},
-	"include": [".output/markless/types/routes.d.ts", "document.tsrx", "lib/events.d.ts", "pages", "vite.config.ts"]
+	"include": [".output/markless/types/routes.d.ts", "document.tsui", "lib/events.d.ts", "pages", "vite.config.ts"]
 }

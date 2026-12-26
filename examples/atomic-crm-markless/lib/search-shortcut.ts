@@ -3,7 +3,7 @@
 /** The key's name, by the browser that asks: on the server the one of the request being answered (server/agent.ts). */
 export const shortcutLabel = () => (/Mac|iPhone|iPad/.test((import.meta.env.SSR ? (globalThis as { __atomicAgent?: () => string }).__atomicAgent?.() : navigator.userAgent) ?? '') ? '⌘K' : 'Ctrl K');
 
-/** Asks the dialog (components/global-search.tsrx) to open. */
+/** Asks the dialog (components/global-search.tsui) to open. */
 export const openSearch = () => document.getElementById('search-dialog')?.dispatchEvent(new CustomEvent('opensearch'));
 
 export const searchShortcut = (_el: HTMLElement) => {

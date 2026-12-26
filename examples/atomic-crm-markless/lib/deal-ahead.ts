@@ -1,5 +1,5 @@
 // A deal's dialog is there before it is pressed. The board asks for the dialogs of its cards, those in view first, a few in each request
-// (pages/deals/ahead/[ids].tsrx), and for one pointed at or pressed down on at once; each comes whole: details, contacts,
+// (pages/deals/ahead/[ids].tsui), and for one pointed at or pressed down on at once; each comes whole: details, contacts,
 // description, notes, pictures. Opened, the dialog has all of it in its first frame, as drawn by the server; the page of
 // its address follows and is put in its place, with the handlers. Until then what is typed, scrolled or pressed in it is
 // remembered. Not there yet, the dialog has its final size and what the board knows, and the rest comes in one piece.

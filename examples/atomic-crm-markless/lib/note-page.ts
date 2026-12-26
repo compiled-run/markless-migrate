@@ -1,4 +1,4 @@
-// What the phone's page of one note shows (pages/contacts/[id]/notes/[noteId].tsrx).
+// What the phone's page of one note shows (pages/contacts/[id]/notes/[noteId].tsui).
 import { NOTE_STATUSES } from './config.ts';
 import { hexToRgb } from './contacts.ts';
 import { getOne } from './data.ts';

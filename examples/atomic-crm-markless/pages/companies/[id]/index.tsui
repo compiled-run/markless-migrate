@@ -1,0 +1,63 @@
+// /companies/:id: acrm/companies/CompanyEdit.tsx: the company inputs in a card with Cancel and Save, beside the aside
+// (Show company, details, Delete). Saving updates the company and opens its page.
+import { computed } from '@markless/core';
+import { navigate, type PageProps } from '@markless/router';
+import { CompanyAside } from '../../../components/companies/company-aside.tsui';
+import { CompanyInputs } from '../../../components/companies/company-inputs.tsui';
+import { CircleXIcon } from '../../../components/icons/circle-x.tsui';
+import { SaveIcon } from '../../../components/icons/save.tsui';
+import { Layout } from '../../../components/layout.tsui';
+import { companyErrors, companyFromForm } from '../../../lib/company-form.ts';
+import { saveEdit } from '../../../lib/undo-edit.ts';
+import { pictureFromForm } from '../../../lib/picture.ts';
+import { notifyInvalid } from '../../../lib/notify.ts';
+import { button, card, cardContent } from '../../../lib/ui.ts';
+import { companyForm } from '../../../server/pages.ts';
+
+const TOOLBAR = 'sticky flex pt-4 pb-4 md:pb-0 bottom-0 bg-linear-to-b from-transparent to-card to-10% flex-row justify-end gap-2';
+const FORM_ID = 'company-edit';
+
+export default function CompanyEdit({ url, params }: PageProps<{ id: string }>) @{
+	const page = computed(async () => companyForm(Number(params.id)));
+	const save = async (event: SubmitEvent) => {
+		event.preventDefault();
+		const form = event.target as HTMLFormElement;
+		const errors = companyErrors(form);
+		document.querySelector(`[data-company-inputs="${FORM_ID}"]`)?.dispatchEvent(new CustomEvent('companycheck', { detail: errors }));
+		if (Object.keys(errors).length) {
+			notifyInvalid();
+			return;
+		}
+		const logo = await pictureFromForm(form, 'logo');
+		const data = { ...companyFromForm(form), ...(logo === undefined ? {} : { logo }) };
+		await saveEdit('companies', page.company, data);
+		await navigate(`/companies/${page.view.id}/show`);
+	};
+
+	@try {
+		<Layout path={url.pathname} me={page.me}>
+			<div class="mt-2 flex gap-8">
+				<form id={FORM_ID} class="flex flex-1 flex-col gap-4 pb-2" onSubmit={save}>
+					<div data-slot="card" data-size="default" class={card()}>
+						<div data-slot="card-content" class={cardContent()}>
+							<CompanyInputs company={page.company} sales={page.sales} sectors={page.sectors} formId={FORM_ID} />
+							<div role="toolbar" class={TOOLBAR}>
+								<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'cursor-pointer')} onClick={() => history.back()}>
+									<CircleXIcon />
+									Cancel
+								</button>
+								<button type="submit" tabindex="0" data-slot="button" class={button('default', 'default', 'cursor-pointer')}>
+									<SaveIcon cls="h-4 w-4" />
+									Save
+								</button>
+							</div>
+						</div>
+					</div>
+				</form>
+				<CompanyAside link="show" view={page.view} />
+			</div>
+		</Layout>
+	} @pending {
+		<div id="root"></div>
+	}
+}
