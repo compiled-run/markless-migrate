@@ -1069,7 +1069,7 @@ The steps between pages, which every page had:
 | 6, 6 signed out, and 3, 3 | the first frame on a slow line; the redirect to `/login` | "Accepted differences" |
 | 1 signed out, `/companies/52` | the link from `/companies/create` was not followed | both are behind the sign-in; to be read again |
 
-### Where the next page of `/companies` spends its time (2026-12-25, by reading; nothing measured)
+### Where the next page of `/companies` spends its time (2026-12-25: first by reading, then measured)
 
 126 ms on the build with Markless's `main`, 94 on the one before, 33 in the original. The filter "2-9 employees" on the same page goes the same way and takes 58: it brings 10 cards with 30 avatars of people, the next page 25 with 65 (counted in the seed). So most of the time grows with the cards, on the server and in the browser together. How it is divided is not known until it is measured.
 
@@ -1078,7 +1078,17 @@ The steps between pages, which every page had:
 - **The server reads all of 257 contacts**, every column with their tags and a count of tasks each, for three avatars and a "+n" a card. The original shows its cards first and asks for these afterwards.
 - **The page's code for changing in place starts with the press.** Markless starts it when the pointer rests on a link to another query, but the pager's links are `href="#"`, as the original's. Every list has this; how much it costs is open.
 
-Prepared, not built: the card as markup only, which the compiler then makes a template of (compiled by itself, seen), and the contacts read with five columns. To be measured against this build after the round.
+**Measured after the round (21:28 to 21:32, load average 4 to 6), nine runs each in turn, the middle one, ms.** Mended: the card is markup only, which the compiler makes a template of, and the contacts are read with five columns.
+
+| | original | before | with the two mends |
+| --- | --- | --- | --- |
+| companies, next page | 40 | 64 | 43 |
+| companies, "2-9 employees" | 45 | 40 | 38 |
+| contacts, next page | 37 | 46 | 47 |
+| contacts, "Cold" | 47 | 44 | 44 |
+| typed in Search, contacts and companies (most of it the wait before a search is sent) | 546, 546 | 550, 541 | 544, 537 |
+
+The machine was quieter than for the 126 above; only numbers of one table can be compared. How the 21 ms divide between the two mends was not measured. The change in Markless (a request for values draws the whole page) is not needed for this page. Changing from page to page is as before: 44 to 46 ms after a pause and 46 to 47 at once, with the mends 44 to 47 and 45 to 48 (three runs each in turn). The next page of the contacts is the list left behind the original: its rows hold two components each.
 
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
@@ -1256,6 +1266,8 @@ have no rate limit (GoTrue's has).
 | 41 | 2026-12-23 18:40, the mends from the check of `/companies/52/show`: the chosen tab pressed again does nothing, the theme's menu fades in its old colours, a stopped press leaves the page, a popup is styled once, what is asked ahead waits for the idle time (build f2f3dedd) | both databases: every count as in iteration 40, nothing red, and `tools/quiet.mjs` 4 (new; all four apart on the build before). Page changes 44 to 48 ms after a pause, 46 to 49 ms at once (before 41 to 49 and 44 to 48) | `/companies/52/show`, SQLite, on the build before these mends (ca8dec95), came to its end: signed out 9 failures, administrator 95, member 73 | sorted under "Found by the check of `/companies/52/show`"; check it again on this build |
 | 42 | 2026-12-24 02:05, the mends from the check of `/profile` and the key beside Search (build 81a48be0), then a new row's focus as it is drawn | both databases: every count as in iteration 41, but `quiet.mjs` 6 (two new cases) and `my-profile.mjs` 12 (new). Two reds: `rows.mjs` on Postgres, a typed address lost, a defect of the port and mended (`focusRow`); and `list-options.mjs`, which compared the choice of a language, left out on purpose; it now compares with the original without what is left out. With both mended, on both databases, 03:52 to 04:31: specs, scenarios, features, the four comparisons and seven tools (`rows.mjs` 10 with its new case, `list-options.mjs` 30), nothing red; the other tools were not run again. Page changes, the build before and this one in turn, nine runs each, 03:44 to 03:52, load average 9 to 13: after a pause 43 to 49 ms (before 44 to 49), at once 41 to 48 ms (before 45 to 47), the middle one 46 each time | `/profile`, SQLite, on the build before (2f5dbf72 with the key beside Search): signed out 3, administrator 137, member 126 (stopped at its limit, 11 of 12 steps) | sorted under "Found by the check of `/profile`"; check it again on this build |
 | 43 | 2026-12-24 21:12, the mends from the check of `/contacts`: the lists change in place, a press starts from the list last asked for, the menus stand after their buttons, the bar of ticked contacts before the pager; then what the first round found in them (build f0455ddb) | the first round (16:51 to 18:17, build 2c80d65e) had two reds, the same on both databases: a filter kept its mark (`forms.mjs`, mended here) and `/sales` threw at a search (`typing.mjs`, M51, a defect of Markless; `/sales` is as it was before). The whole round again, 19:44 to 21:12, both databases: every count as in iteration 42, and `list-presses.mjs` 30 (new), nothing red. Page changes, 404b3d46 and this build in turn, nine runs each: the middle one 47 and 45 ms after a pause, 46 and 46 ms at once, load average 10 to 27 | `/contacts`, SQLite, on the build before these mends (404b3d46): signed out 3, administrator 270, member 242 (stopped at its limit, 11 of 12 steps) | sorted under "Found by the check of `/contacts`"; check it again on this build |
+| 44 | 2026-12-25 20:00 to 21:27, the port on Markless's `main` (main of 07:33 that day with #2013, #2014 and #2015, all three on `main` since; build 4d27d02c, kept local while the packages are) | both databases: every count as in iteration 43, nothing red: specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15 of 15. Load average 12 at the start, 9 at the end | no page check since | no page is green |
+| 45 | 2026-12-25 21:28 to 22:16, the cards of `/companies` as markup only, their contacts read with five columns (on the build of iteration 44, local as well) | SQLite: `forms` 47, `list-presses` 30, `back` 10, `back-soon` 30, `list-options` 30, `typing` 17, `quiet` 6, `widths` 24, `presses` 26, as in the round; the cards' markup is the same as before, attribute for attribute, on load, after the next page and after a filter. The next page 43 ms, 64 before, 40 in the original. Load average 12 to 26. A first run of these tools counts for nothing: a server of the build before still held the port | no page check since | Postgres not run with these two mends |
 
 ## Accepted differences
 
