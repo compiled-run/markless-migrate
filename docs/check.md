@@ -531,7 +531,7 @@ function behind the element, located through the debugger and the build's source
 inside it; failing that, the element is found in the source by tag, written text and accessible name, and
 text that comes from a dictionary or constant is named too. A CSS failure names the source rule, through
 the stylesheet's source map or, without one, by selector in the source stylesheets. Markless builds carry
-no source locations yet, so the new side is found in the `.tsrx` source the same way, preferring the
+no source locations yet, so the new side is found in the `.tsui` source the same way, preferring the
 page file Markless names for the route and what it imports; when the new page lacks the element the
 failure names that page file.
 

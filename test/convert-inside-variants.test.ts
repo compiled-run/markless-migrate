@@ -83,6 +83,6 @@ test("a declaration's variants share one state() holding the key of the one show
 
 test('the page with the shared cell compiles as Markless compiles it', async () => {
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-	const compiled = await compileTsrxModule({ filename: 'pages/index.tsrx', source: out, symbols: [] });
+	const compiled = await compileTsrxModule({ filename: 'pages/index.tsui', source: out, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(compiled).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 });

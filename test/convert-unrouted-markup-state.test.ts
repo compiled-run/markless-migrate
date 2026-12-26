@@ -27,7 +27,7 @@ async function facts(files: Record<string, string>): Promise<StateComponent[]> {
 async function diagnostics(declarations: string[], out: string): Promise<string[]> {
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
 	const source = `import { computed, state } from '@markless/core';\nexport default function Page() @{\n\t${declarations.join('\n\t')}\n\t${out}\n}\n`;
-	const result = await compileTsrxModule({ filename: 'pages/t.tsrx', source, symbols: [] });
+	const result = await compileTsrxModule({ filename: 'pages/t.tsui', source, symbols: [] });
 	return collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => d.code);
 }
 

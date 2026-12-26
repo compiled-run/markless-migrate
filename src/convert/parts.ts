@@ -539,7 +539,7 @@ async function siteImports(dir: string, depth = 1): Promise<string[]> {
 	for (const e of entries) {
 		const path = join(dir, e.name);
 		if (e.isDirectory()) out.push(...(await siteImports(path, depth + 1)));
-		else if (/\.(ts|tsrx)$/.test(e.name)) {
+		else if (/\.(ts|tsui|tsrx)$/.test(e.name)) {
 			const prefix = `${'../'.repeat(depth)}parts/`;
 			for (const m of (await readFile(path, 'utf8')).matchAll(/\bfrom\s+'([^']+)\.ts'/g)) if (m[1]!.startsWith(prefix)) out.push(m[1]!.slice(prefix.length));
 		}

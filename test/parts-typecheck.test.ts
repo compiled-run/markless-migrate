@@ -61,7 +61,7 @@ test("a part a site component imports is copied though no page's ports use it, w
 	try {
 		await writeFile(join(app, 'package.json'), '{}');
 		await mkdir(join(app, 'lib', 'site', 'nested'), { recursive: true });
-		await writeFile(join(app, 'lib', 'site', 'list.tsrx'), "import { showRendered } from '../parts/base-ui/tooltip.ts';\nexport default function List() @{ <p /> }\n");
+		await writeFile(join(app, 'lib', 'site', 'list.tsui'), "import { showRendered } from '../parts/base-ui/tooltip.ts';\nexport default function List() @{ <p /> }\n");
 		await writeFile(join(app, 'lib', 'site', 'nested', 'helper.ts'), "export { openRendered } from '../../parts/base-ui/dialog.ts';\n");
 		const { files } = await writeParts(app, new Set(['cmdk']));
 		for (const file of ['base-ui/tooltip.ts', 'base-ui/popup.ts', 'base-ui/dialog.ts']) assert.ok(files.includes(file), `${file} in ${files.join(', ')}`);

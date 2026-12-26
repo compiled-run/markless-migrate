@@ -98,7 +98,7 @@ function convert(region: (s: Shape) => string, page: (html: string) => string = 
 async function compilePage(plan: TablePlan, source: string) {
 	const { compileTsrxModule, compileTsrxModuleLinkArtifact } = await import('@markless/compiler');
 	const shared = await compileTsrxModuleLinkArtifact({ filename: 'pages/shared.ts', source: plan.sharedModule('../lib/parts')! });
-	return compileTsrxModule({ filename: 'pages/t.tsrx', source, symbols: [], importedModuleInterfaces: { './shared.ts': shared.moduleGraphInterface } });
+	return compileTsrxModule({ filename: 'pages/t.tsui', source, symbols: [], importedModuleInterfaces: { './shared.ts': shared.moduleGraphInterface } });
 }
 
 test('a TanStack table renders its rows from one template in a keyed @for over the view, with the empty state the old page showed', () => {
@@ -234,7 +234,7 @@ test('a table whose rows are no one template renders as the old page showed it, 
 	assert.deepEqual(declarations, []);
 	assert.match(out, /<tbody><tr data-slot="table-row" data-state="false">/);
 	const source = `export default function Page() @{\n\t${out}\n}\n`;
-	const result = await compileTsrxModule({ filename: 'pages/t.tsrx', source, symbols: [] });
+	const result = await compileTsrxModule({ filename: 'pages/t.tsui', source, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 });
 

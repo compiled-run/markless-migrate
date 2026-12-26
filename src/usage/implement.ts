@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { parse } from 'yuku';
+import { isMarklessSource } from '../markless-source.ts';
 import type { N } from '../source/js.ts';
 import type { Behaviour, BehaviourKind, Implementation } from './types.ts';
 
@@ -8,7 +9,7 @@ export const USAGE_MAP_FILE = 'usage-map.json';
 
 /**
  * Where the new app implements each behaviour, written by whoever implements it (the converting agent):
- * `{ "<behaviour id or a pattern with *>": { "by": "components/theme-toggle.tsrx" } }`, or `"by": "@markless/ui modal"`
+ * `{ "<behaviour id or a pattern with *>": { "by": "components/theme-toggle.tsui" } }`, or `"by": "@markless/ui modal"`
  * for a shared part. An entry counts only when the file exists, or the new app imports the part.
  */
 export type UsageMap = Readonly<Record<string, { readonly by: string; readonly note?: string }>>;
@@ -37,7 +38,7 @@ export const SHARED_PARTS: Partial<Readonly<Record<BehaviourKind, { readonly fam
 	navbar: { family: 'drawer', module: '@markless/ui' },
 };
 
-const SOURCE = /\.(tsrx|[cm]?[jt]sx?)$/;
+const SOURCE = /\.(tsui|tsrx|[cm]?[jt]sx?)$/;
 const SKIP = new Set(['node_modules', '.output', '.import', '.vercel', '.vite', 'dist', '.migrate', '.port', '.git']);
 
 /** Every module the new app's own files import, with the names they import: TSRX files are read up to their first component. */
@@ -50,12 +51,12 @@ export async function newAppImports(dir: string): Promise<Map<string, Set<string
 			if (entry.isDirectory()) await visit(path);
 			else if (SOURCE.test(entry.name)) {
 				let text = await readFile(path, 'utf8');
-				if (path.endsWith('.tsrx')) {
+				if (isMarklessSource(path)) {
 					const lines = text.split('\n');
 					const end = lines.findIndex((l) => /^(export\s+)?(default\s+)?(function|component|const|let|class)\b|@\{/.test(l));
 					text = lines.slice(0, end < 0 ? lines.length : end).join('\n');
 				}
-				const program = parse(text, { path: path.endsWith('.tsrx') ? 'x.ts' : path, sourceType: 'module' }).program as unknown as N;
+				const program = parse(text, { path: isMarklessSource(path) ? 'x.ts' : path, sourceType: 'module' }).program as unknown as N;
 				for (const node of program.body as N[]) {
 					if (node.type !== 'ImportDeclaration') continue;
 					const names = imports.get(node.source.value) ?? new Set<string>();

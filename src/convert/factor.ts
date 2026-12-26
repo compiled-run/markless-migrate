@@ -294,7 +294,7 @@ export function factor(roots: ReadonlyMap<string, Element>, options: { readonly 
 			imports: declarations.length ? [declarations.some((d) => options.computed?.(d)) ? "import { computed, state } from '@markless/core';" : "import { state } from '@markless/core';"] : [],
 			declarations,
 		});
-		const component: SharedComponent = { name: region.name, file: `${dir}/${region.base}.tsrx`, source, pages: region.members.length };
+		const component: SharedComponent = { name: region.name, file: `${dir}/${region.base}.tsui`, source, pages: region.members.length };
 		components.push(component);
 		for (const m of region.members) {
 			byElement.set(m.element, component);

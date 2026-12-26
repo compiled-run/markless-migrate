@@ -1074,7 +1074,7 @@ export async function captureTables(browser: Browser, origin: string, route: str
 export const SPECS_MODULE = 'tanstack-tables.ts';
 export const SPEC_PREFIX = 'tts_';
 export const CELLS_PREFIX = 'ttc_';
-export const SHARED_MODULE = 'tanstack-tables.tsrx';
+export const SHARED_MODULE = 'tanstack-tables.tsui';
 
 // table-core 9's exports for what a table registers: a feature under its own name, a row model under create<Name>, a
 // sort or filter function under sortFn_<name> or filterFn_<name>.

@@ -4,7 +4,7 @@ import { attr, walk, type Element } from './dom.ts';
 import { PORTS } from './parts.ts';
 
 /**
- * A site's own client component, ported to Markless by hand (`lib/site/<file>.tsrx`), that stands in for the element of
+ * A site's own client component, ported to Markless by hand (`lib/site/<file>.tsui`), that stands in for the element of
  * a layer `selector` picks (`lib/site/components.json`). The component renders that element and everything in it, and
  * takes the file the layer's largest content is served from as its `fill` prop: it renders the element that content
  * goes into, `data-mm-layer-fill={fill}`.
@@ -29,7 +29,7 @@ export async function readSiteComponents(app: string): Promise<readonly SiteComp
 	const listed = JSON.parse(text) as SiteComponent[];
 	for (const c of listed) {
 		parseSelector(c.selector);
-		if (!/^[a-z0-9-]+\.tsrx$/.test(c.component)) throw new Error(`lib/site/components.json: "${c.component}" is not a .tsrx file in lib/site`);
+		if (!/^[a-z0-9-]+\.tsui$/.test(c.component)) throw new Error(`lib/site/components.json: "${c.component}" is not a .tsui file in lib/site`);
 		for (const port of c.ports ?? []) if (!PORTS.some((p) => p.module === port)) throw new Error(`lib/site/components.json: ${c.component} names "${port}", which is not a library port`);
 		if (c.layers && c.in !== 'page') throw new Error(`lib/site/components.json: ${c.component} renders its own layers ("layers") but is not "in": "page"`);
 	}
@@ -41,21 +41,21 @@ export async function siteImportedParts(app: string): Promise<string[]> {
 	const dir = join(app, 'lib', 'site');
 	const names = await readdir(dir).catch(() => [] as string[]);
 	const modules = new Set<string>();
-	for (const name of names.filter((n) => /\.(ts|tsrx)$/.test(n))) {
+	for (const name of names.filter((n) => /\.(ts|tsui|tsrx)$/.test(n))) {
 		for (const m of (await readFile(join(dir, name), 'utf8')).matchAll(/from\s+'\.\.\/parts\/([\w/-]+)\.ts'/g)) modules.add(m[1]!);
 	}
 	return [...modules].sort();
 }
 
-/** The component's import name: its file name in PascalCase (`command-menu.tsrx` is CommandMenu). */
+/** The component's import name: its file name in PascalCase (`command-menu.tsui` is CommandMenu). */
 export const componentName = (c: SiteComponent): string =>
 	c.component
-		.replace(/\.tsrx$/, '')
+		.replace(/\.tsui$/, '')
 		.split('-')
 		.map((w) => w.charAt(0).toUpperCase() + w.slice(1))
 		.join('');
 
-/** The name a page component's `Layers` export is imported as (`TypesetLayers` for `typeset.tsrx`). */
+/** The name a page component's `Layers` export is imported as (`TypesetLayers` for `typeset.tsui`). */
 export const layersName = (c: SiteComponent): string => `${componentName(c)}Layers`;
 
 export const componentImport = (c: SiteComponent, fromDir: string): string => `import ${componentName(c)}${c.layers ? `, { Layers as ${layersName(c)} }` : ''} from '${fromDir}/lib/site/${c.component}';`;

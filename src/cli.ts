@@ -144,7 +144,7 @@ const USAGE = `markless-migrate ${VERSION}
           Map every element the old source wires to a handler (onClick, onValueChange, a library Close...) to
           what answers it in the converted app: a Markless handler, one of the site's parts, a recorded choice,
           the library's port (for the library's own behaviour), or a proven no-op. Each page is read from its
-          .tsrx and the app's own parts are run on it outside a browser. Writes .migrate/ledger.json; exits 1
+          .tsui and the app's own parts are run on it outside a browser. Writes .migrate/ledger.json; exits 1
           when a handler has no answer, naming its source file and line and the port element.
 ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) [--app <dir>] [--old <origin>] [--source <path>]
           [--fallthrough <old deployment>] [--control <regex>] [--widths <px,...>] [--full] [--watch] [--build] [--check]
@@ -401,7 +401,7 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           --reuse <dir> keeps each route's result there under a key of what it ships: the HTML NEW
           serves, the code hash of every module the route can run and the bytes of every file the build
           says it can load (the Markless build's interaction-closures.json, --closures, else
-          .vercel/output/.markless/static/), the bytes of every other file its HTML loads, OLD's HTML,
+          .vercel/output/markless/build/), the bytes of every other file its HTML loads, OLD's HTML,
           the check engine's code (the declaration closure of runCheck) and the Markless packages the
           port names. A route that is checked takes back each stage's row (stages/ in <dir>) while the
           route's served state, the run's options, that stage's own code and what the judge asks of it
@@ -1231,7 +1231,7 @@ async function main(argv: string[]): Promise<number> {
 				// What the route is checked with counts too: a result checked without --busy-cpu is not one checked with it.
 				const shipped = await shipVersions(cwd);
 				const versions = shipped && { ...shipped, options: optionsKey(rest) };
-				const closuresFile = resolve(values.closures ?? join(cwd, '.vercel/output/.markless/static/interaction-closures.json'));
+				const closuresFile = resolve(values.closures ?? join(cwd, '.vercel/output/markless/build/interaction-closures.json'));
 				const closures = await readFile(closuresFile, 'utf8').then(readClosures, () => undefined);
 				reuseClosures = closures;
 				if (!versions) out('--reuse: nothing reused, the port names no Markless packages.\n');

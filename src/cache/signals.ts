@@ -145,7 +145,7 @@ function onlyHelperCalls(text: string, what: string): boolean {
 }
 
 const IMPORT = /\bimport\s+(?:[^'"]*?\sfrom\s+)?['"](\.{1,2}\/[^'"]+)['"]|\bimport\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g;
-const EXTENSIONS = ['', '.ts', '.tsx', '.tsrx', '.js', '.mjs', '.jsx', '/index.ts', '/index.tsrx', '/index.js'];
+const EXTENSIONS = ['', '.ts', '.tsx', '.tsui', '.tsrx', '.js', '.mjs', '.jsx', '/index.ts', '/index.tsui', '/index.tsrx', '/index.js'];
 
 async function readFirst(base: string): Promise<{ path: string; text: string } | undefined> {
 	for (const ext of EXTENSIONS) {

@@ -130,6 +130,6 @@ test('a state whose steps start with another state\'s but take that state\'s mar
 
 test('the page compiles', async () => {
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-	const result = await compileTsrxModule({ filename: 'pages/index.tsrx', source: page, symbols: [] });
+	const result = await compileTsrxModule({ filename: 'pages/index.tsui', source: page, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 });

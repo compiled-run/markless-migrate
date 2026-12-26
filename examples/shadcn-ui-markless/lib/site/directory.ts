@@ -14,7 +14,7 @@ export interface DirectoryEntry {
 	readonly svg?: Readonly<Record<string, string>>;
 }
 
-/** The root <svg> attributes of the registries' logos that the drawing <svg> renders (directory-list.tsrx names each). */
+/** The root <svg> attributes of the registries' logos that the drawing <svg> renders (directory-list.tsui names each). */
 export const LOGO_ATTRIBUTES: readonly string[] = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'fill-rule', 'width', 'height', 'x', 'y', 'preserveAspectRatio', 'shape-rendering', 'enable-background', 'style', 'class', 'id', 'version', 'role', 'aria-label', 'aria-labelledby', 'aria-hidden', 'data-name'];
 
 interface Health {

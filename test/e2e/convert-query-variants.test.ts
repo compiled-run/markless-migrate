@@ -40,22 +40,22 @@ test('a page captured per query is written as one page the server renders alike 
 		await convert({ old: `http://127.0.0.1:${port}`, app, concurrency: 2 });
 		const source = (file: string) => readFile(join(app, file), 'utf8');
 
-		const create = await source('pages/create.tsrx');
+		const create = await source('pages/create.tsui');
 		assert.doesNotMatch(create, /\burl\.search\b/, 'the server render of /create reads no query');
 		assert.match(create, /QUERY_VARIANTS/, 'the captured queries are a table the browser reads');
 		assert.ok(create.includes('template=vite') && create.includes('template=next'), 'both captured links are in the table');
 		assert.match(create, /onVisible=/, 'the page picks its variant once it runs');
-		assert.deepEqual((await pageFileSignals(app, 'pages/create.tsrx')).queryKeys, [], 'the caching plan sees no query read, so the page is built ahead');
+		assert.deepEqual((await pageFileSignals(app, 'pages/create.tsui')).queryKeys, [], 'the caching plan sees no query read, so the page is built ahead');
 
-		const list = await source('pages/list.tsrx');
+		const list = await source('pages/list.tsui');
 		assert.doesNotMatch(list, /\burl\.search\b|QUERY_VARIANTS|onVisible=/, 'queries that show the same page are that one page');
 
-		const news = await source('pages/news.tsrx');
+		const news = await source('pages/news.tsui');
 		assert.match(news, /@switch \(search\)/, 'a query that changes what a visitor reads stays rendered per query on the server');
-		assert.deepEqual((await pageFileSignals(app, 'pages/news.tsrx')).queryKeys, ['p']);
+		assert.deepEqual((await pageFileSignals(app, 'pages/news.tsui')).queryKeys, ['p']);
 
 		const errors: string[] = [];
-		for (const file of ['pages/create.tsrx', 'pages/list.tsrx', 'pages/news.tsrx']) {
+		for (const file of ['pages/create.tsui', 'pages/list.tsui', 'pages/news.tsui']) {
 			const result = await compileTsrxModule({ filename: file, source: await source(file), symbols: [] });
 			for (const d of collectTsrxModuleDiagnostics(result)) if (d.severity === 'error') errors.push(`${file}: ${d.code}: ${d.message}`);
 		}

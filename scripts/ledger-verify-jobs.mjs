@@ -1,6 +1,7 @@
 // The ledger's unanswered handlers as browser jobs for ledger-verify.mjs: each port element, the route it was tried on, and the
 // trigger that opens its layer. node scripts/ledger-verify-jobs.mjs <app>/.migrate/ledger.json <app> <jobs.json>
 import { readPort, renderRoute, pageOf } from '../src/ledger/port.ts';
+import { DOCUMENTS } from '../src/markless-source.ts';
 import { Window } from 'happy-dom';
 import { readFileSync, writeFileSync } from 'node:fs';
 const [ledgerFile, app, out] = process.argv.slice(2);
@@ -10,7 +11,7 @@ const locOf = (el) => ({ tag: el.tag, slot: el.attrs['data-slot'], label: el.att
 const pages = pageOf(port);
 const rendered = new Map();
 const docOf = (route) => {
-  if (!rendered.has(route)) { const w = new Window({ url: 'http://localhost/', settings: { disableCSSFileLoading: true, disableJavaScriptFileLoading: true, disableJavaScriptEvaluation: true } }); w.document.body.innerHTML = renderRoute(port, pages.get(route) ?? pages.get(route.split('?')[0]), route) + renderRoute(port, 'document.tsrx', route); rendered.set(route, w.document); }
+  if (!rendered.has(route)) { const w = new Window({ url: 'http://localhost/', settings: { disableCSSFileLoading: true, disableJavaScriptFileLoading: true, disableJavaScriptEvaluation: true } }); w.document.body.innerHTML = renderRoute(port, pages.get(route) ?? pages.get(route.split('?')[0]), route) + renderRoute(port, DOCUMENTS.find((name) => port.has(name)), route); rendered.set(route, w.document); }
   return rendered.get(route);
 };
 // The element's position among those the locator finds, in the port's page: the same position is taken on both sides.

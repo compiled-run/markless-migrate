@@ -18,11 +18,11 @@ async function fakeUi(): Promise<string> {
 		modal: { parts: ['root', 'trigger', 'content', 'title', 'description', 'close', 'backdrop'].map((part) => ({ part, props: part === 'root' ? [{ name: 'open' }, { name: 'onChange' }] : [] })) },
 		tabs: { parts: [{ part: 'root', props: [{ name: 'value' }, { name: 'onChange' }] }, { part: 'list', props: [] }, { part: 'trigger', props: [{ name: 'value' }] }, { part: 'content', props: [{ name: 'value' }] }] },
 	}));
-	await writeFile(join(dir, 'src', 'modal', 'modal.tsrx'), `export function ModalTrigger() @{ <button aria-haspopup="dialog" aria-expanded={o} aria-controls={id} /> }
+	await writeFile(join(dir, 'src', 'modal', 'modal.tsui'), `export function ModalTrigger() @{ <button aria-haspopup="dialog" aria-expanded={o} aria-controls={id} /> }
 export function ModalBackdrop() @{ <div ui-open={o} ui-closed={!o} onDismiss={() => focusBackToOpener()} /> }
 export function ModalContent() @{ <div role={alert ? 'alertdialog' : 'dialog'} aria-modal="true" aria-labelledby={t} aria-describedby={d} /> }`);
 	await writeFile(join(dir, 'src', 'modal', 'modal.browser.ts'), `press('Escape'); press('Home');`);
-	await writeFile(join(dir, 'src', 'tabs', 'tabs.tsrx'), `const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+	await writeFile(join(dir, 'src', 'tabs', 'tabs.tsui'), `const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
 export function TabsTrigger() @{ <button role="tab" aria-selected={s} ui-selected={s} /> }
 export function TabsList() @{ <div role="tablist" /> }
 export function TabsContent() @{ <div role="tabpanel" /> }`);

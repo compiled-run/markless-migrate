@@ -56,7 +56,7 @@ its test suite as downloads; those pass, listed as allowed, while a page that lo
 `convert` writes the Markless app from the old site instead of leaving every page to the agent. Each HTML
 route is loaded the way `check` loads it, but with motion allowed (`prefers-reduced-motion: no-preference`, as
 most visitors browse; every capture convert takes of the old site runs that way, through `captureEnv`), and the
-document a visitor's browser ends up with becomes the page's `.tsrx`. When the page's scripts ask for the motion
+document a visitor's browser ends up with becomes the page's `.tsui`. When the page's scripts ask for the motion
 preference (`matchMedia('(prefers-reduced-motion: ...)')`), the same document under reduced motion is recorded beside
 it in the capture (`reducedMotion`), so what differs for those visitors is on record, and the port is never written
 from it; a page that never asks shows them the same document and is captured once: the old framework's runtime is left out (its scripts, its server state and streaming scripts, its
@@ -546,9 +546,9 @@ The app's `README.md` is the old one (`--source`) with three things changed, edi
 every other byte stays as written: a sentence or a stack list naming the old framework names Markless instead
 (`create-next-app` becomes `create-markless`); each command in a shell block or inline code runs the new app's
 script for the same job (`npm start` becomes `npm run preview`, `lint` becomes `check`), and a line for a script
-the new app has no counterpart for is dropped; and an "Editor setup" section names the TSRX Syntax extension
-(`TSRX.tsrx-vscode-plugin`, on the VS Code Marketplace and Open VSX), plus the Markless TypeScript plugin when
-the app's `tsconfig.json` does not load it. Deploy notes are left alone. Without an old README it writes a short
+the new app has no counterpart for is dropped; and an "Editor setup" section names the TSUI extension
+(`compiled.tsui`) and TypeScript (Native Preview) for VS Code, plus the `contentMappers` line when the app's
+`tsconfig.json` does not have it. Deploy notes are left alone. Without an old README it writes a short
 one with the same sections. Once someone edits the README convert wrote, convert leaves it alone
 (`.migrate/convert/readme.json` holds the hash of what it wrote).
 

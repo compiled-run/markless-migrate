@@ -620,9 +620,9 @@ jobs:
           set -uo pipefail
           cd "$APP"
           mkdir -p .migrate/cache/old .migrate/slow-network
-          # Wherever the preset put it: .vercel/output/.markless/static/, or under .output/ for node-server and cloudflare-module.
-          closures=$({ find "$RUNNER_TEMP/new" "$GITHUB_WORKSPACE/$APP/.vercel/output" "$GITHUB_WORKSPACE/$APP/.output" -path '*/.markless/*/interaction-closures.json' 2>/dev/null || true; } | head -n 1)
-          [ -z "$REUSE" ] || REUSE="$REUSE --closures ${closures:-$RUNNER_TEMP/new/.vercel/output/.markless/static/interaction-closures.json}"
+          # Beside the preset's public files: .vercel/output/markless/build/ or .output/markless/build/; under .markless/ in a build before Markless 0.18.
+          closures=$({ find "$RUNNER_TEMP/new" "$GITHUB_WORKSPACE/$APP/.vercel/output" "$GITHUB_WORKSPACE/$APP/.output" \( -path '*/markless/build/interaction-closures.json' -o -path '*/.markless/*/interaction-closures.json' \) 2>/dev/null || true; } | head -n 1)
+          [ -z "$REUSE" ] || REUSE="$REUSE --closures ${closures:-$RUNNER_TEMP/new/.vercel/output/markless/build/interaction-closures.json}"
           # A part of a sliced route holds that route alone, so the job's own limit, not a route's --timeout, bounds it.
           if [ -n "${SLICES:-}" ]; then REUSE=""; TIMEOUT="$SLICE_TIMEOUT"; SLICES="$SLICES --slice-dir $RUNNER_TEMP/slice"; fi
           # A kept result is Chromium's check of its route: an engine's own pass checks every route it is dealt.
