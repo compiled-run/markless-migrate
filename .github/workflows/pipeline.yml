@@ -1224,6 +1224,8 @@ jobs:
       max_parallel: ${{ inputs.check-max-parallel }}
       dataset: ${{ inputs.check-dataset || 'true' }}
       priority: ${{ inputs.priority }}
+      # The default targets are the four routes of the subset.
+      short: ${{ !inputs.targets }}
 
   deploy:
     needs: [build, check]
