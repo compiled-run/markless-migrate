@@ -2,8 +2,8 @@ import { element, state } from '@markless/core';
 import { onVisitor, signOut } from '../lib/api.ts';
 import { openPanel } from '../lib/panel.ts';
 import { ghostButton, panelClass } from '../lib/ui.ts';
-import { visitor } from '../lib/visitor.tsrx';
-import { LoginForm } from './login-form.tsrx';
+import { visitor } from '../lib/visitor.tsui';
+import { LoginForm } from './login-form.tsui';
 
 /**
  * The top right corner: "Log in" or the visitor's name, and the panel under it, which is outside the underlined corner.
@@ -26,14 +26,24 @@ export function Account() @{
 				aria-haspopup="dialog"
 				aria-expanded={panel === 'open' ? 'true' : 'false'}
 				data-state={panel === 'open' ? 'open' : 'closed'}
-				onClick={() => (panel = panel === 'open' ? 'closed' : me.status === 'unknown' ? 'gone' : 'open')}
+				onClick={() =>
+					(panel =
+						panel === 'open' ? 'closed' : me.status === 'unknown' ? 'gone' : 'open')
+				}
 			>
 				<span class="min-h-[20px]">{me.status === 'guest' ? 'Log in ' : me.name}</span>
-				<svg viewBox="0 0 10 6" class="h-[6px] w-[10px]"><polygon points="0,0 5,6 10,0"></polygon></svg>
+				<svg viewBox="0 0 10 6" class="h-[6px] w-[10px]">
+					<polygon points="0,0 5,6 10,0"></polygon>
+				</svg>
 			</button>
 		</div>
 		@if (panel !== 'gone' && me.status === 'member') {
-			<div class="fixed left-0 top-0 z-50 font-[Arial,sans-serif]" attach={(wrapper) => openPanel(wrapper, trigger, () => (panel = 'closed'))}>
+			<div
+				class="fixed left-0 top-0 z-50 font-[Arial,sans-serif]"
+				attach={(wrapper) =>
+					openPanel(wrapper, trigger, () => (panel = 'closed'))
+				}
+			>
 				<div
 					role="dialog"
 					data-side="bottom"
@@ -53,12 +63,19 @@ export function Account() @{
 							panel = 'gone';
 						}}
 					>
-						<button type="submit" class={ghostButton}>Sign Out</button>
+						<button type="submit" class={ghostButton}>
+							Sign Out
+						</button>
 					</form>
 				</div>
 			</div>
 		} @else if (panel !== 'gone') {
-			<div class="fixed left-0 top-0 z-50 font-[Arial,sans-serif]" attach={(wrapper) => openPanel(wrapper, trigger, () => (panel = 'closed'))}>
+			<div
+				class="fixed left-0 top-0 z-50 font-[Arial,sans-serif]"
+				attach={(wrapper) =>
+					openPanel(wrapper, trigger, () => (panel = 'closed'))
+				}
+			>
 				<div
 					role="dialog"
 					data-side="bottom"

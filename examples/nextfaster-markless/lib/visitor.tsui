@@ -7,7 +7,11 @@ import type { Visitor } from './api.ts';
  */
 export const visitor = shared(
 	() => {
-		const box = state({ status: 'unknown' as 'unknown' | 'guest' | 'member', name: '', count: 0 });
+		const box = state({
+			status: 'unknown' as 'unknown' | 'guest' | 'member',
+			name: '',
+			count: 0,
+		});
 		return {
 			...box,
 			learn(now: Visitor) {

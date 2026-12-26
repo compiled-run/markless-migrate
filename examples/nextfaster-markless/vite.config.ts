@@ -28,7 +28,7 @@ export default defineConfig({
 		experimental: { asyncContext: true },
 		// The shop has over 100,000 pages: the cache keeps the 500 last asked for, not all of them.
 		storage: { cache: { driver: 'lru-cache', max: 500 } },
-		// Pages every visitor shares. What is a visitor's own (cart count, name) is never in them: see lib/visitor.tsrx.
+		// Pages every visitor shares. What is a visitor's own (cart count, name) is never in them: see lib/visitor.tsui.
 		routeRules: {
 			'/': shared,
 			'/products/**': shared,
@@ -44,6 +44,6 @@ export default defineConfig({
 		tabWidth: 4,
 		printWidth: 100,
 		singleQuote: true,
-		ignorePatterns: ['**/*.tsrx', 'pnpm-workspace.yaml'],
+		ignorePatterns: ['pnpm-workspace.yaml'],
 	},
 });
