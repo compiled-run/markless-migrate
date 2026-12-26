@@ -2,9 +2,9 @@
 import { mount } from '../lib/parts/registries/e3b0c44298fc.ts';
 import { behave, listen } from '../lib/parts/registries/1a717e5ee1c0.ts';
 import type { PageProps } from '@markless/router';
-import Div04b6188b from '../components/converted/div-04b6188b.tsrx';
-import DivC05b853e from '../components/converted/div-c05b853e.tsrx';
-import BodyAfter from '../components/converted/body-after.tsrx';
+import Div04b6188b from '../components/converted/div-04b6188b.tsui';
+import DivC05b853e from '../components/converted/div-c05b853e.tsui';
+import BodyAfter from '../components/converted/body-after.tsui';
 const PAGE_SHOWN = true;
 
 export default function Page(_props: PageProps) @{
