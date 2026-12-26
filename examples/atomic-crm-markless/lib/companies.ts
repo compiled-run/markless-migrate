@@ -32,7 +32,7 @@ export async function companiesPage(search: string, meId: number) {
 	]);
 	const ids = page.data.map((c) => c.id);
 	// ReferenceManyField contacts by company_id for each card (25 a company, ra-core's default order id DESC)
-	const contacts = ids.length ? await getList('contacts', { filter: { 'company_id@in': `(${ids.join(',')})` }, sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage: 10000 } }) : { data: [] as Row[], total: 0 };
+	const contacts = ids.length ? await getList('contacts', { filter: { 'company_id@in': `(${ids.join(',')})` }, sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage: 10000 }, select: ['id', 'company_id', 'first_name', 'last_name', 'avatar'] }) : { data: [] as Row[], total: 0 };
 	const byCompany = new Map<number, Row[]>();
 	for (const c of contacts.data) byCompany.set(c.company_id, [...(byCompany.get(c.company_id) ?? []), c]);
 	const cards: CompanyCardView[] = page.data.map((c: Row) => {

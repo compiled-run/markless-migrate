@@ -1,17 +1,17 @@
 // /companies: acrm/companies/CompanyList.tsx (desktop): sort, import, export and "New Company"; the filters
 // (CompanyListFilter.tsx: name search, size, sector, account manager); the cards (GridList.tsx, CompanyCard.tsx:
 // logo, name, sector, up to three contacts' avatars and "+n", deals); the pagination (10, 25, 50, 100 a page).
-// The list follows its address: a filter, a sort or a page navigates, and the server renders the cards.
+// The list follows its address: a filter, a sort or a page navigates, and the page asks for the cards of the new one.
+// A card is markup only (its avatars as components/avatar.tsrx draws them): the browser then builds it from a template; with
+// components in it, each card and each avatar is rendered by itself.
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { InBrowser } from '../../components/in-browser.tsrx';
-import { Avatar } from '../../components/avatar.tsrx';
 import { ArrowUpDownIcon } from '../../components/icons/arrow-up-down.tsrx';
 import { BuildingIcon } from '../../components/icons/building.tsrx';
 import { CircleXIcon } from '../../components/icons/circle-x.tsrx';
 import { ChevronDownIcon } from '../../components/icons/chevron-down.tsrx';
 import { DownloadIcon } from '../../components/icons/download.tsrx';
-import { HandshakeIcon } from '../../components/icons/handshake.tsrx';
 import { PlusIcon } from '../../components/icons/plus.tsrx';
 import { TruckIcon } from '../../components/icons/truck.tsrx';
 import { UsersIcon } from '../../components/icons/users.tsrx';
@@ -22,7 +22,7 @@ import { placePopup } from '../../lib/behaviors.ts';
 import { COMPANY_DEFAULTS } from '../../lib/companies.ts';
 import { exportList } from '../../lib/export.ts';
 import { goTo, readParams, searchNow, toggled } from '../../lib/list-params.ts';
-import { button, card, menu } from '../../lib/ui.ts';
+import { avatar, avatarFallback, avatarImage, button, card, menu } from '../../lib/ui.ts';
 import { ListEmpty } from '../../components/list-empty.tsrx';
 import { companies } from '../../server/pages.ts';
 
@@ -133,7 +133,10 @@ export default function Companies({ url }: PageProps) @{
 								<a class="no-underline" href={`/companies/${c.id}/show`}>
 									<div data-slot="card" data-size="default" class={CARD}>
 										<div class="flex flex-col items-center gap-1">
-											<Avatar src={c.logo} logoOf={c.name} first={c.initial} cls="w-10 h-10" fallbackCls="text-sm" />
+											<span data-slot="avatar" data-size="default" class={avatar('w-10 h-10')}>
+												<img hidden alt={c.name} data-slot="avatar-image" class={avatarImage('object-contain')} src={c.logo || undefined} />
+												<span data-slot="avatar-fallback" class={avatarFallback(c.initial, 'text-sm')}>{c.initial}</span>
+											</span>
 											<div class="text-center mt-1">
 												<h6 class="text-sm font-medium">{c.name}</h6>
 												<p class="text-xs text-muted-foreground">{c.sector}</p>
@@ -143,7 +146,10 @@ export default function Companies({ url }: PageProps) @{
 											<div class="flex items-center">
 												<div class={GROUP} hidden={!c.contacts.length}>
 													@for (const p of c.contacts; key p.id) {
-														<Avatar src={p.avatar} first={p.first} second={p.last} cls="w-[25px] h-[25px]" fallbackCls="text-[10px]" title={p.title} />
+														<span data-slot="avatar" data-size="default" class={avatar('w-[25px] h-[25px]')} title={p.title}>
+															<img hidden alt="" data-slot="avatar-image" class={avatarImage()} src={p.avatar || undefined} />
+															<span data-slot="avatar-fallback" class={avatarFallback(p.first + p.last, 'text-[10px]')}>{p.first}{p.last}</span>
+														</span>
 													}
 													@if (c.more) {
 														<span class="relative flex size-8 shrink-0 overflow-hidden rounded-full w-[25px] h-[25px]" data-slot="avatar">
@@ -153,7 +159,7 @@ export default function Companies({ url }: PageProps) @{
 												</div>
 											</div>
 											<div class="flex items-center ml-2 gap-0.5" hidden={!c.hasDeals}>
-												<HandshakeIcon cls="w-4 h-4 text-muted-foreground" />
+												<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-handshake w-4 h-4 text-muted-foreground" aria-hidden="true"><path d="m11 17 2 2a1 1 0 1 0 3-3" /><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4" /><path d="m21 3 1 11h-2" /><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3" /><path d="M3 4h8" /></svg>
 												<span class="text-sm font-medium">{c.deals}</span>
 												<span class="text-xs text-muted-foreground">{c.dealsLabel}</span>
 											</div>

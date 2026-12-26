@@ -16,6 +16,8 @@ export interface ListParams {
 	readonly filter?: Filter;
 	readonly sort?: Sort;
 	readonly pagination?: { readonly page: number; readonly perPage: number };
+	/** Only these columns; without it a row is read whole. */
+	readonly select?: readonly string[];
 }
 export interface ListResult<T = Row> {
 	readonly data: T[];
@@ -83,6 +85,7 @@ export function listQuery(params: ListParams): string {
 	for (const [k, v] of filterParams(params.filter ?? {})) q.append(k, v);
 	const order = orderOf(params.sort);
 	if (order) q.set('order', order);
+	if (params.select) q.set('select', params.select.join(','));
 	return q.toString();
 }
 
