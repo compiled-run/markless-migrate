@@ -1,6 +1,6 @@
 import { element, state } from '@markless/core';
-import SiteFooter from '../../../components/site-footer.tsrx';
-import SiteHeader from '../../../components/site-header.tsrx';
+import SiteFooter from '../../../components/site-footer.tsui';
+import SiteHeader from '../../../components/site-header.tsui';
 import { runClassTools } from '../../../lib/class-tools.ts';
 
 // Ported by hand from htmx.org's demo page (www/content/examples/animations.md): what htmx, class-tools and the page's

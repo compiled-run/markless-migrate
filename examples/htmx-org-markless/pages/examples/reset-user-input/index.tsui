@@ -1,6 +1,6 @@
 import { computed, element, state } from '@markless/core';
-import SiteFooter from '../../../components/site-footer.tsrx';
-import SiteHeader from '../../../components/site-header.tsrx';
+import SiteFooter from '../../../components/site-footer.tsui';
+import SiteHeader from '../../../components/site-header.tsui';
 import { INITIAL_CODE, postNote, type Entry } from '../../../components/reset-user-input.ts';
 
 export default function ResetUserInput() @{

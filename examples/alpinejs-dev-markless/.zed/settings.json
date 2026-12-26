@@ -2,7 +2,7 @@
   "$schema": "zed://schemas/settings",
   "modeline_lines": 5,
   "file_types": {
-    "TSX": ["tsrx", "**/*.tsrx"]
+    "TSX": ["tsui", "**/*.tsui"]
   },
   "lsp": {
     "vtsls": {

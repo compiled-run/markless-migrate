@@ -1,6 +1,6 @@
 import { computed } from '@markless/core';
-import Footer from '../components/footer.tsrx';
-import Header from '../components/header.tsrx';
+import Footer from '../components/footer.tsui';
+import Header from '../components/header.tsui';
 import { loadSession, signedOut } from '../lib/session.ts';
 
 function Content() @{

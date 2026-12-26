@@ -1,5 +1,5 @@
-import { TableRowSkeleton } from './TableRowSkeleton.tsrx';
-import { InvoicesMobileSkeleton } from './InvoicesMobileSkeleton.tsrx';
+import { TableRowSkeleton } from './TableRowSkeleton.tsui';
+import { InvoicesMobileSkeleton } from './InvoicesMobileSkeleton.tsui';
 
 export function InvoicesTableSkeleton() @{
 <div class="mt-6 flow-root">

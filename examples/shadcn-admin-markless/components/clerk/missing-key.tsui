@@ -1,5 +1,5 @@
 // The old /clerk routes without a publishable key (routes/clerk/route.tsx MissingClerkPubKey), which is what the deployed old app shows.
-import { Shell } from '../layout/shell.tsrx';
+import { Shell } from '../layout/shell.tsui';
 
 const CODE = 'bg-foreground/10 rounded-sm py-0.5 px-1 text-xs text-foreground font-bold';
 const ALERT = 'relative w-full rounded-lg border px-4 py-3 text-sm grid has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] grid-cols-[0_1fr] has-[>svg]:gap-x-3 gap-y-0.5 items-start [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current bg-card text-card-foreground';

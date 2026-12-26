@@ -1,4 +1,4 @@
-import { StandaloneError } from '../components/errors/standalone.tsrx';
+import { StandaloneError } from '../components/errors/standalone.tsui';
 
 export default function Error503() @{
 	<StandaloneError code="503" />

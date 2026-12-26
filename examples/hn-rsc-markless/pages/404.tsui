@@ -1,7 +1,7 @@
 import type { PageProps } from '@markless/router';
-import Footer from '../components/footer.tsrx';
-import Layout from '../components/layout.tsrx';
-import ServerInfo from '../components/server-info.tsrx';
+import Footer from '../components/footer.tsui';
+import Layout from '../components/layout.tsui';
+import ServerInfo from '../components/server-info.tsui';
 
 export default function NotFound({ http }: PageProps) @{
 	http.response.headers.set('cache-control', 'private, no-cache, no-store, max-age=0, must-revalidate');

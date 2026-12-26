@@ -1,6 +1,6 @@
 import { state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { Shell } from '../components/shell.tsrx';
+import { Shell } from '../components/shell.tsui';
 import { bindRequest } from '../lib/request.ts';
 import { here, onServer, storedSandbox } from '../lib/where.ts';
 

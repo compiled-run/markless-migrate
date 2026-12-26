@@ -1,5 +1,5 @@
 import { computed } from '@markless/core';
-import Bump, { counter } from '../components/version.tsrx';
+import Bump, { counter } from '../components/version.tsui';
 
 const load = async (v: number) => ({ text: `loaded ${v}` });
 

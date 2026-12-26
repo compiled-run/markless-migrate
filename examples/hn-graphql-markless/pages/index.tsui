@@ -1,10 +1,10 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import LoadingSpinner from '../components/loading-spinner.tsrx';
-import Footer from '../components/footer.tsrx';
-import Header from '../components/header.tsrx';
+import LoadingSpinner from '../components/loading-spinner.tsui';
+import Footer from '../components/footer.tsui';
+import Header from '../components/header.tsui';
 import { loadSession, signedOut } from '../lib/session.ts';
-import NewsFeed from '../components/news-feed.tsrx';
+import NewsFeed from '../components/news-feed.tsui';
 import { loadFeed } from '../lib/feed.ts';
 
 export default function IndexPage({ url }: PageProps) @{

@@ -1,10 +1,10 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { Dashboard } from '../../components/dashboard.tsrx';
-import { Shell } from '../../components/shell.tsrx';
+import { Dashboard } from '../../components/dashboard.tsui';
+import { Shell } from '../../components/shell.tsui';
 import { bindRequest } from '../../lib/request.ts';
 import { here, onServer, storedSandbox } from '../../lib/where.ts';
-import { Spinner } from '../../components/spinner.tsrx';
+import { Spinner } from '../../components/spinner.tsui';
 import { fetchInvoices } from '../../lib/data.ts';
 
 export default function DashboardIndex({ url, http }: PageProps) @{

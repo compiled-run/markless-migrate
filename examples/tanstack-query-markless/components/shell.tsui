@@ -3,7 +3,7 @@ import { state } from '@markless/core';
 import { isActive, linkClass } from '../lib/active.ts';
 import type { SandboxKey } from '../lib/context.ts';
 import { here, onServer, storedSandbox } from '../lib/where.ts';
-import { Spinner } from './spinner.tsrx';
+import { Spinner } from './spinner.tsui';
 
 const NAV = [
 	['/', 'Home'],

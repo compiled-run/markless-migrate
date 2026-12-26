@@ -1,4 +1,4 @@
-import { GlobeAltIcon } from './icons/GlobeAltIcon.tsrx';
+import { GlobeAltIcon } from './icons/GlobeAltIcon.tsui';
 
 export default function AcmeLogo() @{
 	<div class="lusitana flex flex-row items-center leading-none text-white">

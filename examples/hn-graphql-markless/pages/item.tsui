@@ -1,9 +1,9 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import Footer from '../components/footer.tsrx';
-import Header from '../components/header.tsrx';
-import LoadingSpinner from '../components/loading-spinner.tsrx';
-import NewsItemWithComments from '../components/news-item-with-comments.tsrx';
+import Footer from '../components/footer.tsui';
+import Header from '../components/header.tsui';
+import LoadingSpinner from '../components/loading-spinner.tsui';
+import NewsItemWithComments from '../components/news-item-with-comments.tsui';
 import { loadItem } from '../lib/item.ts';
 import { loadSession, signedOut } from '../lib/session.ts';
 

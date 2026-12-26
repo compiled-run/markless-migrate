@@ -1,13 +1,13 @@
 import { computed, element, state } from '@markless/core';
 import { z } from 'zod';
-import { Logo } from '../components/logo.tsrx';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card.tsrx';
+import { Logo } from '../components/logo.tsui';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card.tsui';
 import { LABEL_CLASS } from '../components/ui/variants.ts';
 import { zodResolver } from '../lib/parity/hookform-resolvers/index.ts';
 import { accept, focusRange, normalizeRange, slotActive, slotChar, trackSelection } from '../lib/parity/input-otp/behaviour.ts';
 import { handleSubmit, revalidate, type FieldErrors } from '../lib/parity/react-hook-form/index.ts';
 import { DURATION, expired, message, type Toast } from '../lib/parity/sonner/index.ts';
-import { Toaster } from '../lib/parity/sonner/toaster.tsrx';
+import { Toaster } from '../lib/parity/sonner/toaster.tsui';
 import { sleep } from '../lib/utils.ts';
 
 const formSchema = z.object({

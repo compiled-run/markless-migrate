@@ -1,6 +1,6 @@
 import { computed, element, state } from '@markless/core';
-import SiteFooter from '../../../components/site-footer.tsrx';
-import SiteHeader from '../../../components/site-header.tsrx';
+import SiteFooter from '../../../components/site-footer.tsui';
+import SiteHeader from '../../../components/site-header.tsui';
 import { CLICKED_EVENT, clickedEntry, defineMyComponent, INITIAL_CODE, type ClickedDetail, type Entry } from '../../../components/web-components.ts';
 
 export default function WebComponents() @{

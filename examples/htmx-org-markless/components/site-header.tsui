@@ -1,5 +1,5 @@
 import { element, state } from '@markless/core';
-import { GitHubButton } from '../lib/embeds/github-button/github-button.tsrx';
+import { GitHubButton } from '../lib/embeds/github-button/github-button.tsui';
 
 /** `starFrame`: an example page, whose demo's fake XMLHttpRequest (sinon) sends buttons.js to its iframe fallback. */
 export default function SiteHeader({ starFrame = false }: { readonly starFrame?: boolean }) @{

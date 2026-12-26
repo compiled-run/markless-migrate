@@ -1,15 +1,15 @@
 import { computed, element, state } from '@markless/core';
 import { z } from 'zod';
-import { IconFacebook, IconGithub } from '../components/brand-icons.tsrx';
-import { Logo } from '../components/logo.tsrx';
-import { Button } from '../components/ui/button.tsrx';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card.tsrx';
+import { IconFacebook, IconGithub } from '../components/brand-icons.tsui';
+import { Logo } from '../components/logo.tsui';
+import { Button } from '../components/ui/button.tsui';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card.tsui';
 import { INPUT_CLASS, LABEL_CLASS } from '../components/ui/variants.ts';
 import { zodResolver } from '../lib/parity/hookform-resolvers/index.ts';
 import { firstError, handleSubmit, revalidate, type FieldErrors } from '../lib/parity/react-hook-form/index.ts';
 import { sleep } from '../lib/utils.ts';
 import { promiseLoading, promiseSuccess, type Toast } from '../lib/parity/sonner/index.ts';
-import { Toaster } from '../lib/parity/sonner/toaster.tsrx';
+import { Toaster } from '../lib/parity/sonner/toaster.tsui';
 
 const formSchema = z.object({
 	email: z.email({ error: (iss) => (iss.input === '' ? 'Please enter your email.' : undefined) }),

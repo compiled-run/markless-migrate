@@ -1,6 +1,6 @@
-import AcmeLogo from './acme-logo.tsrx';
-import NavLink from './nav-links.tsrx';
-import { PowerIcon } from './icons/PowerIcon.tsrx';
+import AcmeLogo from './acme-logo.tsui';
+import NavLink from './nav-links.tsui';
+import { PowerIcon } from './icons/PowerIcon.tsui';
 
 export default function SideNav({ pathname }: { readonly pathname: string }) @{
 	<div class="flex h-full flex-col px-3 py-4 md:px-2">

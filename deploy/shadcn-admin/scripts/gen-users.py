@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes examples/shadcn-admin-markless/pages/users.tsrx: the users page (features/users) with its table
+"""Writes examples/shadcn-admin-markless/pages/users.tsui: the users page (features/users) with its table
 unrolled into fixed slots. Classes come from the old app's rendered DOM; icons from the parity icon ports.
 Usage: python3 gen-users.py"""
 import os
@@ -12,7 +12,7 @@ PAGE_SLOTS = 7
 
 
 def icon(pack, name, klass):
-    src = open(os.path.join(APP, f'lib/parity/{pack}/components.tsrx')).read()
+    src = open(os.path.join(APP, f'lib/parity/{pack}/components.tsui')).read()
     m = re.search(r'export function ' + name + r'\(.*?\n\t(<svg.*?</svg>)\n', src, re.S)
     svg = m.group(1)
     base = re.search(r'export function ' + name + r'\(.*?computed\(\(\) => \(klass \? "([^"]*?) " \+ klass', src, re.S)
@@ -320,14 +320,14 @@ def main():
 // buttons are fixed slots (Markless 0.4.0 does not update an @for over a computed list), one UserRow per row.
 import {{ computed, state }} from '@markless/core';
 import type {{ PageProps }} from '@markless/router';
-import {{ Shell }} from '../components/layout/shell.tsrx';
+import {{ Shell }} from '../components/layout/shell.tsui';
 import {{ layoutPrefs }} from '../components/layout/prefs.ts';
-import {{ UserRow }} from '../components/users/user-row.tsrx';
+import {{ UserRow }} from '../components/users/user-row.tsui';
 import {{ chosenIn, filterIn, moveIn }} from '../lib/parity/cmdk/behaviour.ts';
-import {{ DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger, menus, PopoverContent, SelectItem }} from '../lib/parity/radix-ui-react-dropdown-menu/menu.tsrx';
+import {{ DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger, menus, PopoverContent, SelectItem }} from '../lib/parity/radix-ui-react-dropdown-menu/menu.tsui';
 import {{ DURATION, expired, message, promiseError, promiseLoading, promiseSuccess }} from '../lib/parity/sonner/index.ts';
-import {{ Toaster }} from '../lib/parity/sonner/toaster.tsrx';
-import {{ UsersActionDialog, UsersInviteDialog, usersDialogs }} from '../components/users/users-dialogs.tsrx';
+import {{ Toaster }} from '../lib/parity/sonner/toaster.tsui';
+import {{ UsersActionDialog, UsersInviteDialog, usersDialogs }} from '../components/users/users-dialogs.tsui';
 import {{ closeDialog, openDialog }} from '../lib/parity/radix-ui-react-dialog/behaviour.ts';
 import {{ closeConfirm, escapeClears, inviteForm, moveToolbarFocus, openConfirm, userForm }} from '../lib/users-behaviour.ts';
 import {{ announcementFor, countOf, field, deleteSummary, facet, fromSearch, hasValue, hiddenColumns, lastPage, pageAtSlot, pageField, pushSearch, rowSlot, tableModel, toggleAllOnPage, toggleRow, toggleValue, userAt }} from '../lib/parity/tanstack-react-table/users-table.ts';
@@ -646,9 +646,9 @@ export default function Users({{ url, http }}: PageProps) @{{
 	</Shell>
 }}
 """
-    with open(os.path.join(APP, 'pages/users.tsrx'), 'w') as f:
+    with open(os.path.join(APP, 'pages/users.tsui'), 'w') as f:
         f.write(out)
-    print('pages/users.tsrx', out.count('\n'), 'lines')
+    print('pages/users.tsui', out.count('\n'), 'lines')
 
 
 main()

@@ -1,4 +1,4 @@
-import BlankLayout from '../components/blank-layout.tsrx';
+import BlankLayout from '../components/blank-layout.tsui';
 
 export default function Page() @{
 	<BlankLayout>

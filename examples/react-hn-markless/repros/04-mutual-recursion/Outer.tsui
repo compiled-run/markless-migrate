@@ -1,5 +1,5 @@
 import { state } from '@markless/core';
-import Inner from './Inner.tsrx';
+import Inner from './Inner.tsui';
 
 export default function Outer({ depth }: { depth: number }) @{
 	let open = state(true);

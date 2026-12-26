@@ -1,6 +1,6 @@
 import { state } from '@markless/core';
-import SiteFooter from '../../../components/site-footer.tsrx';
-import SiteHeader from '../../../components/site-header.tsrx';
+import SiteFooter from '../../../components/site-footer.tsui';
+import SiteHeader from '../../../components/site-header.tsui';
 
 // Ported by hand from htmx.org's source (scripts/import-htmx-org.ts writes its head): the demo's hx-get, answered by
 // demo.js's sinon fake server after 80 ms and swapped inside a view transition, is Markless state here.

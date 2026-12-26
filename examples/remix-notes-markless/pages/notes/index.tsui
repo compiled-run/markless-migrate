@@ -1,5 +1,5 @@
 import type { PageProps } from '@markless/router';
-import NotesLayout from '../../components/notes-layout.tsrx';
+import NotesLayout from '../../components/notes-layout.tsui';
 
 export default function NoteIndexPage({ url }: PageProps) @{
 	<NotesLayout pathname={url.pathname}>

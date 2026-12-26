@@ -1,6 +1,6 @@
 import { element } from '@markless/core';
 import { bootProfile, profileClick } from '../lib/pages.ts';
-import Layout from './layout.tsrx';
+import Layout from './layout.tsui';
 
 export default function Profile({ pathname }: { pathname: string }) @{
 	const root = element<HTMLDivElement>();

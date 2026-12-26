@@ -1,9 +1,9 @@
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import Footer from '../../components/footer.tsrx';
-import Layout from '../../components/layout.tsrx';
-import ServerInfo from '../../components/server-info.tsrx';
-import Stories from '../../components/stories.tsrx';
+import Footer from '../../components/footer.tsui';
+import Layout from '../../components/layout.tsui';
+import ServerInfo from '../../components/server-info.tsui';
+import Stories from '../../components/stories.tsui';
 import { topStories } from '../../lib/hn.ts';
 
 export default function NewsPage({ params, http }: PageProps<{ page: string }>) @{

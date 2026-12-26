@@ -4,9 +4,9 @@
 // Its script sits beside <main>, not in it: a dialog's hideOthers keeps every script exposed, and the chain above it with it.
 import { computed, state } from '@markless/core';
 import { tabs } from '@markless/ui';
-import { Shell } from '../components/layout/shell.tsrx';
-import { TabPanel } from '../components/ui/tab-panel.tsrx';
-import { AnalyticsChart, OverviewChart } from '../lib/parity/recharts/charts.tsrx';
+import { Shell } from '../components/layout/shell.tsui';
+import { TabPanel } from '../components/ui/tab-panel.tsui';
+import { AnalyticsChart, OverviewChart } from '../lib/parity/recharts/charts.tsui';
 
 export default function Dashboard() @{
 	// Radix mounts a tab's content when it is first shown: the analytics bars carry their widths from then on.

@@ -1,4 +1,4 @@
-import Panel from '../components/panel.tsrx';
+import Panel from '../components/panel.tsui';
 
 export default function Home() @{
 	<div id="root">

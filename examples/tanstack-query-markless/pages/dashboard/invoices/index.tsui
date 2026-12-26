@@ -1,11 +1,11 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { Dashboard } from '../../../components/dashboard.tsrx';
-import { ErrorComponent } from '../../../components/error.tsrx';
-import { Shell } from '../../../components/shell.tsrx';
+import { Dashboard } from '../../../components/dashboard.tsui';
+import { ErrorComponent } from '../../../components/error.tsui';
+import { Shell } from '../../../components/shell.tsui';
 import { bindRequest } from '../../../lib/request.ts';
 import { here, onServer, storedSandbox } from '../../../lib/where.ts';
-import { Spinner } from '../../../components/spinner.tsrx';
+import { Spinner } from '../../../components/spinner.tsui';
 import { BOUNCE } from '../../../lib/classes.ts';
 import { fetchInvoices, postInvoice } from '../../../lib/data.ts';
 

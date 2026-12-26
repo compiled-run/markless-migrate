@@ -1,5 +1,5 @@
 import type { PageProps } from '@markless/router';
-import Fetched from './Fetched.tsrx';
+import Fetched from './Fetched.tsui';
 
 export default function Page({ url }: PageProps) @{
 	<main>

@@ -3,7 +3,7 @@
 // whose rows carry bound attributes makes every page load carry the page's whole client render code.
 import { computed } from '@markless/core';
 import { closeMenu, openMenu, toggleMenu } from '../../lib/parity/radix-ui-react-dropdown-menu/behaviour.ts';
-import { menus } from '../../lib/parity/radix-ui-react-dropdown-menu/menu.tsrx';
+import { menus } from '../../lib/parity/radix-ui-react-dropdown-menu/menu.tsui';
 import { hasValue, slotField, type RowView } from '../../lib/parity/tanstack-react-table/tasks-table.ts';
 import { trackTrigger } from '../../lib/tasks-behaviour.ts';
 import { btn, CHECKBOX, OUTLINE_BADGE, TD, TR } from '../../lib/tasks-ui.ts';

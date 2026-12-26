@@ -1,5 +1,5 @@
 import { state } from '@markless/core';
-import Outer from './Outer.tsrx';
+import Outer from './Outer.tsui';
 
 export default function Page() @{
 	let depth = state(2);

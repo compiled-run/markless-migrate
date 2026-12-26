@@ -1,5 +1,5 @@
 import { computed } from '@markless/core';
-import Child from './Child.tsrx';
+import Child from './Child.tsui';
 
 export default function Parent({ id }: { id: string }) @{
 	const item = computed(async () => ({ text: `item ${id}` }));

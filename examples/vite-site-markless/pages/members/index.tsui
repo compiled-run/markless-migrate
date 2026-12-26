@@ -1,6 +1,6 @@
 import type { PageProps } from '@markless/router';
-import Footer from '../../components/footer.tsrx';
-import Header from '../../components/header.tsrx';
+import Footer from '../../components/footer.tsui';
+import Header from '../../components/header.tsui';
 
 export default function Members({ http }: PageProps) @{
 	const name = http.locals.user?.name ?? 'guest';

@@ -12,11 +12,11 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuShortcut,
 	DropdownMenuTrigger,
-} from '../../lib/parity/radix-ui-react-dropdown-menu/menu.tsrx';
+} from '../../lib/parity/radix-ui-react-dropdown-menu/menu.tsui';
 import { applyTheme, rememberSidebar } from './shell-behaviour.ts';
 import { chosenCommand, closePalette, filterCommands, moveSelection, openPalette } from '../../lib/parity/cmdk/behaviour.ts';
 import type { Toast } from '../../lib/parity/sonner/index.ts';
-import { Toaster } from '../../lib/parity/sonner/toaster.tsrx';
+import { Toaster } from '../../lib/parity/sonner/toaster.tsui';
 
 export type ShellProps = {
 	/** The route the page is: its sidebar link is the active one, and it picks the header. */

@@ -1,4 +1,4 @@
-import Label from './Label.tsrx';
+import Label from './Label.tsui';
 
 export default function Page() @{
 	<main>

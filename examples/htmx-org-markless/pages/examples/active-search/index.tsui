@@ -1,6 +1,6 @@
 import { computed, element, state } from '@markless/core';
-import SiteFooter from '../../../components/site-footer.tsrx';
-import SiteHeader from '../../../components/site-header.tsrx';
+import SiteFooter from '../../../components/site-footer.tsui';
+import SiteHeader from '../../../components/site-header.tsui';
 import { afterTyping, INITIAL_CODE, LOADED, postSearch, type Contact, type Entry } from '../../../components/active-search.ts';
 
 export default function ActiveSearch() @{

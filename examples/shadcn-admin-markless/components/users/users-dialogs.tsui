@@ -1,9 +1,9 @@
 // The users page's add/edit and invite dialogs (features/users/components/users-action-dialog.tsx, users-invite-dialog.tsx).
 // Written by deploy/shadcn-admin/scripts/gen-users-dialogs.py from the old app's rendered DOM; the page opens them.
 import { computed, shared, state } from '@markless/core';
-import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from '../../lib/ports/radix-ui-react-dialog/dialog.tsrx';
+import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from '../../lib/ports/radix-ui-react-dialog/dialog.tsui';
 import { closeMenu, openMenu, toggleMenu } from '../../lib/parity/radix-ui-react-dropdown-menu/behaviour.ts';
-import { DropdownMenuContent, menus, SelectItem } from '../../lib/parity/radix-ui-react-dropdown-menu/menu.tsrx';
+import { DropdownMenuContent, menus, SelectItem } from '../../lib/parity/radix-ui-react-dropdown-menu/menu.tsui';
 import { DURATION, expired, message, type Toast } from '../../lib/parity/sonner/index.ts';
 import { errorOf, focusFirstError, focusOption, inviteFieldErrors, inviteForm, inviteFormErrors, roleLabel, submittedInvite, submittedUser, userFieldErrors, userForm, userFormErrors } from '../../lib/users-behaviour.ts';
 

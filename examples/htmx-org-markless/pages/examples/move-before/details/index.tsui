@@ -1,7 +1,7 @@
 // Ported by hand from htmx.org's move-before example (the importer writes its head): the video keeps playing when
 // components/move-before.ts swaps this page's content in, as htmx's hx-preserve kept it.
-import SiteFooter from '../../../../components/site-footer.tsrx';
-import SiteHeader from '../../../../components/site-header.tsrx';
+import SiteFooter from '../../../../components/site-footer.tsui';
+import SiteHeader from '../../../../components/site-header.tsui';
 
 export default function Page() @{
 	<div style="display: contents">

@@ -1,6 +1,6 @@
 import { computed, element, state } from '@markless/core';
-import SiteFooter from '../../../components/site-footer.tsrx';
-import SiteHeader from '../../../components/site-header.tsrx';
+import SiteFooter from '../../../components/site-footer.tsui';
+import SiteHeader from '../../../components/site-header.tsui';
 import { CONTACTS, editMarkup, editTemplate, INITIAL_CODE, pushEntry, responseHtml, rowMarkup, rowTemplate, showEntry, type Contact } from '../../../components/edit-row.ts';
 
 interface SweetAlert {

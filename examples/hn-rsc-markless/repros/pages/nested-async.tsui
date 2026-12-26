@@ -1,5 +1,5 @@
 import { computed } from '@markless/core';
-import AsyncItem from '../components/async-item.tsrx';
+import AsyncItem from '../components/async-item.tsui';
 import { slow } from '../lib/slow.ts';
 
 // Expected: "item 1" and "item 2". Actual: "loading 1" and "loading 2" forever, in the response and in the browser.

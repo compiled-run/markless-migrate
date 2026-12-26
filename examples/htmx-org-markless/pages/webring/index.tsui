@@ -1,6 +1,6 @@
 import { element, state } from '@markless/core';
-import SiteFooter from '../../components/site-footer.tsrx';
-import SiteHeader from '../../components/site-header.tsrx';
+import SiteFooter from '../../components/site-footer.tsui';
+import SiteHeader from '../../components/site-header.tsui';
 import { hide, queueLast, randomOther, ringLinks, show, step, transition, visit } from '../../components/webring.ts';
 
 // Ported by hand from htmx.org's page (www/content/webring.md): what its _hyperscript did is components/webring.ts, with

@@ -1,4 +1,4 @@
-import AsyncItem from '../components/async-item.tsrx';
+import AsyncItem from '../components/async-item.tsui';
 
 // Expected: the server streams "item 1" into the response. Actual: it sends "loading 1", ends the response, and the browser runs the recipe.
 export default function AsyncInChild() @{

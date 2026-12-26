@@ -4,11 +4,11 @@ import { toggleTheme } from './theme.ts';
 import { BASES, MENU_ACCENTS, RADII, STYLES, iconLibraries } from './create-registry.ts';
 import { findFont, isTranslucentMenuColor, presetCode, resetUpdate, shuffled, shuffledByKey, type CreateParams, type CreateUpdate } from './create-params.ts';
 import { commit, copyText, isDark, isMac, isMobile, hover, now, packageManager, redo, start, undo, unhover } from './create-runtime.ts';
-import { createState } from './create-state.tsrx';
+import { createState } from './create-state.tsui';
 import { START } from './create-runtime.ts';
-import { BasePicker, ColorPicker, FontPicker, IconLibraryPicker, MenuAccentPicker, MenuColorPicker, RadiusPicker, Separator, StylePicker } from './create-pickers.tsrx';
-import { BaseColorRow, GatedRow, InheritRow, MainMenu, MenuColorRow, MenuShell, RadioRow } from './create-menus.tsrx';
-import { ActionMenu, GetCodeDialog, OpenPresetDialog, OpenPresetDrawer, Palette, ResetDialog } from './create-dialogs.tsrx';
+import { BasePicker, ColorPicker, FontPicker, IconLibraryPicker, MenuAccentPicker, MenuColorPicker, RadiusPicker, Separator, StylePicker } from './create-pickers.tsui';
+import { BaseColorRow, GatedRow, InheritRow, MainMenu, MenuColorRow, MenuShell, RadioRow } from './create-menus.tsui';
+import { ActionMenu, GetCodeDialog, OpenPresetDialog, OpenPresetDrawer, Palette, ResetDialog } from './create-dialogs.tsui';
 import { ACTION_MENU, CARD, CARD_CONTENT, CARD_HEADER, COPY_PRESET, DESIGNER, DIALOG_DESCRIPTION, FIELD_GROUP, FOOTER, FOOTER_CODE, GET_CODE, GET_CODE_TRIGGER, LABEL, MENU_TRIGGER, OPEN_PRESET, OPEN_PRESET_TRIGGER, PILL, PREVIEW_WRAP, RESET, SEPARATOR, SHUFFLE, SWITCHER, afterCopy } from './create-ui.ts';
 
 const FOCUS_GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: -1px; position: fixed; top: 0px; left: 0px;';

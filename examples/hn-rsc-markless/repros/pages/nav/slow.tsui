@@ -1,5 +1,5 @@
 import { computed } from '@markless/core';
-import ToggleRow from '../../components/toggle-row.tsrx';
+import ToggleRow from '../../components/toggle-row.tsui';
 import { slow } from '../../lib/slow.ts';
 
 export default function NavSlow() @{

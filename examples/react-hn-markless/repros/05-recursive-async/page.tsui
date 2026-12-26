@@ -1,5 +1,5 @@
 import { state } from '@markless/core';
-import Node from './Node.tsrx';
+import Node from './Node.tsui';
 
 export default function Page() @{
 	let root = state(1);

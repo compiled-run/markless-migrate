@@ -1,5 +1,5 @@
 import { computed } from '@markless/core';
-import MarkerList from '../components/marker-list.tsrx';
+import MarkerList from '../components/marker-list.tsui';
 
 const load = async () => ({ rows: [{ id: 'a', text: 'payload-marker-one' }, { id: 'b', text: 'payload-marker-two' }] });
 

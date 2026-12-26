@@ -1,6 +1,6 @@
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import LoginForm from '../components/login-form.tsrx';
+import LoginForm from '../components/login-form.tsui';
 
 export default function LoginPage({ url }: PageProps) @{
 	const redirectTo = computed(() => new URLSearchParams(url.search).get('redirectTo') || '/notes');

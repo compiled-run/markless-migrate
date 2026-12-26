@@ -1,6 +1,6 @@
 import { computed, state } from '@markless/core';
-import SiteFooter from '../../../components/site-footer.tsrx';
-import SiteHeader from '../../../components/site-header.tsrx';
+import SiteFooter from '../../../components/site-footer.tsui';
+import SiteHeader from '../../../components/site-header.tsui';
 import { getModels, INITIAL_CODE, type Entry } from '../../../components/value-select.ts';
 
 export default function ValueSelect() @{

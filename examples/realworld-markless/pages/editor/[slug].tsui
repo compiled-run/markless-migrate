@@ -1,5 +1,5 @@
 import type { PageProps } from '@markless/router';
-import Editor from '../../components/editor.tsrx';
+import Editor from '../../components/editor.tsui';
 
 export default function EditArticle({ url }: PageProps<{ slug: string }>) @{
 	<Editor pathname={url.pathname} />

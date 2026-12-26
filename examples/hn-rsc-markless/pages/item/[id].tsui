@@ -1,12 +1,12 @@
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import CommentForm from '../../components/comment-form.tsrx';
-import Comment from '../../components/comment.tsrx';
-import Footer from '../../components/footer.tsrx';
-import Layout from '../../components/layout.tsrx';
-import ServerInfo from '../../components/server-info.tsrx';
-import Skeletons from '../../components/skeletons.tsrx';
-import Story from '../../components/story.tsrx';
+import CommentForm from '../../components/comment-form.tsui';
+import Comment from '../../components/comment.tsui';
+import Footer from '../../components/footer.tsui';
+import Layout from '../../components/layout.tsui';
+import ServerInfo from '../../components/server-info.tsui';
+import Skeletons from '../../components/skeletons.tsui';
+import Story from '../../components/story.tsui';
 import { itemWithComments } from '../../lib/hn.ts';
 
 // One boundary for the story and its comments: a @try nested in another never streams the outer one (repros/pages/nested-try.tsrx).

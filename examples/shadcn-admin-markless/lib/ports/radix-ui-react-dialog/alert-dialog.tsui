@@ -4,7 +4,7 @@
 // by one part, and a second definition in one module mints no ids for its handles.
 import { element, shared, state } from '@markless/core';
 import type { Children, PropsOf } from '@markless/core';
-import type { DialogRootProps } from './dialog.tsrx';
+import type { DialogRootProps } from './dialog.tsui';
 import { installDialog } from './engine.ts';
 
 export const alertDialogState = shared(

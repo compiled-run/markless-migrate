@@ -1,11 +1,11 @@
 import type { PageProps } from '@markless/router';
-import DashboardLayout from '../../components/dashboard-layout.tsrx';
-import { BanknotesIcon } from '../../components/icons/BanknotesIcon.tsrx';
-import { ClockIcon } from '../../components/icons/ClockIcon.tsrx';
-import { InboxIcon } from '../../components/icons/InboxIcon.tsrx';
-import { UserGroupIcon } from '../../components/icons/UserGroupIcon.tsrx';
-import { ArrowPathIcon } from '../../components/icons/ArrowPathIcon.tsrx';
-import { CalendarIcon } from '../../components/icons/CalendarIcon.tsrx';
+import DashboardLayout from '../../components/dashboard-layout.tsui';
+import { BanknotesIcon } from '../../components/icons/BanknotesIcon.tsui';
+import { ClockIcon } from '../../components/icons/ClockIcon.tsui';
+import { InboxIcon } from '../../components/icons/InboxIcon.tsui';
+import { UserGroupIcon } from '../../components/icons/UserGroupIcon.tsui';
+import { ArrowPathIcon } from '../../components/icons/ArrowPathIcon.tsui';
+import { CalendarIcon } from '../../components/icons/CalendarIcon.tsui';
 import snapshot from '../../server/overview.snapshot.json' with { type: 'json' };
 
 export default function Page({ url }: PageProps) @{

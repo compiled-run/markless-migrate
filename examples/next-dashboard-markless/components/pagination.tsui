@@ -1,5 +1,5 @@
-import { ArrowLeftIcon } from './icons/ArrowLeftIcon.tsrx';
-import { ArrowRightIcon } from './icons/ArrowRightIcon.tsrx';
+import { ArrowLeftIcon } from './icons/ArrowLeftIcon.tsui';
+import { ArrowRightIcon } from './icons/ArrowRightIcon.tsui';
 import type { PageItem } from '../lib/pagination.ts';
 
 type Arrow = { readonly className: string; readonly href: string | undefined };

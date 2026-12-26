@@ -1,6 +1,6 @@
 import { element } from '@markless/core';
 import { addTag, bootEditor, editorClick, publish } from '../lib/pages.ts';
-import Layout from './layout.tsrx';
+import Layout from './layout.tsui';
 
 export default function Editor({ pathname }: { pathname: string }) @{
 	const errors = element<HTMLElement>();

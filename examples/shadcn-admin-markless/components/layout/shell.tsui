@@ -13,16 +13,16 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuShortcut,
 	DropdownMenuTrigger,
-} from '../../lib/parity/radix-ui-react-dropdown-menu/menu.tsrx';
+} from '../../lib/parity/radix-ui-react-dropdown-menu/menu.tsui';
 import { applyDir, applyTheme, exitDone, focusDialogOf, rememberCollapsible, rememberSidebar, rememberVariant, resetDir, resetTheme, signOut } from './shell-behaviour.ts';
-import { shellPrefs, SkipToMain } from './shell-prefs.tsrx';
+import { shellPrefs, SkipToMain } from './shell-prefs.tsui';
 import { chosenCommand, filterCommands, moveSelection, resetPalette } from '../../lib/parity/cmdk/behaviour.ts';
 import { hideScrollbar, placeScrollThumb, showScrollbar } from '../../lib/parity/radix-ui-react-scroll-area/hover-scrollbar.ts';
-import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle, DialogTrigger } from '../../lib/ports/radix-ui-react-dialog/dialog.tsrx';
-import { AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogOverlay, AlertDialogPortal, AlertDialogRoot, AlertDialogTitle } from '../../lib/ports/radix-ui-react-dialog/alert-dialog.tsrx';
+import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle, DialogTrigger } from '../../lib/ports/radix-ui-react-dialog/dialog.tsui';
+import { AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogOverlay, AlertDialogPortal, AlertDialogRoot, AlertDialogTitle } from '../../lib/ports/radix-ui-react-dialog/alert-dialog.tsui';
 import { focusGroup, radioFocused, radioKeys } from '../../lib/parity/radix-ui-react-radio-group/behaviour.ts';
 import type { Toast } from '../../lib/parity/sonner/index.ts';
-import { Toaster } from '../../lib/parity/sonner/toaster.tsrx';
+import { Toaster } from '../../lib/parity/sonner/toaster.tsui';
 
 export type ShellProps = {
 	/** The route's pathname: its sidebar links show as active, and the collapsible holding it starts open. */

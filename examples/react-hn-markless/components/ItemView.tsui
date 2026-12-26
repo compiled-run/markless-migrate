@@ -5,7 +5,7 @@ import { followThread, markRead, type ThreadState } from '../lib/live.ts';
 import { showMarkup } from '../lib/markup.ts';
 import { collapseWithoutNew, highlightSince, shownTimes, toggled, type Flags, type Thread } from '../lib/thread.ts';
 import { itemHeader, pollRows, threadRows } from '../lib/views.ts';
-import CommentList from './CommentList.tsrx';
+import CommentList from './CommentList.tsui';
 
 export default function ItemView({ id, path }: { id: string; path: string }) @{
 	let rootId = state(Number(id));

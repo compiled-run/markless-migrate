@@ -1,6 +1,6 @@
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import JoinForm from '../components/join-form.tsrx';
+import JoinForm from '../components/join-form.tsui';
 
 export default function Join({ url }: PageProps) @{
 	const redirectTo = computed(() => new URLSearchParams(url.search).get('redirectTo') ?? undefined);

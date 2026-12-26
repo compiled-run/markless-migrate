@@ -1,6 +1,6 @@
 import type { PageProps } from '@markless/router';
 import { element, state } from '@markless/core';
-import SearchButton from '../components/search-button.tsrx';
+import SearchButton from '../components/search-button.tsui';
 import { showStep } from '../components/home-steps.ts';
 
 const STEP_ORDER = ['directives', 'magics', 'methods'];

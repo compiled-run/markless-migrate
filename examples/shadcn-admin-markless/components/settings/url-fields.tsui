@@ -5,7 +5,7 @@ import { computed } from '@markless/core';
 import { revalidate } from '../../lib/settings/validate.ts';
 import { shape, urlRowAt, withUrl } from '../../lib/settings/profile.ts';
 import { focusSoon } from '../../lib/settings/focus.ts';
-import { profileForm } from './profile-form.tsrx';
+import { profileForm } from './profile-form.tsui';
 
 export function UrlFields() @{
 	const f = profileForm();

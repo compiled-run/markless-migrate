@@ -1,7 +1,7 @@
-import InvoiceStatus from './status.tsrx';
-import { UpdateInvoice } from './invoice-buttons.tsrx';
+import InvoiceStatus from './status.tsui';
+import { UpdateInvoice } from './invoice-buttons.tsui';
 import { deleteInvoice } from '../lib/forms.ts';
-import { TrashIcon } from './icons/TrashIcon.tsrx';
+import { TrashIcon } from './icons/TrashIcon.tsui';
 
 type Row = { readonly id: string; readonly name: string; readonly email: string; readonly status: string; readonly amount: string; readonly date: string; readonly image: { readonly src: string; readonly srcset: string } };
 

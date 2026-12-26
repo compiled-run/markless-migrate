@@ -1,8 +1,8 @@
 import { computed, element, state } from '@markless/core';
-import { Shell } from '../components/layout/shell.tsrx';
-import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from '../lib/ports/radix-ui-react-dialog/dialog.tsrx';
+import { Shell } from '../components/layout/shell.tsui';
+import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from '../lib/ports/radix-ui-react-dialog/dialog.tsui';
 import { DURATION, expired, message, type Toast } from '../lib/parity/sonner/index.ts';
-import { Toaster } from '../lib/parity/sonner/toaster.tsrx';
+import { Toaster } from '../lib/parity/sonner/toaster.tsui';
 import { hideScrollbar, markActive, markChat, markChosen, placeThumb, showScrollbar } from '../lib/chats-dom.ts';
 import { chatList, chatUser, chosenUsers, commandOrder, commandUsers, conversation, firstOf, initials, moveActive, submitted, toggleChosen } from '../lib/chats.ts';
 

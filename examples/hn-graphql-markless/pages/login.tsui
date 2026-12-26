@@ -1,6 +1,6 @@
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import LoginView from '../components/login-view.tsrx';
+import LoginView from '../components/login-view.tsui';
 import { loadSession, signedOut } from '../lib/session.ts';
 
 export default function Page({ url }: PageProps) @{

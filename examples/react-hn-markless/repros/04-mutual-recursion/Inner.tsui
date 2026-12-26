@@ -1,5 +1,5 @@
 import { computed } from '@markless/core';
-import Outer from './Outer.tsrx';
+import Outer from './Outer.tsui';
 
 export default function Inner({ depth }: { depth: number }) @{
 	const deeper = computed(() => (depth > 0 ? [depth - 1] : []));

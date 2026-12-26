@@ -1,6 +1,6 @@
 import { state } from '@markless/core';
 import { copyCode, tabIndex } from './copy-code.ts';
-import RiveAnimation from './rive-animation.tsrx';
+import RiveAnimation from './rive-animation.tsui';
 import voidzeroLight from '../assets/logos/voidzero-light.svg';
 export default function Hero() @{
 	let active = state(0);

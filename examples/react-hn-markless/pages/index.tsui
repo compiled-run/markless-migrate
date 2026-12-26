@@ -1,6 +1,6 @@
 import type { PageProps } from '@markless/router';
-import App from '../components/App.tsrx';
-import Stories from '../components/Stories.tsrx';
+import App from '../components/App.tsui';
+import Stories from '../components/Stories.tsui';
 
 export default function Top({ url }: PageProps) @{
 	<App path={url.pathname} search={url.search}>

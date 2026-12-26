@@ -1,7 +1,7 @@
 import { state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { ErrorComponent } from '../../components/error.tsrx';
-import { Shell } from '../../components/shell.tsrx';
+import { ErrorComponent } from '../../components/error.tsui';
+import { Shell } from '../../components/shell.tsui';
 import { bindRequest } from '../../lib/request.ts';
 import { here, onServer, storedSandbox } from '../../lib/where.ts';
 import { parseSearch } from '../../lib/search.ts';

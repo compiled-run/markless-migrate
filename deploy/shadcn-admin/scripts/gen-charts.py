@@ -1,4 +1,4 @@
-# Writes lib/parity/recharts/charts.tsrx: the two charts the dashboard draws, as recharts renders them, with
+# Writes lib/parity/recharts/charts.tsui: the two charts the dashboard draws, as recharts renders them, with
 # every element in place on the server. public/parity/recharts.js only sets geometry and the y-axis labels:
 # Markless resumes by counting elements in document order, so a script that adds elements breaks it.
 import sys

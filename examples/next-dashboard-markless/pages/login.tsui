@@ -1,7 +1,7 @@
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import AcmeLogo from '../components/acme-logo.tsrx';
-import LoginForm from '../components/login-form.tsrx';
+import AcmeLogo from '../components/acme-logo.tsui';
+import LoginForm from '../components/login-form.tsui';
 
 export default function LoginPage({ url }: PageProps) @{
 	const callbackUrl = computed(() => new URLSearchParams(url.search).get('callbackUrl') || '/dashboard');

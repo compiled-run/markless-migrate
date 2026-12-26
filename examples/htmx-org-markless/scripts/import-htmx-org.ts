@@ -266,7 +266,7 @@ for (const route of routes) {
 	if (classes !== '' && classes !== 'wide-content') throw new Error(`${route}: custom_classes ${classes} has no footer variant`);
 	const internal = RESERVED.test(served) ? `/_${served.slice(1)}` : served;
 	if (internal !== served) renamed[served] = internal;
-	const file = route === '/404/' ? join(APP, 'pages', '404.tsrx') : join(APP, 'pages', internal, 'index.tsrx');
+	const file = route === '/404/' ? join(APP, 'pages', '404.tsui') : join(APP, 'pages', internal, 'index.tsui');
 	const up = relative(dirname(file), APP) || '.';
 	const indent = (text: string, tabs: string) => text.split('\n').map((line) => tabs + line).join('\n');
 	mkdirSync(dirname(file), { recursive: true });
@@ -274,8 +274,8 @@ for (const route of routes) {
 	writeFileSync(
 		file,
 		`${GENERATED}
-${handles.length ? `import { element } from '@markless/core';\n` : ''}import SiteFooter from '${up}/components/site-footer.tsrx';
-import SiteHeader from '${up}/components/site-header.tsrx';
+${handles.length ? `import { element } from '@markless/core';\n` : ''}import SiteFooter from '${up}/components/site-footer.tsui';
+import SiteHeader from '${up}/components/site-header.tsui';
 ${handles.length ? `import { runClassTools } from '${up}/lib/class-tools.ts';\n` : ''}${converted.copiesText ? `import { copyPrevious } from '${up}/lib/copy-text.ts';\n` : ''}${converted.filtersExtensions ? `import { clearExtensionFilter, filterExtensions } from '${up}/lib/extension-filter.ts';\n` : ''}
 export default function Page() @{
 ${handles.map((h) => `\tconst ${h} = element<HTMLElement>();\n`).join('')}	<div style="display: contents">

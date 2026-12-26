@@ -1,6 +1,6 @@
 import { computed, element, state } from '@markless/core';
-import SiteFooter from '../../../components/site-footer.tsrx';
-import SiteHeader from '../../../components/site-header.tsrx';
+import SiteFooter from '../../../components/site-footer.tsui';
+import SiteHeader from '../../../components/site-header.tsui';
 import { INITIAL_CODE, modalEntry, RESPONSE_DELAY, swapModal, type Entry } from '../../../components/modal-bootstrap.ts';
 
 export default function ModalBootstrap() @{

@@ -1,8 +1,8 @@
 // An error page outside the authenticated layout, as the old root route renders it, with the root's empty toaster.
 import { state } from '@markless/core';
 import type { Toast } from '../../lib/parity/sonner/index.ts';
-import { Toaster } from '../../lib/parity/sonner/toaster.tsrx';
-import { ForbiddenError, GeneralError, MaintenanceError, NotFoundError, UnauthorisedError } from './errors.tsrx';
+import { Toaster } from '../../lib/parity/sonner/toaster.tsui';
+import { ForbiddenError, GeneralError, MaintenanceError, NotFoundError, UnauthorisedError } from './errors.tsui';
 
 export function StandaloneError({ code }: { readonly code: '401' | '403' | '404' | '500' | '503' }) @{
 	let toasts = state<Toast[]>([]);

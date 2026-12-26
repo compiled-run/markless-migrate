@@ -1,4 +1,4 @@
-import { ClerkMissingKey } from '../../components/clerk/missing-key.tsrx';
+import { ClerkMissingKey } from '../../components/clerk/missing-key.tsui';
 
 export default function ClerkSignUp() @{
 	<ClerkMissingKey active="/clerk/sign-up" />

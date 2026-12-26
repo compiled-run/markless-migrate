@@ -1,9 +1,9 @@
 import { computed, state } from '@markless/core';
-import { Button } from './button.tsrx';
-import { CheckIcon } from './icons/CheckIcon.tsrx';
-import { ClockIcon } from './icons/ClockIcon.tsrx';
-import { CurrencyDollarIcon } from './icons/CurrencyDollarIcon.tsrx';
-import { UserCircleIcon } from './icons/UserCircleIcon.tsrx';
+import { Button } from './button.tsui';
+import { CheckIcon } from './icons/CheckIcon.tsui';
+import { ClockIcon } from './icons/ClockIcon.tsui';
+import { CurrencyDollarIcon } from './icons/CurrencyDollarIcon.tsui';
+import { UserCircleIcon } from './icons/UserCircleIcon.tsui';
 import { go, post } from '../lib/forms.ts';
 
 type Customer = { readonly id: string; readonly name: string };

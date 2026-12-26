@@ -1,11 +1,11 @@
 import { computed, state } from '@markless/core';
 import { cookieValue, fonts } from '../../lib/settings/data.ts';
 import { revalidate, submitForm } from '../../lib/settings/validate.ts';
-import { SettingsLayout } from '../../components/settings/settings-layout.tsrx';
+import { SettingsLayout } from '../../components/settings/settings-layout.tsui';
 import { setFont, setTheme } from '../../lib/settings/appearance.ts';
 import { nextRadio } from '../../lib/settings/radio.ts';
 import { DURATION, expired, message, type Toast } from '../../lib/parity/sonner/index.ts';
-import { Toaster } from '../../lib/parity/sonner/toaster.tsrx';
+import { Toaster } from '../../lib/parity/sonner/toaster.tsui';
 
 export default function SettingsAppearance() @{
 	// The server renders the providers' defaults for every visitor; the saved font and theme cookies are read in the

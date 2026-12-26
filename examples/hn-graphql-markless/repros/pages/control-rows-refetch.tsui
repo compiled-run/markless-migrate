@@ -1,5 +1,5 @@
 import { computed, state } from '@markless/core';
-import FeedRows from '../components/feed-rows.tsrx';
+import FeedRows from '../components/feed-rows.tsui';
 
 const load = async (v: number) => ({ empty: false, items: [{ id: 1, n: `one ${v}`, cls: v > 0 ? 'nosee' : ' ' }, { id: 2, n: `two ${v}`, cls: ' ' }] });
 

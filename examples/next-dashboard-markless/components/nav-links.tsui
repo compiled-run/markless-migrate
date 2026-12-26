@@ -1,6 +1,6 @@
-import { DocumentDuplicateIcon } from './icons/DocumentDuplicateIcon.tsrx';
-import { HomeIcon } from './icons/HomeIcon.tsrx';
-import { UserGroupIcon } from './icons/UserGroupIcon.tsrx';
+import { DocumentDuplicateIcon } from './icons/DocumentDuplicateIcon.tsui';
+import { HomeIcon } from './icons/HomeIcon.tsui';
+import { UserGroupIcon } from './icons/UserGroupIcon.tsui';
 
 const BASE = 'flex h-[48px] grow items-center justify-center gap-2 rounded-md bg-gray-50 p-3 text-sm font-medium hover:bg-sky-100 hover:text-blue-600 md:flex-none md:justify-start md:p-2 md:px-3';
 const linkClass = (pathname: string, href: string) => (pathname === href ? `${BASE} bg-sky-100 text-blue-600` : BASE);

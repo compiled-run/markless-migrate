@@ -1,6 +1,6 @@
 import { computed, element, state } from '@markless/core';
-import SiteFooter from '../../../components/site-footer.tsrx';
-import SiteHeader from '../../../components/site-header.tsrx';
+import SiteFooter from '../../../components/site-footer.tsui';
+import SiteHeader from '../../../components/site-header.tsui';
 import { FIRST_ITEMS, formItems, INITIAL_CODE, postEntry, type Entry } from '../../../components/sortable.ts';
 
 const SORTABLE = 'https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js';

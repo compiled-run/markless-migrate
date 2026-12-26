@@ -1,6 +1,6 @@
 import type { PageProps } from '@markless/router';
-import { Shell } from '../../components/layout/shell.tsrx';
-import { ForbiddenError, GeneralError, MaintenanceError, NotFoundError, UnauthorisedError } from '../../components/errors/errors.tsrx';
+import { Shell } from '../../components/layout/shell.tsui';
+import { ForbiddenError, GeneralError, MaintenanceError, NotFoundError, UnauthorisedError } from '../../components/errors/errors.tsui';
 
 export default function ErrorRoute({ params }: PageProps<{ readonly error: string }>) @{
 	const active = `/errors/${params.error}`;

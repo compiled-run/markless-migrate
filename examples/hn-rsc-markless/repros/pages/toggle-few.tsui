@@ -1,5 +1,5 @@
 import { computed } from '@markless/core';
-import TreeNode from '../components/tree-node.tsrx';
+import TreeNode from '../components/tree-node.tsui';
 import { tree } from '../lib/tree.ts';
 
 // The same tree component as recursive-payload, 7 nodes instead of 255: the first click's cost should not grow with the page.

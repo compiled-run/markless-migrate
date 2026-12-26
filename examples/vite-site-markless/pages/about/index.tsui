@@ -1,6 +1,6 @@
 import { state } from '@markless/core';
-import Footer from '../../components/footer.tsrx';
-import Header from '../../components/header.tsrx';
+import Footer from '../../components/footer.tsui';
+import Header from '../../components/header.tsui';
 
 export default function About() @{
 	let subscribed = state(false);

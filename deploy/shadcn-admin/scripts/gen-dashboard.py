@@ -1,9 +1,9 @@
-# Builds pages/index.tsrx (the dashboard) from the old app's rendered <main> and Analytics panel
+# Builds pages/index.tsui (the dashboard) from the old app's rendered <main> and Analytics panel
 # (captured with dom-to-tsrx.mjs), with tabs on @markless/ui and the charts left for the recharts port.
 import re, sys
 
-main = open('/tmp/p-main.tsrx').read().rstrip('\n')
-analytics = open('/tmp/p-analytics.tsrx').read().rstrip('\n')
+main = open('/tmp/p-main.tsui').read().rstrip('\n')
+analytics = open('/tmp/p-analytics.tsui').read().rstrip('\n')
 
 def drop_chart(text, key):
     # The chart's rendered SVG is replaced by an empty container the recharts port draws into.
@@ -50,8 +50,8 @@ page = '''// The dashboard (features/dashboard/index.tsx): cards, the overview a
 // Markup from the old app's rendered DOM (deploy/shadcn-admin/scripts/gen-dashboard.py); tabs on
 // @markless/ui tabs; the charts drawn by the recharts port (public/parity/recharts.js).
 import { tabs } from '@markless/ui';
-import { Shell } from '../components/layout/shell.tsrx';
-import { AnalyticsChart, OverviewChart } from '../lib/parity/recharts/charts.tsrx';
+import { Shell } from '../components/layout/shell.tsui';
+import { AnalyticsChart, OverviewChart } from '../lib/parity/recharts/charts.tsui';
 
 export default function Dashboard() @{
 	<Shell active="/">

@@ -1,5 +1,5 @@
 import type { Children } from '@markless/core';
-import Header from './header.tsrx';
+import Header from './header.tsui';
 
 // Footer and server info come with each page's data, so streamed content never pushes them down.
 export default function Layout({ children }: { readonly children?: Children }) @{

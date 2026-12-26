@@ -1,9 +1,9 @@
 import { computed, state } from '@markless/core';
 import { revalidate, submitForm } from '../../lib/settings/validate.ts';
-import { SettingsLayout } from '../../components/settings/settings-layout.tsrx';
+import { SettingsLayout } from '../../components/settings/settings-layout.tsui';
 import { nextRadio } from '../../lib/settings/radio.ts';
 import { DURATION, expired, message, type Toast } from '../../lib/parity/sonner/index.ts';
-import { Toaster } from '../../lib/parity/sonner/toaster.tsrx';
+import { Toaster } from '../../lib/parity/sonner/toaster.tsui';
 
 export default function SettingsNotifications() @{
 	let type = state('');

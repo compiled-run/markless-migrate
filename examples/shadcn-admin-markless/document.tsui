@@ -1,7 +1,7 @@
 import type { Children } from '@markless/core';
 import { Html } from '@markless/router';
 import stylesheet from './styles/index.css?url';
-import { LoadingBar } from './lib/parity/react-top-loading-bar/loading-bar.tsrx';
+import { LoadingBar } from './lib/parity/react-top-loading-bar/loading-bar.tsui';
 
 export default function Document({ children }: { readonly children?: Children }) @{
 	<Html>

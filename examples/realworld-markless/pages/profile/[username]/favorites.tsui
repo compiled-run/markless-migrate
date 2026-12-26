@@ -1,5 +1,5 @@
 import type { PageProps } from '@markless/router';
-import Profile from '../../../components/profile.tsrx';
+import Profile from '../../../components/profile.tsui';
 
 export default function ProfileFavorites({ url }: PageProps<{ username: string }>) @{
 	<Profile pathname={url.pathname} />

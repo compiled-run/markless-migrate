@@ -1,8 +1,8 @@
 import { state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import Footer from '../../components/footer.tsrx';
-import Forbidden from '../../components/forbidden.tsrx';
-import Header from '../../components/header.tsrx';
+import Footer from '../../components/footer.tsui';
+import Forbidden from '../../components/forbidden.tsui';
+import Header from '../../components/header.tsui';
 
 export default function Admin({ http }: PageProps) @{
 	const forbidden = http.locals.forbidden === true;

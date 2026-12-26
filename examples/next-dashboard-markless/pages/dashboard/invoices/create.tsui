@@ -1,9 +1,9 @@
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import DashboardLayout from '../../../components/dashboard-layout.tsrx';
-import Breadcrumbs from '../../../components/breadcrumbs.tsrx';
-import InvoiceForm from '../../../components/invoice-form.tsrx';
-import InvoicesError from '../../../components/invoices-error.tsrx';
+import DashboardLayout from '../../../components/dashboard-layout.tsui';
+import Breadcrumbs from '../../../components/breadcrumbs.tsui';
+import InvoiceForm from '../../../components/invoice-form.tsui';
+import InvoicesError from '../../../components/invoices-error.tsui';
 import { loadCreate } from '../../../lib/load.ts';
 
 export default function Page({ url }: PageProps) @{

@@ -1,4 +1,4 @@
-import { FaceFrownIcon } from './icons/FaceFrownIcon.tsrx';
+import { FaceFrownIcon } from './icons/FaceFrownIcon.tsui';
 
 export default function InvoiceNotFound() @{
 	<main class="flex h-full flex-col items-center justify-center gap-2">

@@ -1,9 +1,9 @@
 import { state } from '@markless/core';
-import { Button } from './button.tsrx';
-import { ArrowRightSolidIcon } from './icons/ArrowRightSolidIcon.tsrx';
-import { AtSymbolIcon } from './icons/AtSymbolIcon.tsrx';
-import { ExclamationCircleIcon } from './icons/ExclamationCircleIcon.tsrx';
-import { KeyIcon } from './icons/KeyIcon.tsrx';
+import { Button } from './button.tsui';
+import { ArrowRightSolidIcon } from './icons/ArrowRightSolidIcon.tsui';
+import { AtSymbolIcon } from './icons/AtSymbolIcon.tsui';
+import { ExclamationCircleIcon } from './icons/ExclamationCircleIcon.tsui';
+import { KeyIcon } from './icons/KeyIcon.tsui';
 import { go, post } from '../lib/forms.ts';
 
 export default function LoginForm({ callbackUrl }: { readonly callbackUrl: string }) @{

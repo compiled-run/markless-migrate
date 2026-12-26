@@ -1,6 +1,6 @@
 import { hide, pushLogin, upvote } from '../lib/feed.ts';
 import type { ItemView } from '../lib/item.ts';
-import { CommentText } from './rich-text.tsrx';
+import { CommentText } from './rich-text.tsui';
 
 export default function NewsItemWithComments({ view, onAnswered }: { view: ItemView; onAnswered: () => void }) @{
 	<tr>

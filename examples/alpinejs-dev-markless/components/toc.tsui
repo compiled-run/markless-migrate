@@ -1,4 +1,4 @@
-import Sponsor from './sponsor.tsrx';
+import Sponsor from './sponsor.tsui';
 import type { Heading } from '../site.ts';
 
 const INDENT = { 2: '', 3: ' ml-4', 4: ' ml-8' };

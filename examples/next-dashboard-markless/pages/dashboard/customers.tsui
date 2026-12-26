@@ -1,9 +1,9 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import DashboardLayout from '../../components/dashboard-layout.tsrx';
-import { MagnifyingGlassIcon } from '../../components/icons/MagnifyingGlassIcon.tsrx';
+import DashboardLayout from '../../components/dashboard-layout.tsui';
+import { MagnifyingGlassIcon } from '../../components/icons/MagnifyingGlassIcon.tsui';
 import { debounce } from '../../lib/forms.ts';
-import CustomersTable from '../../components/customers-table.tsrx';
+import CustomersTable from '../../components/customers-table.tsui';
 import { loadCustomers, loadQuery } from '../../lib/load.ts';
 import { nextSearch } from '../../lib/search.ts';
 

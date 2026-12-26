@@ -1,6 +1,6 @@
 import { computed, state } from '@markless/core';
-import SiteFooter from '../../../components/site-footer.tsrx';
-import SiteHeader from '../../../components/site-header.tsrx';
+import SiteFooter from '../../../components/site-footer.tsui';
+import SiteHeader from '../../../components/site-header.tsui';
 import { GRAPH_ENTRY, INITIAL_CODE, RESPONSE_DELAY, SETTLE_DELAY, type Entry } from '../../../components/lazy-load.ts';
 
 export default function LazyLoad() @{

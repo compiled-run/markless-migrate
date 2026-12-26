@@ -1,13 +1,13 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import DashboardLayout from '../../../components/dashboard-layout.tsrx';
-import { MagnifyingGlassIcon } from '../../../components/icons/MagnifyingGlassIcon.tsrx';
+import DashboardLayout from '../../../components/dashboard-layout.tsui';
+import { MagnifyingGlassIcon } from '../../../components/icons/MagnifyingGlassIcon.tsui';
 import { debounce } from '../../../lib/forms.ts';
-import InvoicesTable from '../../../components/invoices-table.tsrx';
-import Pagination from '../../../components/pagination.tsrx';
-import InvoicesError from '../../../components/invoices-error.tsrx';
-import { CreateInvoice } from '../../../components/invoice-buttons.tsrx';
-import { InvoicesTableSkeleton } from '../../../components/skeletons/InvoicesTableSkeleton.tsrx';
+import InvoicesTable from '../../../components/invoices-table.tsui';
+import Pagination from '../../../components/pagination.tsui';
+import InvoicesError from '../../../components/invoices-error.tsui';
+import { CreateInvoice } from '../../../components/invoice-buttons.tsui';
+import { InvoicesTableSkeleton } from '../../../components/skeletons/InvoicesTableSkeleton.tsui';
 import { loadInvoices, loadQuery } from '../../../lib/load.ts';
 import { nextSearch } from '../../../lib/search.ts';
 

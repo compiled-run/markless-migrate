@@ -1,6 +1,6 @@
 import { computed, state } from '@markless/core';
-import SiteFooter from '../../../components/site-footer.tsrx';
-import SiteHeader from '../../../components/site-header.tsrx';
+import SiteFooter from '../../../components/site-footer.tsui';
+import SiteHeader from '../../../components/site-header.tsui';
 import { CONTACTS, deleteEntry, INITIAL_CODE, type Entry } from '../../../components/delete-row.ts';
 
 export default function DeleteRow() @{

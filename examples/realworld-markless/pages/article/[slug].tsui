@@ -1,6 +1,6 @@
 import { element } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import Layout from '../../components/layout.tsrx';
+import Layout from '../../components/layout.tsui';
 import { articleClick, articleSubmit, bootArticle } from '../../lib/pages.ts';
 
 export default function ArticlePage({ url }: PageProps<{ slug: string }>) @{

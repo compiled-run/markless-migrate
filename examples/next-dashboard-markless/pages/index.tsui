@@ -1,5 +1,5 @@
-import AcmeLogo from '../components/acme-logo.tsrx';
-import { ArrowRightIcon } from '../components/icons/ArrowRightIcon.tsrx';
+import AcmeLogo from '../components/acme-logo.tsui';
+import { ArrowRightIcon } from '../components/icons/ArrowRightIcon.tsui';
 import { image } from '../lib/image.ts';
 
 const desktop = image('/hero-desktop.png', 1000);

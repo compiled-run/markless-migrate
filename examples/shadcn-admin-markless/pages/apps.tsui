@@ -1,8 +1,8 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { Shell } from '../components/layout/shell.tsrx';
-import { AppLogo } from '../components/apps/app-logo.tsrx';
-import { DropdownMenuContent, DropdownMenuTrigger, SelectItem } from '../lib/parity/radix-ui-react-dropdown-menu/menu.tsrx';
+import { Shell } from '../components/layout/shell.tsui';
+import { AppLogo } from '../components/apps/app-logo.tsui';
+import { DropdownMenuContent, DropdownMenuTrigger, SelectItem } from '../lib/parity/radix-ui-react-dropdown-menu/menu.tsui';
 import { connectClass, filteredApps, initialSearch, navigateSearch } from '../lib/apps.ts';
 
 export default function Apps({ url }: PageProps) @{

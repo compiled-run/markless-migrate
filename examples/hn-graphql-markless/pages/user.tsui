@@ -1,7 +1,7 @@
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import Header from '../components/header.tsrx';
-import { AboutCell } from '../components/rich-text.tsrx';
+import Header from '../components/header.tsui';
+import { AboutCell } from '../components/rich-text.tsui';
 import { loadUser } from '../lib/user.ts';
 
 export default function UserPage({ url }: PageProps) @{

@@ -6,7 +6,7 @@ import { followPermalink, type PermalinkState } from '../lib/live.ts';
 import { showMarkup } from '../lib/markup.ts';
 import { toggled, type Flags } from '../lib/thread.ts';
 import { permalink } from '../lib/views.ts';
-import CommentList from './CommentList.tsrx';
+import CommentList from './CommentList.tsui';
 
 export default function Permalinked({ id }: { id: string }) @{
 	let commentId = state(Number(id));

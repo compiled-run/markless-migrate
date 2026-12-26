@@ -1,6 +1,6 @@
 import { computed, element, state } from '@markless/core';
-import NavList from './nav-list.tsrx';
-import SearchButton from './search-button.tsrx';
+import NavList from './nav-list.tsui';
+import SearchButton from './search-button.tsui';
 import { openTrap, closeTrap, keepFocusInside } from './trap.ts';
 
 export default function DocsHeader({ pathname }: { readonly pathname: string }) @{

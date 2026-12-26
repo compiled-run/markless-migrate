@@ -1,6 +1,6 @@
-import { GitHubSponsorButton } from '../components/embeds/github-sponsor-button.tsrx';
-import SiteFooter from '../components/site-footer.tsrx';
-import SiteHeader from '../components/site-header.tsrx';
+import { GitHubSponsorButton } from '../components/embeds/github-sponsor-button.tsui';
+import SiteFooter from '../components/site-footer.tsui';
+import SiteHeader from '../components/site-header.tsui';
 
 export default function Home() @{
 	<div style="display: contents">

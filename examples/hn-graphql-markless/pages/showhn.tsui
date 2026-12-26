@@ -1,4 +1,4 @@
-import NoticeLayout from '../components/notice-layout.tsrx';
+import NoticeLayout from '../components/notice-layout.tsui';
 
 export default function Page() @{
 	<NoticeLayout>

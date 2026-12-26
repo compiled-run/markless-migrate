@@ -1,9 +1,9 @@
 // ResizablePanel.tsx and DetailPanel.tsx: the selected event's details beside or below the grid.
 import { computed, state } from '@markless/core';
 import type { Children } from '@markless/core';
-import CircularButton from './circular-button.tsrx';
-import DirectionBadge from './direction-badge.tsrx';
-import { X } from '../lib/parity/lucide-react/components.tsrx';
+import CircularButton from './circular-button.tsui';
+import DirectionBadge from './direction-badge.tsui';
+import { X } from '../lib/parity/lucide-react/components.tsui';
 import { formatTimestamp } from '../lib/parity/ag-grid-react/model.ts';
 import type { Row } from '../lib/parity/ag-grid-react/model.ts';
 

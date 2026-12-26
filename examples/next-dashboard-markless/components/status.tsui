@@ -1,5 +1,5 @@
-import { CheckIcon } from './icons/CheckIcon.tsrx';
-import { ClockIcon } from './icons/ClockIcon.tsrx';
+import { CheckIcon } from './icons/CheckIcon.tsui';
+import { ClockIcon } from './icons/ClockIcon.tsui';
 
 const classFor = (status: string) => `inline-flex items-center rounded-full px-2 py-1 text-xs${status === 'pending' ? ' bg-gray-100 text-gray-500' : ''}${status === 'paid' ? ' bg-green-500 text-white' : ''}`;
 

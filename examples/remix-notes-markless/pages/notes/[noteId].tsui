@@ -1,6 +1,6 @@
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import NotesLayout from '../../components/notes-layout.tsrx';
+import NotesLayout from '../../components/notes-layout.tsui';
 import { loadNote } from '../../lib/load.ts';
 
 export default function NoteDetailsPage({ url, params }: PageProps<{ noteId: string }>) @{

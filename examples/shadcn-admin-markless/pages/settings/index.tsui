@@ -1,13 +1,13 @@
 import { computed, state } from '@markless/core';
 import { prepare, revalidate, submitForm } from '../../lib/settings/validate.ts';
-import { SettingsLayout } from '../../components/settings/settings-layout.tsrx';
+import { SettingsLayout } from '../../components/settings/settings-layout.tsui';
 import { errorOf, firstInvalid, shape } from '../../lib/settings/profile.ts';
-import { profileForm } from '../../components/settings/profile-form.tsrx';
-import { UrlFields } from '../../components/settings/url-fields.tsrx';
-import { DropdownMenuContent, menus, SelectItem } from '../../lib/parity/radix-ui-react-dropdown-menu/menu.tsrx';
+import { profileForm } from '../../components/settings/profile-form.tsui';
+import { UrlFields } from '../../components/settings/url-fields.tsui';
+import { DropdownMenuContent, menus, SelectItem } from '../../lib/parity/radix-ui-react-dropdown-menu/menu.tsui';
 import { closeMenu, openMenu, toggleMenu } from '../../lib/parity/radix-ui-react-dropdown-menu/behaviour.ts';
 import { DURATION, expired, message, type Toast } from '../../lib/parity/sonner/index.ts';
-import { Toaster } from '../../lib/parity/sonner/toaster.tsrx';
+import { Toaster } from '../../lib/parity/sonner/toaster.tsui';
 
 export default function SettingsProfile() @{
 	const m = menus();

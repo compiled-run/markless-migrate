@@ -3,7 +3,7 @@
 // update an @for whose list comes from a function, nor add rows that carry bound attributes.
 import { computed, state } from '@markless/core';
 import { closeMenu, openMenu, toggleMenu } from '../../lib/parity/radix-ui-react-dropdown-menu/behaviour.ts';
-import { menus } from '../../lib/parity/radix-ui-react-dropdown-menu/menu.tsrx';
+import { menus } from '../../lib/parity/radix-ui-react-dropdown-menu/menu.tsui';
 import { field, type RowView } from '../../lib/parity/tanstack-react-table/users-table.ts';
 
 const CELL = 'p-2 align-middle whitespace-nowrap *:[[role=checkbox]]:translate-y-0.5 bg-background group-hover/row:bg-muted group-data-[state=selected]/row:bg-muted';

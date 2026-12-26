@@ -1,8 +1,8 @@
 import { state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import Footer from '../components/footer.tsrx';
-import Header from '../components/header.tsrx';
-import Menu from '../components/menu.tsrx';
+import Footer from '../components/footer.tsui';
+import Header from '../components/header.tsui';
+import Menu from '../components/menu.tsui';
 
 const TIPS = ['Pack a spare pair of socks.', 'Check the tide times before you set out.', 'Keep to the path near the cliff edge.', 'Bring cash for the café.'];
 const TRIP = '{"@context":"https://schema.org","@type":"TouristTrip","name":"Lighthouse Walks","url":"https://lighthouse.example/"}';

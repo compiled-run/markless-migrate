@@ -3,16 +3,16 @@
 // update sheet and the delete confirmations. Written by deploy/shadcn-admin/scripts/gen-tasks.py from tasks.template.tsrx.
 import { computed, element, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { Shell } from '../components/layout/shell.tsrx';
+import { Shell } from '../components/layout/shell.tsui';
 import { layoutPrefs } from '../components/layout/prefs.ts';
 import { chosenIn, filterIn, moveIn } from '../lib/parity/cmdk/behaviour.ts';
 import { closeDialog, openDialog } from '../lib/parity/radix-ui-react-dialog/behaviour.ts';
 import { closeMenu, openMenu, toggleMenu } from '../lib/parity/radix-ui-react-dropdown-menu/behaviour.ts';
-import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger, menus, PopoverContent, SelectItem } from '../lib/parity/radix-ui-react-dropdown-menu/menu.tsrx';
+import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger, menus, PopoverContent, SelectItem } from '../lib/parity/radix-ui-react-dropdown-menu/menu.tsui';
 import { revalidate } from '../lib/parity/react-hook-form/index.ts';
 import type { FieldErrors } from '../lib/parity/hookform-resolvers/index.ts';
 import { DURATION, expired, message, promiseLoading, promiseSuccess, type Toast } from '../lib/parity/sonner/index.ts';
-import { Toaster } from '../lib/parity/sonner/toaster.tsrx';
+import { Toaster } from '../lib/parity/sonner/toaster.tsui';
 import { announcementFor, countOf, fromSearch, hasValue, json, LABELS, list, pageAfterResize, pageCountFor, pushFilters, pushGlobalFilter, pushPagination, priorityFacets, selectedCount, selectionView, statusFacets, tablePages, tableRows, statusText, tableModel, taskAt, taskField, toggleAllOnPage, toggleValue } from '../lib/parity/tanstack-react-table/tasks-table.ts';
 import { clearFiles, CONFIRM_WORD, closeSub, fileDetails, filesIn, focusFirstError, importResolver, openSub, radioKey, subKey, taskFormResolver, trackTrigger, pageOf, toolbarOf, blurActive, selectPressed, radioValue, clearAnnouncementLater, keepPageFocus, type TaskForm } from '../lib/tasks-behaviour.ts';
 import { ALERT_CONTENT, ALERT_DESTRUCTIVE, badge, btn, CHECKBOX, COMMAND_GROUP, COMMAND_ITEM, DIALOG_CLOSE_X, DIALOG_CONTENT, FILE_INPUT, FORM_LABEL, INPUT, INPUT_BASE, LABEL, OUTLINE_BADGE, OVERLAY, RADIO, RADIO_ITEM, RADIO_LABEL, SELECT_TRIGGER, SEPARATOR_V, SHEET_CLOSE_X, SHEET_CONTENT, SUB_CONTENT, SUB_TRIGGER, TD, TH, TR } from '../lib/tasks-ui.ts';

@@ -1,4 +1,4 @@
-import RiveAnimation from './rive-animation.tsrx';
+import RiveAnimation from './rive-animation.tsui';
 import viteViteFeaturepanel2TerminalWebp from '../assets/vite/vite-featurepanel-2-terminal.webp';
 import viteViteFeaturepanel4Background640 from '../assets/vite/vite-featurepanel-4-background-640w.webp';
 import viteViteFeaturepanel4Background828 from '../assets/vite/vite-featurepanel-4-background-828w.webp';

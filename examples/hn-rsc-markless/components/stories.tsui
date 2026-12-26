@@ -1,5 +1,5 @@
 import type { StoryView } from '../lib/hn.ts';
-import Story from './story.tsrx';
+import Story from './story.tsui';
 
 export default function Stories({ offset, stories, more }: { readonly offset: number; readonly stories: readonly StoryView[]; readonly more: string }) @{
 	<div>

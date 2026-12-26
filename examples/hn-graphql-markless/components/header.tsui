@@ -1,7 +1,7 @@
 import { computed } from '@markless/core';
 import { Link } from '@markless/router';
 import type { Session } from '../lib/session.ts';
-import HeaderNav from './header-nav.tsrx';
+import HeaderNav from './header-nav.tsui';
 
 // The page reads the session: a @try inside a child component never gets its streamed answer (repros/child-try-never-streams).
 export default function Header({ session, currentUrl, isNavVisible, title }: { session: Session; currentUrl: string; isNavVisible: boolean; title: string }) @{

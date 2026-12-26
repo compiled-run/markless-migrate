@@ -1,6 +1,6 @@
 import { element } from '@markless/core';
 import { bootHome, listClick } from '../lib/pages.ts';
-import Layout from './layout.tsrx';
+import Layout from './layout.tsui';
 
 export default function Home({ pathname, search, tag }: { pathname: string; search: string; tag: string }) @{
 	const banner = element<HTMLDivElement>();

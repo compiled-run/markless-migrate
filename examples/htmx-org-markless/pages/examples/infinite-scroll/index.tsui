@@ -1,6 +1,6 @@
 import { computed, state } from '@markless/core';
-import SiteFooter from '../../../components/site-footer.tsrx';
-import SiteHeader from '../../../components/site-header.tsrx';
+import SiteFooter from '../../../components/site-footer.tsui';
+import SiteHeader from '../../../components/site-header.tsui';
 import { agents, FIRST_PAGE, initialCode, RESPONSE_DELAY, responseEntry, rowsTemplate, type Agent, type Entry } from '../../../components/infinite-scroll.ts';
 
 export default function InfiniteScroll() @{

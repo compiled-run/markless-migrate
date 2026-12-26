@@ -1,6 +1,6 @@
 import { computed, state } from '@markless/core';
-import SiteFooter from '../../../components/site-footer.tsrx';
-import SiteHeader from '../../../components/site-header.tsrx';
+import SiteFooter from '../../../components/site-footer.tsui';
+import SiteHeader from '../../../components/site-header.tsui';
 import { advance, INITIAL_CODE, jobProgressTemplate, jobStatusTemplate, responseEntry, startJob, type Entry, type Job } from '../../../components/progress-bar.ts';
 
 // Ported by hand from htmx.org's demo page (www/content/examples/progress-bar.md): what htmx, class-tools and the page's

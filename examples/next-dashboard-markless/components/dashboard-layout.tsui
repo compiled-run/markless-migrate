@@ -1,5 +1,5 @@
 import type { Children } from '@markless/core';
-import SideNav from './sidenav.tsrx';
+import SideNav from './sidenav.tsui';
 
 export default function DashboardLayout({ pathname, children }: { readonly pathname: string; readonly children?: Children }) @{
 	<div class="flex h-screen flex-col md:flex-row md:overflow-hidden">

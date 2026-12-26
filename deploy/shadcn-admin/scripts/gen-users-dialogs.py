@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes examples/shadcn-admin-markless/components/users/users-dialogs.tsrx: the users page's add/edit and invite
+"""Writes examples/shadcn-admin-markless/components/users/users-dialogs.tsui: the users page's add/edit and invite
 dialogs (features/users/components/users-action-dialog.tsx, users-invite-dialog.tsx), markup from the old app's
 rendered DOM. The page opens them (gen-users.py) through the page-scoped usersDialogs() cells.
 Usage: python3 gen-users-dialogs.py"""
@@ -312,7 +312,7 @@ def main():
 import {{ computed, shared, state }} from '@markless/core';
 import {{ closeDialog }} from '../../lib/parity/radix-ui-react-dialog/behaviour.ts';
 import {{ closeMenu, openMenu, toggleMenu }} from '../../lib/parity/radix-ui-react-dropdown-menu/behaviour.ts';
-import {{ DropdownMenuContent, menus, SelectItem }} from '../../lib/parity/radix-ui-react-dropdown-menu/menu.tsrx';
+import {{ DropdownMenuContent, menus, SelectItem }} from '../../lib/parity/radix-ui-react-dropdown-menu/menu.tsui';
 import {{ DURATION, expired, message, type Toast }} from '../../lib/parity/sonner/index.ts';
 import {{ errorOf, focusFirstError, focusOption, inviteFieldErrors, inviteForm, inviteFormErrors, roleLabel, submittedInvite, submittedUser, userFieldErrors, userForm, userFormErrors }} from '../../lib/users-behaviour.ts';
 
@@ -329,10 +329,10 @@ export const usersDialogs = shared(
 
 {action_dialog()}
 {invite_dialog()}"""
-    path = os.path.join(APP, 'components/users/users-dialogs.tsrx')
+    path = os.path.join(APP, 'components/users/users-dialogs.tsui')
     with open(path, 'w') as f:
         f.write(out)
-    print('components/users/users-dialogs.tsrx', out.count('\n'), 'lines')
+    print('components/users/users-dialogs.tsui', out.count('\n'), 'lines')
 
 
 main()

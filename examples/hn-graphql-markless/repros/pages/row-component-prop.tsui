@@ -1,5 +1,5 @@
 import { computed } from '@markless/core';
-import Row from '../components/row.tsrx';
+import Row from '../components/row.tsui';
 
 const load = async () => ({ items: [{ id: 1, n: 'one' }, { id: 2, n: 'two' }] });
 
