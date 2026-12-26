@@ -641,6 +641,10 @@ type Open = { context: BrowserContext; page: Page; baseline: string };
 /** Uses one candidate the way captureReveals does, then puts the page back; `clean` is false when it could not, and the page must be loaded again. */
 async function useCandidate(open: Open, candidate: Candidate, settled?: string): Promise<{ added: Revealed[] | string; changed?: ChangedAttribute[]; reached?: string[]; clean: boolean }> {
 	try {
+		// Every use scrolls to its control from the top, as on a page just loaded: from where the last use left the page, a
+		// popup had 112 px below its trigger and opened upwards, and downwards where the page had been loaded again in
+		// between, which is chance (/docs/components/base/navigation-menu, record-twice, run 51934721866).
+		await open.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 		const previous = await selectedSibling(open.page, candidate.path);
 		const before = await documentWords(open.page);
 		const raw = await reveal(open.page, candidate);
