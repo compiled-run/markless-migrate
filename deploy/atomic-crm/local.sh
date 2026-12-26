@@ -69,6 +69,11 @@ case "${1:-}" in
 		(nohup node "$DIR/serve-old.mjs" 47351 --without-left-out > "$DATA/old-without.log" 2>&1 & echo $! > "$DATA/old-without.pid")
 		wait_for http://localhost:47351/
 		;;
+	old-without-store-keys)   # and one more on :47352, for WITHOUT_STORE_KEYS=1 local.sh check: what a check finds behind that key
+		stop old-keys
+		(nohup node "$DIR/serve-old.mjs" 47352 --without-left-out --without-store-keys > "$DATA/old-keys.log" 2>&1 & echo $! > "$DATA/old-keys.pid")
+		wait_for http://localhost:47352/
+		;;
 	build)
 		(cd "$APP" && npm run build)
 		;;
@@ -104,13 +109,13 @@ case "${1:-}" in
 		(cd "$APP"; DATABASE_URL="$URL" ATOMIC_BLOCK_OUTSIDE=1 PORT=47361 HOST=127.0.0.1 \
 			NODE_OPTIONS="--require $ROOT/src/check/record-server.cjs" nohup node "$FROZEN/server/index.mjs" > "$DATA/check-server.log" 2>&1 & echo $! > "$DATA/check.pid")
 		wait_for http://localhost:47361/login
-		(cd "$APP" && HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy node "$ROOT/src/cli.ts" check --old "http://localhost:$([ -n "${LEFT_OUT_HIDDEN:-}" ] && echo 47351 || echo 47350)" --new http://localhost:47361 \
+		(cd "$APP" && HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy node "$ROOT/src/cli.ts" check --old "http://localhost:$([ -n "${WITHOUT_STORE_KEYS:-}" ] && echo 47352 || { [ -n "${LEFT_OUT_HIDDEN:-}" ] && echo 47351 || echo 47350; })" --new http://localhost:47361 \
 			--source "$OLD" --new-source . --auth .migrate/auth.json --block marmelab.com --block www.gravatar.com --block favicon.show --stand-in-pictures \
 			--concurrency 1 --server-clock --hold-writes "$@" > "$LOG" 2>&1; echo "exit $?" >> "$LOG")
 		stop check
 		echo "frozen build and data kept for this run: $FROZEN ($DB)" >> "$LOG"
 		;;
-	stop) stop old; stop old-without; stop new ;;   # a running `check` stops its own server
+	stop) stop old; stop old-without; stop old-keys; stop new ;;   # a running `check` stops its own server
 	db-stop)
 		"$PGBIN/pg_ctl" -D "$DATA/pg" stop || true
 		(cd "$OLD" && npx supabase stop) || true
