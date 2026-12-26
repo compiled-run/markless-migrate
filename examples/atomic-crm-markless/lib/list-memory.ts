@@ -49,12 +49,10 @@ export function listAddress(path: string): string {
 const selectedIds = (): number[] => read<number[]>(SELECTED) ?? [];
 export const keepSelected = (ids: readonly number[]): void => localStorage.setItem(SELECTED, JSON.stringify(ids));
 
-/** On the contacts list: ticks the rows ticked before, and tells the list (`selectionload`) of all of them. */
+/** On the contacts list: tells it (`selectionload`) of the rows ticked before. */
 export const restoreSelection = (list: HTMLElement) => {
 	const ids = selectedIds();
-	if (!ids.length) return;
-	list.dispatchEvent(new CustomEvent('selectionload', { detail: ids }));
-	for (const row of list.querySelectorAll<HTMLElement>('[data-row-id]')) if (ids.includes(Number(row.dataset.rowId))) row.dispatchEvent(new CustomEvent('rowset', { detail: true }));
+	if (ids.length) list.dispatchEvent(new CustomEvent('selectionload', { detail: ids }));
 };
 
 /** As ra-core's logout resets its store. */

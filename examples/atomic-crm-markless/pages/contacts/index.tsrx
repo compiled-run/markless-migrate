@@ -5,9 +5,7 @@ import { readAgain } from '../../lib/again.ts';
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { InBrowser } from '../../components/in-browser.tsrx';
-import { Avatar } from '../../components/avatar.tsrx';
 import { ContactFilters } from '../../components/contact-filters.tsrx';
-import { RowCheckbox } from '../../components/row-checkbox.tsrx';
 import { ArrowUpDownIcon } from '../../components/icons/arrow-up-down.tsrx';
 import { ChevronDownIcon } from '../../components/icons/chevron-down.tsrx';
 import { DownloadIcon } from '../../components/icons/download.tsrx';
@@ -26,7 +24,7 @@ import { getList } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
 import { exportList, exportTicked } from '../../lib/export.ts';
 import { goTo, paramsSearch, readParams, searchNow, toggled } from '../../lib/list-params.ts';
-import { badge, button, card, cn, input, menu } from '../../lib/ui.ts';
+import { avatar, avatarFallback, avatarImage, badge, button, card, checkbox, checkboxIndicator, cn, input, menu } from '../../lib/ui.ts';
 import { applyTag, createTag, TAG_COLORS } from '../../lib/tags.ts';
 import { hexToRgb } from '../../lib/contacts.ts';
 import { keepSelected, restoreSelection } from '../../lib/list-memory.ts';
@@ -36,6 +34,7 @@ import { contacts } from '../../server/pages.ts';
 
 const TOGGLE = 'cursor-pointer flex flex-row items-center justify-between gap-2 px-2.5 w-full w-auto md:w-full justify-between h-10 md:h-8';
 const toggleClass = (active: boolean, extra = '') => button(active ? 'secondary' : 'ghost', 'sm', cn(TOGGLE, extra));
+const HIDDEN_INPUT = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
 const SORT_FIELDS = [
 	{ field: 'first_name', label: 'First name' },
 	{ field: 'last_name', label: 'Last name' },
@@ -79,7 +78,6 @@ export default function Contacts({ url }: PageProps) @{
 			await applyTag(tagId, selected);
 			closeTag();
 			select([]);
-			setAll(false);
 		} finally {
 			tagBusy = false;
 		}
@@ -117,27 +115,20 @@ export default function Contacts({ url }: PageProps) @{
 		selected = ids;
 		keepSelected(ids);
 	};
-	const onSelect = (event: Event) => {
-		const { id, checked, range } = (event as CustomEvent<{ id: number; checked: boolean; range: boolean }>).detail;
+	const tick = (id: number, range: boolean) => {
+		const on = !selected.includes(id);
 		// With Shift held, all from the row pressed before to this one (ContactListContent.tsx).
-		const rows = [...document.querySelectorAll<HTMLElement>('[data-row-checkbox]')];
-		const at = (of: number | null) => rows.findIndex((row) => row.dataset.rowId === String(of));
-		const [from, to] = [at(last), at(id)].sort((a, b) => a - b) as [number, number];
-		const between = range && from >= 0 ? rows.slice(from, to + 1) : [];
-		for (const row of between) if (row.dataset.rowId !== String(id)) row.dispatchEvent(new CustomEvent('rowset', { detail: checked }));
-		const ids = between.length ? between.map((row) => Number(row.dataset.rowId)) : [id];
+		const shown = rows.map((row) => row.id);
+		const [from, to] = [shown.indexOf(last ?? -1), shown.indexOf(id)].sort((a, b) => a - b) as [number, number];
+		const ids = range && from >= 0 ? shown.slice(from, to + 1) : [id];
 		last = id;
-		select(checked ? [...new Set([...selected, ...ids])] : selected.filter((s) => !ids.includes(s)));
-	};
-	const setAll = (on: boolean) => {
-		for (const el of document.querySelectorAll('[data-row-checkbox]')) el.dispatchEvent(new CustomEvent('rowset', { detail: on }));
+		select(on ? [...new Set([...selected, ...ids])] : selected.filter((s) => !ids.includes(s)));
 	};
 	/** All that match, on every page of the list; the button then goes. */
 	const selectAll = async () => {
 		const p = current();
 		const all = await getList('contacts', { filter: p.filter, sort: { field: p.sort, order: p.order }, pagination: { page: 1, perPage: page.list.total } });
 		select(all.data.map((c) => c.id as number));
-		setAll(true);
 		allSelected = true;
 	};
 	const deleteSelected = () => {
@@ -148,7 +139,6 @@ export default function Contacts({ url }: PageProps) @{
 		} });
 		gone = [...gone, ...ids];
 		select([]);
-		setAll(false);
 		// What comes after them on the list.
 		void readAgain();
 	};
@@ -193,12 +183,24 @@ export default function Contacts({ url }: PageProps) @{
 						<ContactFilters mobile={false} q={page.list.q} lastSeen={page.list.lastSeen} statuses={page.list.statuses} tags={page.list.tags} withTasks={page.list.withTasks} managers={page.list.managers} admin={page.me.administrator} />
 						<div class="w-full flex flex-col gap-4">
 							<div data-slot="card" data-size="default" class={card('py-0')}>
-								<div class="md:divide-y" onRowselect={onSelect} onSelectionload={(event: Event) => (selected = (event as CustomEvent<number[]>).detail)} attach={restoreSelection}>
+								<div class="md:divide-y" onSelectionload={(event: Event) => (selected = (event as CustomEvent<number[]>).detail)} attach={restoreSelection}>
 									@for (const row of rows; key row.id) {
 										<div class="flex flex-row items-center pl-2 pr-4 py-2 hover:bg-muted transition-colors first:rounded-t-xl last:rounded-b-xl">
-											<RowCheckbox id={row.id} />
+											<div class="px-4 py-3 flex items-center cursor-pointer" data-row-checkbox="" data-row-id={String(row.id)} onClick={(event: MouseEvent) => tick(row.id, event.shiftKey)}>
+												<span data-checked={selected.includes(row.id) ? '' : undefined} data-unchecked={selected.includes(row.id) ? undefined : ''} role="checkbox" tabindex="0" aria-checked={selected.includes(row.id) ? 'true' : 'false'} data-slot="checkbox" class={checkbox('cursor-pointer')}>
+													@if (selected.includes(row.id)) {
+														<span data-checked="" data-slot="checkbox-indicator" class={checkboxIndicator}>
+															<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+														</span>
+													}
+												</span>
+												<input tabindex="-1" aria-hidden="true" type="checkbox" checked={selected.includes(row.id)} style={HIDDEN_INPUT} />
+											</div>
 											<a class="flex-1 flex flex-row gap-4 items-center" href={`/contacts/${row.id}/show`}>
-												<Avatar src={row.avatar} first={row.first} second={row.last} cls="w-10 h-10" fallbackCls="text-sm" />
+												<span data-slot="avatar" data-size="default" class={avatar('w-10 h-10')}>
+													<img hidden alt="" data-slot="avatar-image" class={avatarImage()} src={row.avatar || undefined} />
+													<span data-slot="avatar-fallback" class={avatarFallback(`${row.first ?? ''}${row.last ?? ''}`, 'text-sm')}>{row.first ?? ''}{row.last ?? ''}</span>
+												</span>
 												<div class="flex-1 min-w-0">
 													<div class="font-medium">{row.name}</div>
 													<div hidden={!row.hasSubtitle} class="text-sm text-muted-foreground">
@@ -244,7 +246,6 @@ export default function Contacts({ url }: PageProps) @{
 						<div class="flex items-center gap-2">
 							<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'has-[>svg]:px-0')} onClick={() => {
 								select([]);
-								setAll(false);
 							}}>
 								<XIcon />
 							</button>

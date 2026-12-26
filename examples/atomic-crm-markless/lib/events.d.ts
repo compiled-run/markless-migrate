@@ -37,8 +37,6 @@ declare global {
 		reopensheet: CustomEvent;
 		rowsave: CustomEvent;
 		rowsclear: CustomEvent;
-		rowselect: CustomEvent;
-		rowset: CustomEvent;
 		salessave: CustomEvent;
 		searchclose: CustomEvent;
 		selectchange: CustomEvent;
