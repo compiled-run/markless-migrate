@@ -750,6 +750,10 @@ Found by the rounds on the way, and mended:
   so that the first address went into the second row and was written over there. The original gives the focus as it draws the row; `focusRow` (`lib/rows.ts`)
   does so now, on a contact's lists and in the settings. `tools/rows.mjs` has a case for it with the frames made late, which fails on the build before.
 
+**Since 2026-12-26 the port builds on the published Markless 0.28.0** (`npm install` in the app is enough; every fix it waited for is in that release), and its files
+end in `.tsui` instead of `.tsrx`, as Markless reads only those since 0.27.0. Older parts of this log name them by their old ending. An install over a folder of an
+older version stops at `refusing to replace unowned package slot(s): oxlint, oxfmt`: remove `node_modules` and install again. What follows is how it was before.
+
 **Building on ready-3.** `package.json` still names the released 0.25.0, with which this branch does not build. Until a release has it: build Markless at
 `integration/ready-3`, `pnpm pack` its packages, and unpack them over `node_modules/@markless/*`. It needs #1843, #1844, #1848 and #1849, which ready-3 has
 since 833e7f149. That same merge made the second of two quick presses late on a busy server: 30 ms before, 1,080 to 1,590 after (commit 7155b375a, reported).
@@ -1023,6 +1027,32 @@ Page changes, the build before and this one in turn, nine runs each, 12:36 to 12
 | 0, 2 | names first, then the initials of the contacts (three views, 312 and 405 ms, where the original has them in 65 and 140) | M52, until the port is built on packages with the fix |
 | 3, 2 | first presses: "Sort by" 76 and 83 ms (45 and 55), the choice of rows a page 78 (49), a filter 123 (104), and once "Contacts" on a slowed phone 215 (184) | the page's wake-up, as on `/profile` and `/contacts`; open. None of the eighteen phone ones that `/contacts` had: the checker's mend (problem 26) holds |
 | a few | "Companies" pressed again after ten rows a page: the address keeps `perPage=10` in the original; words typed one by one arrive in six steps there and in one here | to be read again when the original stands still |
+
+**Again on 2026-12-26, 02:38 to 05:23, SQLite, on Markless 0.28.0** (against the original with the left-out controls hidden and React's limit raised, as before): signed out 3, administrator 218, member 197. Nothing is left of rendering, pictures, motion and first presses, and the names of M52 are gone.
+
+| Administrator, member | What | |
+| --- | --- | --- |
+| 157, 135 only this | `selectedIds.storeKeys` | with the owner. **It hid what came after it**: a check ends a journey at its first difference. Hence `old-without-store-keys` (`local.sh`), a copy of the original for checks that does not write it |
+| 29, 28 | requests the browser makes to Supabase | the port's server reads its own database |
+| 20, 20 | order of companies with equally many contacts | with the owner |
+| 5, 6 | the views in between as a list changes, 116 to 156 ms in the port and 113 to 221 in the original, each with the storage key in the same finding | to be judged without it |
+| 3, 3 Export; 1, 1 Logout; 1, 1 `config.js`; 1, 1 the strip of the scrollbar | | "Accepted differences" |
+| 1, 1 | "Companies" pressed after other rows a page: the list went back to 25 | **the port's, mended**: so it was after every filter, order and page, on `/contacts` too. Since the lists change in place, Markless's router takes a link to the page shown before any listener added later, and the address was filled in too late. The boot script listens now (`lib/list-memory.ts`), and each press is a step to go back from, as in the original. `tools/list-links.mjs`, 56 cases, in the round |
+| 0, 1 | words typed key by key arrive in 8 changes, in the port in one | not the port's: at an even pace both ask once, at the same moment (5.45 to 5.49 s, three times each); a key held up for half a second makes either ask midway |
+
+Page changes, three times three runs each in turn, load average 7 to 9: 44 to 51 ms after a pause and 46 to 49 at once, before 43 to 48 and 43 to 48.
+
+**And on 2026-12-26, 05:49 to 08:58, against the copy without the storage key** (build of 0ba9b955): signed out 3, administrator 76, member 64. The link that lost a list's filter is equal now, and so are the views in between as a list changes. What the key had hidden:
+
+| Administrator, member | What | |
+| --- | --- | --- |
+| 29, 28; 20, 20; 5, 5; 1, 1; 1, 1 | requests to Supabase; order of companies with equally many contacts; Export; Logout; `config.js` | as above |
+| 1, 1 | the browser's storage as the page loads: here only because this copy does not write the key | the copy's |
+| 9, 5 | the strip of the scrollbar | the checker's, **mended** (problem 29). It was no difference of the two |
+| 2, 1 | words typed key by key | the checker's, **mended** (problem 30). By hand both ask once, 5.43 to 5.46 s after the first key |
+| 5, 0 | five filters pressed with Enter after arriving from `/companies/create`: the page moves | not repeated: 0 of 12 with the check's own steps. The cards move alike on both sides, within half a second of the key, where a move does not count; the machine was late once |
+| 1, 0 | a filter pressed for the fourth time, after a reload: other parts of the view change | not explained; to be read again in the next check |
+| 2, 2 | first presses: "Sort by" 67 and 72 ms (45 and 53); "Contacts" on a slowed phone 193 and 203 (142 and 157) | the page's wake-up. The check presses before the page has had an idle moment. After one the menu opens in 30 to 35 ms, the original's in 42 to 56 (seven times each, at four waits). Open, for Markless |
 
 **The original's `/companies` falls over on a busy machine.** It then shows "Something went wrong. A client error occurred" in place of the page: React's error 185, more than 50 updates in a row. Its cause is the pictures. Each avatar (Base UI's)
 sets its state again in a layout effect as its picture arrives, and the page has up to 100. Opened again and again with a visitor's stored keys, on 47350: 0 of 40 at full speed; with a processor four times slower 14 of 14 with pictures that answer at once,
@@ -1477,6 +1507,8 @@ opened.
 | 26 | While timing, each address is answered from a store. A page that notes the phone in a cookie and loads again got the desktop's page from it. A store a viewport now, and a document is kept by its cookies too. | `check/timed-phone-page`, `2d725bbc` | `test/timing-network.test.ts` |
 | 27 | A page that asks before it is left (`beforeunload`, while a save can still be undone) could not be loaded again: eight steps dismiss every dialog of a page, and dismissing this one means staying. The probes press "Save", the page moves on with its Undo, the next load failed with `ERR_ABORTED` and the page's whole check stopped. Every edit form with an Undo is such a page. | `check/leave-a-guarded-page`, `2a7b9103` | `test/leave-guarded-page.test.ts` |
 | 28 | Where the page's own link is covered (a menu still open over it), the navigation check adds a link of its own, presses it and leaves it there: a page that changes in place keeps it, and is read as different in its elements, its picture and every frame of the change. | open; on the list, small | |
+| 29 | A Mac's scrollbars take no room: their thumb is drawn over the page for about 0.7 s after a scroll. Before a step the check scrolls its control into view, so the picture before it held the thumb and the one after it did not, whenever the answer took longer than that: "the view changes at (1264, 528) 16x272", mostly on the original. | in this branch | `test/reaction-scrollbar.test.ts` |
+| 30 | The check's page clock stands still between timers. A search that measures on it how long ago the last key was (lodash's `debounce`, which the original uses) then reads its own wait as a pause, and answered in the middle of the word: "in 6 changes over 3364 ms". The clock now moves on by what lies between two keys. | in this branch | `test/typing-still-clock.test.ts` |
 
 ## Markless problems found
 

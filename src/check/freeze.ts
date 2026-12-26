@@ -46,6 +46,8 @@ export function freezePage({ time, seed, clock = 'still' }: { time: number; seed
 		if (due > elapsed) elapsed = due;
 		reads = 0;
 	};
+	// A person's pause between two keys, in time the still clock would not see pass.
+	Object.defineProperty(globalThis, '__markless_migrate_pass__', { value: (ms: number) => advance(elapsed + ms) });
 	const FrozenDate = function (this: unknown, ...args: unknown[]) {
 		if (!new.target) return new RealDate(now()).toString();
 		return Reflect.construct(RealDate, args.length ? args : [now()], new.target);

@@ -20,12 +20,17 @@ body { margin: 0; font: 16px sans-serif } main { min-height: 1600px } #banner { 
 <button onclick="document.getElementById('banner').style.display = 'block'">Banner</button>
 </main><div id="tail"></div></body></html>`;
 
+// The browser's own scrollbar. A Mac's takes no room, and its thumb shows only for a moment after a scroll: the picture before a
+// step holds it, as the page was just scrolled to the step's button, and the one after it does not where the answer takes a second.
+const plain = `<!doctype html><html lang="en"><head><title>Long</title><style>body { margin: 0; font: 16px sans-serif } main { min-height: 2400px }</style></head>
+<body><main><h1>Long page</h1></main><button onclick="setTimeout(() => {}, 950)">End</button></body></html>`;
+
 let browser: Browser;
 let server: Server;
 let origin: string;
 before(async () => {
 	browser = await chromium.launch({ ignoreDefaultArgs: [...LAUNCH.ignoreDefaultArgs] });
-	server = createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(page(req.url === '/rtl')));
+	server = createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(req.url === '/plain' ? plain : page(req.url === '/rtl')));
 	origin = await new Promise((done) => server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
 });
 after(async () => {
@@ -51,3 +56,8 @@ for (const route of ['/', '/rtl']) {
 		assert.ok(regions.some((b) => b.y < 40 && b.width > 600), JSON.stringify(regions));
 	});
 }
+
+test("a scrollbar's thumb drawn over the page for a moment is not the step's answer", async () => {
+	const [end] = await replay(browser, defaultEnv(origin), '/plain', VIEWPORTS[0]!, { name: 'end', steps: [click('End')] });
+	assert.deepEqual(end?.reaction?.regions, []);
+});

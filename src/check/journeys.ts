@@ -869,15 +869,19 @@ function liveRegions() {
  * The viewport's scrollbar strips, in the page: where the root's box ends short of the window. What the browser paints there
  * (the thumb's length and place) follows the page's height and scroll position, so a step that makes the page a few pixels
  * longer moves it on one side and not the other; it is no part of what the step showed. Chromium keeps the root's vertical
- * scrollbar on the right whatever the page's direction.
+ * scrollbar on the right whatever the page's direction. A Mac's scrollbars take no room: the thumb is drawn over the page as
+ * it scrolls and is gone within a second, so whether a picture holds it is a matter of when the picture was taken.
  */
 function scrollbarGutters(): { x: number; y: number; width: number; height: number }[] {
+	const OVERLAY = 16;
 	const root = document.documentElement;
 	const width = root.clientWidth;
 	const height = root.clientHeight;
 	const out: { x: number; y: number; width: number; height: number }[] = [];
 	if (innerWidth > width) out.push({ x: width, y: 0, width: innerWidth - width, height: innerHeight });
+	else if (root.scrollHeight > height) out.push({ x: width - OVERLAY, y: 0, width: OVERLAY, height: innerHeight });
 	if (innerHeight > height) out.push({ x: 0, y: height, width: innerWidth, height: innerHeight - height });
+	else if (root.scrollWidth > width) out.push({ x: 0, y: height - OVERLAY, width: innerWidth, height: OVERLAY });
 	return out;
 }
 
@@ -1213,8 +1217,9 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 	return { tweened, transitions, changes: [...out].sort(), affected: [...affected].sort(), scrolled: `${Math.round(scrollX)},${Math.round(scrollY)}` !== watch.window, boxes, ...(watch.first !== undefined ? { answeredMs: Math.round(watch.first - watch.started) } : {}), shift: { score: Math.round(watch.shift.score * 1000) / 1000, x: Math.round(watch.shift.x), y: Math.round(watch.shift.y) }, ...(views.length ? { views: { swaps: views.length - 1, interimMs: Math.round(interimMs), interim, spanMs: views.length > 1 ? Math.round(views[views.length - 1]!.at - views[1]!.at) : 0, longestGapMs: Math.round(Math.max(0, ...views.slice(2).map((v, i) => v.at - views[i + 1]!.at))) } } : {}) };
 }
 
-type TimerWindow = { __markless_migrate_timer_mark__?: () => number; __markless_migrate_timers_after__?: (mark: number) => number; __markless_migrate_hold_timers__?: (on: boolean) => void };
+type TimerWindow = { __markless_migrate_timer_mark__?: () => number; __markless_migrate_timers_after__?: (mark: number) => number; __markless_migrate_hold_timers__?: (on: boolean) => void; __markless_migrate_pass__?: (ms: number) => void };
 const holdTimersInPage = (on: boolean) => (globalThis as TimerWindow).__markless_migrate_hold_timers__?.(on);
+const passInPage = (ms: number) => (globalThis as TimerWindow).__markless_migrate_pass__?.(ms);
 const timerMarkInPage = () => (globalThis as TimerWindow).__markless_migrate_timer_mark__?.() ?? 0;
 const holdTimers = (page: Page, on: boolean) => page.evaluate(holdTimersInPage, on).catch(() => {});
 
@@ -1827,7 +1832,13 @@ export async function perform(page: Page, step: Step, patience = QUICK): Promise
 		}
 		case 'type':
 			await reach(page, target, (t, timeout) => t.fill('', { timeout }), false, patience);
-			return page.keyboard.type(step.value, { delay: step.delayMs });
+			// The page's still clock moves only with its timers, so a debounce that measures the gap since the last key (lodash's) would
+			// read its own wait there and answer in the middle of the word: the clock moves on by what lies between two keys.
+			for (const [i, key] of [...step.value].entries()) {
+				if (i) await page.evaluate(passInPage, step.delayMs).catch(() => {});
+				await page.keyboard.type(key, { delay: step.delayMs });
+			}
+			return;
 		case 'hover':
 			return reach(page, target, async (t, timeout) => {
 				const box = await t.boundingBox({ timeout });
