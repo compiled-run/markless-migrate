@@ -12,7 +12,7 @@ const ROUTES = ['/', '/b/'];
 
 async function tsrxFiles(dir: string): Promise<string[]> {
 	const entries = await readdir(dir, { withFileTypes: true, recursive: true });
-	return entries.filter((e) => e.isFile() && e.name.endsWith('.tsrx') && !e.parentPath.includes('node_modules')).map((e) => join(e.parentPath, e.name));
+	return entries.filter((e) => e.isFile() && e.name.endsWith('.tsui') && !e.parentPath.includes('node_modules')).map((e) => join(e.parentPath, e.name));
 }
 
 // What convert writes must compile: a converter change that ships a module Markless rejects goes red here, before merge.

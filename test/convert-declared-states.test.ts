@@ -105,7 +105,7 @@ test('the dialog a menu item opens is written after the page root, at the end of
 
 test('the page with its declared states compiles', async () => {
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-	const result = await compileTsrxModule({ filename: 'pages/index.tsrx', source: page, symbols: [] });
+	const result = await compileTsrxModule({ filename: 'pages/index.tsui', source: page, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 });
 

@@ -71,7 +71,7 @@ export function codeClasses(app: string): (entries: readonly string[]) => Promis
 	};
 	// An import may leave out the extension or name a folder.
 	const read = async (file: string) => {
-		for (const candidate of [file, `${file}.ts`, `${file}.tsrx`, `${file}/index.ts`]) {
+		for (const candidate of [file, `${file}.ts`, `${file}.tsui`, `${file}/index.ts`]) {
 			const text = await readFile(candidate, 'utf8').catch(() => undefined);
 			if (text !== undefined) return { file: candidate, text };
 		}

@@ -81,10 +81,10 @@ before(async () => {
 	const source = join(dir, 'source');
 	await write(source, SOURCE);
 	const apps: Record<string, { pages: Record<string, string>; routes: readonly string[]; moved?: readonly string[] }> = {
-		few: { pages: { 'pages/docs/components/base/popover.tsrx': POPOVER }, routes: ROUTES },
-		whole: { pages: { 'pages/docs/components/base/popover.tsrx': POPOVER, 'pages/docs/components/base/sidebar.tsrx': SIDEBAR }, routes: ROUTES },
-		layered: { pages: { 'pages/docs/components/base/popover.tsrx': IN_LAYER }, routes: ROUTES },
-		redirected: { pages: { 'pages/docs/components/base/popover.tsrx': POPOVER }, routes: [ROUTES[0]!], moved: [ROUTES[1]!] },
+		few: { pages: { 'pages/docs/components/base/popover.tsui': POPOVER }, routes: ROUTES },
+		whole: { pages: { 'pages/docs/components/base/popover.tsui': POPOVER, 'pages/docs/components/base/sidebar.tsui': SIDEBAR }, routes: ROUTES },
+		layered: { pages: { 'pages/docs/components/base/popover.tsui': IN_LAYER }, routes: ROUTES },
+		redirected: { pages: { 'pages/docs/components/base/popover.tsui': POPOVER }, routes: [ROUTES[0]!], moved: [ROUTES[1]!] },
 	};
 	for (const [name, { pages, routes, moved }] of Object.entries(apps)) {
 		const app = join(dir, name);

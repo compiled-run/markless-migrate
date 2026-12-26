@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import { registryOf, Sandbox, type Answer } from './claims.ts';
+import { DOCUMENTS } from '../markless-source.ts';
 import { readPort, renderRoute, type PortElement, type PortFile } from './port.ts';
 import type { HandlerClass, HandlerSite } from './source.ts';
 
@@ -29,7 +30,6 @@ export interface Result {
 	readonly event: string;
 }
 
-export const DOCUMENT = 'document.tsrx';
 const ITEM_ROLES = '[role=option],[role=menuitemradio],[role=menuitemcheckbox],[role=menuitem],[role=radio],[role=tab],[role=checkbox],[role=switch],[role=treeitem]';
 // What a container's handler hears through when it is the element the page draws (a collapsible's trigger button).
 const PRESSABLE = `${ITEM_ROLES},button,[role=button],summary,a[href],input,textarea`;
@@ -47,7 +47,7 @@ export function enough(site: Pick<TrialJob, 'kind' | 'handler'>, answer: Answer)
 	return answer.by !== 'part';
 }
 
-/** Site components (lib/site/*.tsrx) that write Markless handlers of their own. */
+/** Site components (lib/site/*.tsui) that write Markless handlers of their own. */
 const sitedOf = (port: ReadonlyMap<string, PortFile>) => new Set([...port.values()].filter((pf) => pf.file.startsWith('lib/site/') && pf.elements.some((el) => el.handlers.length)).map((pf) => pf.file));
 
 /** One port element tried: what answers each of its site's events, on it or on the items it holds or opens. */
@@ -95,7 +95,7 @@ export async function tryRoutes(app: string, port: ReadonlyMap<string, PortFile>
 	try {
 		for (const { route, page, trials } of jobs) {
 			const registry = await registryOf(app, page);
-			const html = renderRoute(port, page, route) + renderRoute(port, DOCUMENT, route);
+			const html = renderRoute(port, page, route) + DOCUMENTS.map((name) => renderRoute(port, name, route)).join('');
 			sandbox.show(html);
 			let doc = sandbox.window.document as unknown as Document;
 			const layers = new Map<string, Element>();

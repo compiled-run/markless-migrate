@@ -126,7 +126,7 @@ test('a trigger its first state can use is still used there, and opens its popov
 
 test('the page with both triggers compiles', async () => {
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-	for (const [filename, source] of [['pages/index.tsrx', page], ...layers.map((l, i) => [`components/converted/layers/layer-${i}.tsrx`, l])] as const) {
+	for (const [filename, source] of [['pages/index.tsui', page], ...layers.map((l, i) => [`components/converted/layers/layer-${i}.tsui`, l])] as const) {
 		const result = await compileTsrxModule({ filename, source, symbols: [] });
 		assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), [], filename);
 	}

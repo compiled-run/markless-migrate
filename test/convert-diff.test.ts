@@ -10,7 +10,7 @@ test('generated ids are numbered by first occurrence, so a consistent renaming c
 	assert.notEqual(canonicalIds('<b id=":r1:"></b><i for=":r1:">'), canonicalIds('<b id=":r1:"></b><i for=":r2:">'));
 	assert.equal(canonicalIds('react-aria2693073801-_r_l_ react-aria-12 «r3»'), 'react-aria2693073801-ID0 ID1 ID2');
 	assert.equal(canonicalIds('<b aria-controls="radix-_r_gr_"></b><i id="radix-_r_gr_">'), canonicalIds('<b aria-controls="mm-2cd2f0e1-7"></b><i id="mm-2cd2f0e1-7">'), 'a Radix id the converter renamed after a collision is the same id');
-	assert.equal(canonicalIds("import Layer141 from './layers/layer-141.tsrx'; <Layer6 />"), canonicalIds("import Layer144 from './layers/layer-144.tsrx'; <Layer6 />"), 'layer components renumbered alike');
+	assert.equal(canonicalIds("import Layer141 from './layers/layer-141.tsui'; <Layer6 />"), canonicalIds("import Layer144 from './layers/layer-144.tsui'; <Layer6 />"), 'layer components renumbered alike');
 });
 
 test('converts are compared file by file against any reference: renamed ids match, content-hashed names are a set, other changes are listed', async () => {
@@ -23,13 +23,13 @@ test('converts are compared file by file against any reference: renamed ids matc
 			}
 			return join(root, name);
 		};
-		const a = await app('a', { 'pages/x.tsrx': '<b id="_r_1_">x</b>', 'public/_converted/layers/0123456789abcdef.html': '<p id="_r_2_">', '.migrate/convert/reveals/k.json': JSON.stringify({ route: '/', reveals: [{ key: 'radix-_r_0_' }, { key: 'radix-_r_0_' }] }) });
-		const b = await app('b', { 'pages/x.tsrx': '<b id="_r_9_">x</b>', 'public/_converted/layers/fedcba9876543210.html': '<p id="_r_7_">', '.migrate/convert/reveals/k.json': JSON.stringify({ route: '/', reveals: [{ key: 'radix-_r_0_' }, { key: 'radix-_r_5_' }] }) });
+		const a = await app('a', { 'pages/x.tsui': '<b id="_r_1_">x</b>', 'public/_converted/layers/0123456789abcdef.html': '<p id="_r_2_">', '.migrate/convert/reveals/k.json': JSON.stringify({ route: '/', reveals: [{ key: 'radix-_r_0_' }, { key: 'radix-_r_0_' }] }) });
+		const b = await app('b', { 'pages/x.tsui': '<b id="_r_9_">x</b>', 'public/_converted/layers/fedcba9876543210.html': '<p id="_r_7_">', '.migrate/convert/reveals/k.json': JSON.stringify({ route: '/', reveals: [{ key: 'radix-_r_0_' }, { key: 'radix-_r_5_' }] }) });
 		assert.deepEqual(compareConverts(b, [a]), { files: 3, renamed: [], idsOnly: [] });
-		const keyed = await app('keyed', { 'pages/x.tsrx': '<b id="_r_9_">x</b>', 'public/_converted/layers/fedcba9876543210.html': '<p id="_r_7_">', '.migrate/convert/reveals/di-qJuCSGcUBLlEUchNdd8juBcRINbbcUypnW83jyXo/k.json': JSON.stringify({ route: '/', reveals: [{ key: 'radix-_r_0_' }, { key: 'radix-_r_5_' }] }) });
+		const keyed = await app('keyed', { 'pages/x.tsui': '<b id="_r_9_">x</b>', 'public/_converted/layers/fedcba9876543210.html': '<p id="_r_7_">', '.migrate/convert/reveals/di-qJuCSGcUBLlEUchNdd8juBcRINbbcUypnW83jyXo/k.json': JSON.stringify({ route: '/', reveals: [{ key: 'radix-_r_0_' }, { key: 'radix-_r_5_' }] }) });
 		assert.deepEqual(compareConverts(keyed, [a]), { files: 3, renamed: [], idsOnly: [] }, 'a recording under its route key is the same file');
-		const c = await app('c', { 'pages/x.tsrx': '<b id="_r_9_">y</b>', 'public/_converted/layers/fedcba9876543210.html': '<p id="_r_7_">', '.migrate/convert/reveals/k.json': '{"route":"/","reveals":[]}' });
-		assert.deepEqual(compareConverts(c, [a]), { files: 3, renamed: ['.migrate/convert/reveals/k.json', 'pages/x.tsrx'], idsOnly: [] });
+		const c = await app('c', { 'pages/x.tsui': '<b id="_r_9_">y</b>', 'public/_converted/layers/fedcba9876543210.html': '<p id="_r_7_">', '.migrate/convert/reveals/k.json': '{"route":"/","reveals":[]}' });
+		assert.deepEqual(compareConverts(c, [a]), { files: 3, renamed: ['.migrate/convert/reveals/k.json', 'pages/x.tsui'], idsOnly: [] });
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}

@@ -97,13 +97,13 @@ test('a selector the parser cannot read is kept', () => {
 test("each page links a cut copy of its stylesheet beside the original, holding what its modules, the Document's, lib/ and its served layers can show", async () => {
 	const app = await mkdtemp(join(tmpdir(), 'mm-used-css-'));
 	const files: Record<string, string> = {
-		'document.tsrx': "import Extras from './components/converted/body-extras.tsrx';\n<body class=\"doc\"><Extras /></body>",
-		'components/converted/body-extras.tsrx': '<template data-mm-layer-src="/_converted/layers/abc.html"></template>',
+		'document.tsui': "import Extras from './components/converted/body-extras.tsui';\n<body class=\"doc\"><Extras /></body>",
+		'components/converted/body-extras.tsui': '<template data-mm-layer-src="/_converted/layers/abc.html"></template>',
 		'public/_converted/layers/abc.html': '<div class="in-layer"></div>',
 		'lib/parts/theme.ts': "document.documentElement.classList.add('from-script')",
-		'components/converted/nav.tsrx': '<nav class="nav"></nav>',
-		'pages/a.tsrx': "import Nav from '../components/converted/nav.tsrx';\n<div class={\"only-a\"}><Nav /></div>",
-		'pages/b.tsrx': '<div class="only-b"></div>',
+		'components/converted/nav.tsui': '<nav class="nav"></nav>',
+		'pages/a.tsui': "import Nav from '../components/converted/nav.tsui';\n<div class={\"only-a\"}><Nav /></div>",
+		'pages/b.tsui': '<div class="only-b"></div>',
 		'public/_next/css/site.css': '.doc{a:1}.in-layer{a:2}.from-script{a:3}.nav{a:4}.only-a{a:5}.only-b{a:6}.on-html{a:7}.nowhere{a:8}@font-face{src:url(../media/f.woff2)}',
 		'public/_next/css/small.css': '.doc{b:1}',
 	};
@@ -117,8 +117,8 @@ test("each page links a cut copy of its stylesheet beside the original, holding 
 		const out = await usedStylesheets(
 			app,
 			new Map([
-				['/a', { page: 'pages/a.tsrx', head, texts: ['{"class":"on-html"}'] }],
-				['/b', { page: 'pages/b.tsrx', head, texts: [] }],
+				['/a', { page: 'pages/a.tsui', head, texts: ['{"class":"on-html"}'] }],
+				['/b', { page: 'pages/b.tsui', head, texts: [] }],
 			]),
 		);
 		const a = out.heads.get('/a')!;
@@ -136,11 +136,11 @@ test("each page links a cut copy of its stylesheet beside the original, holding 
 test('a page and the pages it shows in frames link one cut of a stylesheet, holding what any of them can show, so the frames fetch it once', async () => {
 	const app = await mkdtemp(join(tmpdir(), 'mm-used-css-'));
 	const files: Record<string, string> = {
-		'document.tsrx': '<body class="doc"></body>',
-		'pages/gallery.tsrx': '<div class="gallery"><iframe src="/view/a" class="frame" loading="lazy"></iframe><iframe src="/view/b/"></iframe><iframe src="https://other.example/x"></iframe></div>',
-		'pages/view/a.tsrx': '<div class="only-a"></div>',
-		'pages/view/b.tsrx': '<div class="only-b"></div>',
-		'pages/view/c.tsrx': '<div class="only-c"></div>',
+		'document.tsui': '<body class="doc"></body>',
+		'pages/gallery.tsui': '<div class="gallery"><iframe src="/view/a" class="frame" loading="lazy"></iframe><iframe src="/view/b/"></iframe><iframe src="https://other.example/x"></iframe></div>',
+		'pages/view/a.tsui': '<div class="only-a"></div>',
+		'pages/view/b.tsui': '<div class="only-b"></div>',
+		'pages/view/c.tsui': '<div class="only-c"></div>',
 		'public/site.css': '.doc{a:1}.gallery{a:2}.frame{a:3}.only-a{a:4}.only-b{a:5}.only-c{a:6}.nowhere{a:7}',
 	};
 	for (const [file, text] of Object.entries(files)) {
@@ -149,7 +149,7 @@ test('a page and the pages it shows in frames link one cut of a stylesheet, hold
 	}
 	const head = [{ tag: 'link', attrs: { rel: 'stylesheet', href: '/site.css' } as Record<string, string> }];
 	try {
-		const out = await usedStylesheets(app, new Map(['/gallery', '/view/a', '/view/b', '/view/c'].map((route) => [route, { page: `pages${route === '/gallery' ? '/gallery' : route}.tsrx`, head, texts: [] }])));
+		const out = await usedStylesheets(app, new Map(['/gallery', '/view/a', '/view/b', '/view/c'].map((route) => [route, { page: `pages${route === '/gallery' ? '/gallery' : route}.tsui`, head, texts: [] }])));
 		const href = (route: string) => out.heads.get(route)![0]!.attrs.href!;
 		assert.equal(href('/view/a'), href('/gallery'));
 		assert.equal(href('/view/b'), href('/gallery'));
@@ -163,9 +163,9 @@ test('a page and the pages it shows in frames link one cut of a stylesheet, hold
 test("a class the site's code builds from a template (/create's `style-${params.style}` on the frame's body) keeps the rules for every class with that start", async () => {
 	const app = await mkdtemp(join(tmpdir(), 'mm-used-css-'));
 	const files: Record<string, string> = {
-		'document.tsrx': '<body class="style-nova"></body>',
+		'document.tsui': '<body class="style-nova"></body>',
 		'lib/site/preview.ts': 'export const bodyClasses = (p: { style: string }) => [`style-${p.style}`];\ndocument.body.classList.add(...bodyClasses({ style: location.search }));\ndocument.body.classList.add(`${location.hash}-size`);',
-		'pages/preview.tsrx': '<div class="cn-card"></div>',
+		'pages/preview.tsui': '<div class="cn-card"></div>',
 		'public/site.css': '.style-nova .cn-card{a:1}.style-mira .cn-card{a:2}.mira .cn-card{a:3}.nowhere{a:4}',
 	};
 	for (const [file, text] of Object.entries(files)) {
@@ -173,7 +173,7 @@ test("a class the site's code builds from a template (/create's `style-${params.
 		await writeFile(join(app, file), text);
 	}
 	try {
-		const out = await usedStylesheets(app, new Map([['/preview', { page: 'pages/preview.tsrx', head: [{ tag: 'link', attrs: { rel: 'stylesheet', href: '/site.css' } as Record<string, string> }], texts: [] }]]));
+		const out = await usedStylesheets(app, new Map([['/preview', { page: 'pages/preview.tsui', head: [{ tag: 'link', attrs: { rel: 'stylesheet', href: '/site.css' } as Record<string, string> }], texts: [] }]]));
 		assert.equal(await readFile(join(app, 'public', out.heads.get('/preview')![0]!.attrs.href!), 'utf8'), '.style-nova .cn-card{a:1}.style-mira .cn-card{a:2}');
 		assert.deepEqual(out.unseen, ['lib/site/preview.ts:3'], 'a class with no fixed start is named where it is built');
 	} finally {
@@ -184,10 +184,10 @@ test("a class the site's code builds from a template (/create's `style-${params.
 test("a class a page's own module builds keeps its rules too, as the cascade check counts it", async () => {
 	const app = await mkdtemp(join(tmpdir(), 'mm-used-css-'));
 	const files: Record<string, string> = {
-		'document.tsrx': '<body></body>',
+		'document.tsui': '<body></body>',
 		'components/own/tone.tsx': 'export const tone = (t: string) => document.body.classList.add(`tone-${t}`);',
-		'pages/a.tsrx': "import { tone } from '../components/own/tone.tsx';\n<div class=\"card\"></div>",
-		'pages/b.tsrx': '<div class="card"></div>',
+		'pages/a.tsui': "import { tone } from '../components/own/tone.tsx';\n<div class=\"card\"></div>",
+		'pages/b.tsui': '<div class="card"></div>',
 		'public/site.css': '.tone-red .card{a:1}.card{a:2}',
 	};
 	for (const [file, text] of Object.entries(files)) {
@@ -196,7 +196,7 @@ test("a class a page's own module builds keeps its rules too, as the cascade che
 	}
 	try {
 		const head = [{ tag: 'link', attrs: { rel: 'stylesheet', href: '/site.css' } as Record<string, string> }];
-		const out = await usedStylesheets(app, new Map([['/a', { page: 'pages/a.tsrx', head, texts: [] }], ['/b', { page: 'pages/b.tsrx', head, texts: [] }]]));
+		const out = await usedStylesheets(app, new Map([['/a', { page: 'pages/a.tsui', head, texts: [] }], ['/b', { page: 'pages/b.tsui', head, texts: [] }]]));
 		const cut = async (route: string) => { const href = out.heads.get(route)![0]!.attrs.href!; return href === '/site.css' ? 'uncut' : readFile(join(app, 'public', href), 'utf8'); };
 		assert.equal(await cut('/a'), 'uncut', 'the page whose module builds tone-… keeps every rule');
 		assert.equal(await cut('/b'), '.card{a:2}');

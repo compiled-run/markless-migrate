@@ -131,7 +131,7 @@ test('the region renders and compiles with its form bindings', async () => {
 	for (const library of ['react-hook-form', 'tanstack-form'] as const) {
 		const { out, declarations } = convert(library);
 		const source = `import { state } from '@markless/core';\nexport default function Page() @{\n\t${[...new Set(declarations)].join('\n\t')}\n\t${out.replace(/^<body>|<\/body>$/g, '')}\n}\n`;
-		const result = await compileTsrxModule({ filename: 'pages/t.tsrx', source, symbols: [] });
+		const result = await compileTsrxModule({ filename: 'pages/t.tsui', source, symbols: [] });
 		assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 	}
 });
@@ -193,6 +193,6 @@ test('a list\'s rows are one keyed @for from the first row, each place the rows 
 	assert.deepEqual([...new Set(declarations)], ['let fl0r = state([{"k":0,"i":0,"e0":[],"m0":""},{"k":1,"i":1,"e0":[],"m0":""}] as { k: number; i: number; e0: string[]; m0: string }[]);']);
 	assert.match(plan.files().get('form-libraries.ts')!, /"lists":\[\{"name":"emails","path":\["emails"\],"subs":\[\{"name":"address","path":\["address"\],"item":""\}\],"rows":2\}\],"shape":\{"emails":\[\{"address":""\},\{"address":""\}\]\},"defaults":\{"emails\.0\.address":"","emails\.1\.address":""\}/);
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-	const result = await compileTsrxModule({ filename: 'pages/t.tsrx', source: `import { state } from '@markless/core';\nexport default function Page() @{\n\t${[...new Set(declarations)].join('\n\t')}\n\t${out.replace(/^<body>|<\/body>$/g, '')}\n}\n`, symbols: [] });
+	const result = await compileTsrxModule({ filename: 'pages/t.tsui', source: `import { state } from '@markless/core';\nexport default function Page() @{\n\t${[...new Set(declarations)].join('\n\t')}\n\t${out.replace(/^<body>|<\/body>$/g, '')}\n}\n`, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 });

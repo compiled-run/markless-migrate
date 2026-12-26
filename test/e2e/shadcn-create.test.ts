@@ -1,4 +1,4 @@
-// The shadcn-ui port's /create designer (examples/shadcn-ui-markless/lib/site/create.tsrx), built alone in
+// The shadcn-ui port's /create designer (examples/shadcn-ui-markless/lib/site/create.tsui), built alone in
 // fixtures/shadcn-create with the repository's parts, driven control by control. The expected values are what
 // ui.shadcn.com's /create at the pinned commit (mm-shadcn-ui-old) showed for the same steps.
 import assert from 'node:assert/strict';
@@ -397,10 +397,10 @@ for (const kind of Object.keys(BROWSERS) as (keyof typeof BROWSERS)[]) {
 // are imported then: measured on this fixture before the change, the first-use files held 26,523 B of their modules
 // (12,479 B of minified file, 3,558 B brotli), compiled and run on every page with a dialog.
 test('the first-use files /create loads hold none of the drawer swipe or the vaul drag, which only an open drawer runs', async () => {
-	const facts = join(FIXTURE, '.output/.markless/public');
+	const facts = join(FIXTURE, '.output/markless/build');
 	const closures = JSON.parse(await readFile(join(facts, 'interaction-closures.json'), 'utf8')) as { routes: { route: string; files: { firstUse: string[] } }[] };
 	const attribution = JSON.parse(await readFile(join(facts, 'byte-attribution.json'), 'utf8')) as { chunks: Record<string, { modules: [string, string, number][] }> };
-	const route = closures.routes.find((r) => r.route === 'pages/create.tsrx');
+	const route = closures.routes.find((r) => r.route === 'pages/create.tsui');
 	assert.ok(route, 'the build lists /create');
 	const held: Record<string, number> = {};
 	for (const file of route.files.firstUse)

@@ -219,7 +219,7 @@ export interface Failure {
 	/** Where the element behind this failure comes from in the old and new source. */
 	readonly old?: SourceLink;
 	readonly new?: SourceLink;
-	/** One line naming both locations, for example `old ProductCard.tsx:42 renders "£4"; new product-card.tsrx:17 renders "£5"`. */
+	/** One line naming both locations, for example `old ProductCard.tsx:42 renders "£4"; new product-card.tsui:17 renders "£5"`. */
 	readonly where?: string;
 	/** Stable across runs: the same difference on the same route gets the same id, for `accept <id>`. */
 	readonly id?: string;

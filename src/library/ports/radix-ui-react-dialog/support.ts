@@ -2,7 +2,7 @@ import type { LibraryPort } from '../../types.ts';
 
 const VERSION = '1.1.15';
 const CERTIFIED_BY = 'test/e2e/radix-dialog-port.test.ts';
-const FILES = ['dialog.tsrx', 'alert-dialog.tsrx', 'engine.ts'] as const;
+const FILES = ['dialog.tsui', 'alert-dialog.tsui', 'engine.ts'] as const;
 
 // Element props (class, id, data-*, aria-*, on* events) pass through to the element each part renders.
 const content = {
@@ -34,7 +34,7 @@ export const RADIX_DIALOG: LibraryPort = {
 	version: VERSION,
 	certifiedBy: CERTIFIED_BY,
 	dir: 'radix-ui-react-dialog',
-	module: 'dialog.tsrx',
+	module: 'dialog.tsui',
 	files: FILES,
 	notes: NOTES,
 	parts: {
@@ -55,7 +55,7 @@ export const RADIX_ALERT_DIALOG: LibraryPort = {
 	version: VERSION,
 	certifiedBy: CERTIFIED_BY,
 	dir: 'radix-ui-react-dialog',
-	module: 'alert-dialog.tsrx',
+	module: 'alert-dialog.tsui',
 	files: FILES,
 	notes: NOTES,
 	parts: {

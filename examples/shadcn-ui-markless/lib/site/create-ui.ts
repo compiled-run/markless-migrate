@@ -1,7 +1,7 @@
 import { BASE_COLORS, THEMES } from './create-registry.ts';
 import { isTranslucentMenuColor, type CreateParams, type CreateUpdate } from './create-params.ts';
 
-// The class strings, layer keys and helpers /create's components share (create.tsrx, create-dialogs.tsrx): the classes as
+// The class strings, layer keys and helpers /create's components share (create.tsui, create-dialogs.tsui): the classes as
 // the old page rendered them.
 
 export const DESIGNER = 'flex min-h-0 flex-1 flex-col gap-(--gap) p-(--gap) pt-[calc(var(--gap)*0.25)] md:flex-row-reverse';

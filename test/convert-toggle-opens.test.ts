@@ -149,6 +149,6 @@ test('a tap that chooses a mode and opens its popover is two states: the popover
 
 test('the page with a choice and its popover in two states compiles', async () => {
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-	const result = await compileTsrxModule({ filename: 'pages/index.tsrx', source: out, symbols: [] });
+	const result = await compileTsrxModule({ filename: 'pages/index.tsui', source: out, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 });

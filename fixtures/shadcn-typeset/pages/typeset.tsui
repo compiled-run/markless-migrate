@@ -1,5 +1,5 @@
 import type { PageProps } from '@markless/router';
-import Typeset, { Layers as TypesetLayers } from '../../../examples/shadcn-ui-markless/lib/site/typeset.tsrx';
+import Typeset, { Layers as TypesetLayers } from '../../../examples/shadcn-ui-markless/lib/site/typeset.tsui';
 import { behave, listen } from '../registry.ts';
 
 export default function Page(_props: PageProps) @{

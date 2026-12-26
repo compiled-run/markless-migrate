@@ -45,7 +45,7 @@ async function site(sheets: Record<string, string>, pages: Record<string, { mark
 		heads.set(route, head);
 		used.set(route, texts);
 	}
-	const pagesOf = new Map(Object.keys(pages).map((route) => [`pages${route}.tsrx`, [route]]));
+	const pagesOf = new Map(Object.keys(pages).map((route) => [`pages${route}.tsui`, [route]]));
 	return { dir, cuts, heads, used, pagesOf };
 }
 
@@ -91,11 +91,11 @@ test("a shared rule stays shared when no element of the page carries both its cl
 test("a page's code facts: each host element's literal class list, and every other string its modules hold, followed through static and dynamic imports", async () => {
 	const dir = await mkdtemp(join(tmpdir(), 'mm-class-facts-'));
 	await mkdir(join(dir, 'lib'), { recursive: true });
-	await writeFile(join(dir, 'page.tsrx'), `import { cls } from './lib/cls.ts';\nimport './s.css';\nexport default function Page() @{\n\t<div class="a b"><Button class="c" /><span class={cls}>{"t"}</span></div>\n}\n`);
+	await writeFile(join(dir, 'page.tsui'), `import { cls } from './lib/cls.ts';\nimport './s.css';\nexport default function Page() @{\n\t<div class="a b"><Button class="c" /><span class={cls}>{"t"}</span></div>\n}\n`);
 	await writeFile(join(dir, 'lib', 'cls.ts'), `export const cls = 'd e';\nexport const later = () => import('./late.ts');\n`);
 	await writeFile(join(dir, 'lib', 'late.ts'), 'export const f = `g ${1} h`;\n');
 	await writeFile(join(dir, 's.css'), '.z{color:red}');
-	const facts = await codeClasses(dir)(['page.tsrx']);
+	const facts = await codeClasses(dir)(['page.tsui']);
 	assert.deepEqual(facts.elements, [['a', 'b']]);
 	for (const t of ['c', 'd', 'e', 'g', 'h', 't']) assert.ok(facts.floating.has(t), t);
 	for (const t of ['a', 'b', 'z']) assert.ok(!facts.floating.has(t), t);
@@ -105,9 +105,9 @@ test("a page's code facts: each host element's literal class list, and every oth
 test("a class the page's code builds from a template (`style-${name}`) can be on any element: every class with that start floats", async () => {
 	const dir = await mkdtemp(join(tmpdir(), 'mm-class-facts-'));
 	await mkdir(join(dir, 'lib'), { recursive: true });
-	await writeFile(join(dir, 'page.tsrx'), `import { classes } from './lib/design.ts';\nexport default function Page() @{\n\t<div class="a"></div>\n}\n`);
+	await writeFile(join(dir, 'page.tsui'), `import { classes } from './lib/design.ts';\nexport default function Page() @{\n\t<div class="a"></div>\n}\n`);
 	await writeFile(join(dir, 'lib', 'design.ts'), 'export const classes = (style: string, color: string) => [`style-${style}`, `base-color-${color} x`];\ndocument.body.className = classes(location.search, location.hash).join(location.hash);\n');
-	const facts = await codeClasses(dir)(['page.tsrx']);
+	const facts = await codeClasses(dir)(['page.tsui']);
 	for (const t of ['style-mira', 'style-vega', 'base-color-neutral', 'x']) assert.ok(facts.floating.has(t), t);
 	for (const t of ['a', 'mira', 'color-neutral']) assert.ok(!facts.floating.has(t), t);
 	await rm(dir, { recursive: true, force: true });
@@ -140,7 +140,7 @@ test("routes of one page whose own <style> text differs still share; the text th
 			(['/d', '/d?page=2'] as const).map(async (route, i) => [heads.get(route)![0]!.attrs.href!, { from: `/s.used-${route.replace(/\W/g, '')}.css`, extra: ['@font-face{font-family:f;src:local(Arial)}\n.cls-1{fill:none}', '@font-face{font-family:f;src:local(Arial)}\n.cls-1{fill:#0f537c}'][i]! }] as const),
 		),
 	);
-	const pages = new Map([['pages/d.tsrx', ['/d', '/d?page=2']], ['pages/e.tsrx', ['/e']]]);
+	const pages = new Map([['pages/d.tsui', ['/d', '/d?page=2']], ['pages/e.tsui', ['/e']]]);
 	const out = await shareStylesheets({ publicDir: dir, pages, heads, cuts, appended });
 	assert.ok(!('skipped' in out), JSON.stringify(out));
 	assert.equal(await read(dir, out.shared[0]!), css);

@@ -14,7 +14,7 @@ import { join, relative } from 'node:path';
 // A whole id value is one id: the converter renames a Radix id to an mm- one where loads made two collide, and not otherwise.
 const GENERATED = /(?<![\w-])(?:radix-)?_[rR]_[0-9a-zA-Z]+_|:[rR][0-9a-zA-Z]*:|«[rR][0-9a-zA-Z]*»|react-aria\d*-\d+(?![\w-])|\bmm-[0-9a-f]{8}-\d+(?![\w-])|_[rR]_[0-9a-zA-Z]+_/g;
 // The converter numbers layer components in the order it meets them: one layer more or less elsewhere renumbers the rest.
-const LAYERS = /\blayer-\d+(?=\.tsrx)|\bLayer\d+\b/g;
+const LAYERS = /\blayer-\d+(?=\.ts(?:ui|rx))|\bLayer\d+\b/g;
 const HASHED = /_converted\/layers\/[0-9a-f]{16}\.html/g;
 
 /** The text with each distinct generated id replaced by its order of first occurrence. */
@@ -70,7 +70,7 @@ function grouped(root: string, erase: boolean): Map<string, Set<string>> {
 	const out = new Map<string, Set<string>>();
 	for (const path of files(root)) {
 		// A route's recordings may sit under the key of its old page (record-key.ts): the same file either way.
-		const name = withoutIds(path.replace(/^(\.migrate\/convert\/[^/]+)\/(?:[0-9a-f]{16}|[\w-]{43})\//, '$1/')).replace(/[0-9a-f]{16}\.html$/, 'HASH.html').replace(/\/layer-\d+\.tsrx$/, '/layer-N.tsrx');
+		const name = withoutIds(path.replace(/^(\.migrate\/convert\/[^/]+)\/(?:[0-9a-f]{16}|[\w-]{43})\//, '$1/')).replace(/[0-9a-f]{16}\.html$/, 'HASH.html').replace(/\/layer-\d+\.ts(?:ui|rx)$/, '/layer-N.tsui');
 		const set = out.get(name) ?? new Set<string>();
 		set.add(canonicalFile(path, readFileSync(join(root, path), 'utf8'), erase));
 		out.set(name, set);

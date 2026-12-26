@@ -80,7 +80,7 @@ test("a journey is taken back while its control and the packs it ran are as they
 
 test("a pack counts by the members this route's handlers can run: another route's module bundled beside them changing leaves the journey's key alone", () => {
 	const closures = (dialog: string, other: string) => ({ packs: new Map([['shared', `${dialog}${other}`]]), packOfFile: new Map([['/build/s.js', 'shared']]), packMembers: new Map([['shared', ['lib/parts/dialog.ts', 'lib/parts/chart.ts']]]) });
-	const runs = (dialog: string) => new Map([['lib/parts/dialog.ts', dialog], ['pages/a.tsrx', 'p1']]);
+	const runs = (dialog: string) => new Map([['lib/parts/dialog.ts', dialog], ['pages/a.tsui', 'p1']]);
 	const before = packCode('shared', closures('d1', 'c1'), runs('d1'));
 	assert.equal(packCode('shared', closures('d1', 'c2'), runs('d1')), before, 'the chart is no code this route can run');
 	assert.notEqual(packCode('shared', closures('d2', 'c1'), runs('d2')), before, 'the dialog is');

@@ -350,7 +350,7 @@ function fontTask(s: Suggestion, old: string): string {
 		'',
 		`The largest text on ${f.routes.join(', ')}, ${f.element}, paints with ${f.family} (font-display: ${f.display}). The page asks for ${f.href} only once ${f.stylesheet} has arrived and been parsed (${f.requestedAt} ms against ${f.stylesheetAt} ms at full speed), and nothing preloads it, so the text waits a round trip for its font.`,
 		'',
-		`Add this to the <head> of the document that renders ${f.routes.length === 1 ? 'that page' : 'those pages'}, as early as you can after <meta charset> (in the Markless app: the document or layout .tsrx; only on the pages listed, not on pages whose largest text uses another font):`,
+		`Add this to the <head> of the document that renders ${f.routes.length === 1 ? 'that page' : 'those pages'}, as early as you can after <meta charset> (in the Markless app: the document or layout .tsui; only on the pages listed, not on pages whose largest text uses another font):`,
 		'',
 		`    ${f.tag}`,
 		'',
