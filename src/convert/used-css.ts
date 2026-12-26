@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { parse } from 'yuku-css';
 import { builtStarts, classFacts, MODULE, parseModule, withBuilt, type ClassFacts } from './built-classes.ts';
+import { moduleLoads, opener, pathsOf, readModule, type Load } from './code-reach.ts';
 
 // biome-ignore lint/suspicious/noExplicitAny: css-tree's AST, walked generically
 type Node = any;
@@ -162,56 +163,90 @@ async function filesUnder(dir: string): Promise<string[]> {
 
 /**
  * Each page's same-origin stylesheets, cut to the rules its markup can match (usedCss): the page module and what it
- * imports, the Document and what it imports, the served layers they name, and every module under lib/ (the parts and
- * the site's own code, which set classes from script, with every class their template literals build). The cut sheet is written beside the original, so its relative
+ * imports, the Document and what it imports, statically or at the page's own paths (code-reach.ts), with every class
+ * their template literals build, the served layers they name, and the files under lib/ no page imports (`everywhere`:
+ * something else loads them, so any page may show what they hold). The cut sheet is written beside the original, so its relative
  * url()s still resolve, and the page's link names it. `texts` is what else the page's markup holds (its <html> and <body>
  * attributes, its head); `reached`, what else the old page showed, as texts under a reason (another viewport's
  * document, what a control's use showed), whose rules stay too. Returns the pages' head tags with the new hrefs, and in
  * `reachedBytes` the kept bytes by the first reason, in `reached`'s order, that keeps them beyond the page's markup.
  */
-export async function usedStylesheets<T extends Tag>(app: string, heads: ReadonlyMap<string, { readonly page: string; readonly head: readonly T[]; readonly texts: readonly string[]; readonly reached?: readonly Reached[]; readonly withheld?: readonly string[] }>): Promise<{ heads: Map<string, T[]>; sheets: number; written: string[]; bytes: [number, number]; reachedBytes: Record<string, number>; cuts: Map<string, Cut>; unseen: string[] }> {
+export async function usedStylesheets<T extends Tag>(app: string, heads: ReadonlyMap<string, { readonly page: string; readonly head: readonly T[]; readonly texts: readonly string[]; readonly reached?: readonly Reached[]; readonly withheld?: readonly string[] }>): Promise<{ heads: Map<string, T[]>; sheets: number; written: string[]; bytes: [number, number]; reachedBytes: Record<string, number>; cuts: Map<string, Cut>; unseen: string[]; everywhere: string[] }> {
 	const publicDir = join(app, 'public');
 	const texts = new Map<string, Promise<string>>();
 	const read = (file: string) => {
 		if (!texts.has(file)) texts.set(file, readFile(file, 'utf8').catch(() => ''));
 		return texts.get(file)!;
 	};
-	const closure = async (entry: string, into: Set<string>) => {
-		const queue = [resolve(app, entry)];
+	// Each module is parsed once, for the classes its templates build and for what it loads.
+	const facts = new Map<string, Promise<{ readonly classes: ClassFacts; readonly loads: readonly Load[] } | undefined>>();
+	const factsOf = (file: string) => {
+		if (!facts.has(file)) facts.set(file, MODULE.test(file) ? read(file).then((text) => { const program = parseModule(file, text); return program && { classes: classFacts(program), loads: moduleLoads(program, file).loads }; }) : Promise.resolve(undefined));
+		return facts.get(file)!;
+	};
+	const named = new Map<string, Promise<string | undefined>>();
+	const fileOf = (path: string) => {
+		if (!named.has(path)) named.set(path, readModule(path).then((m) => m?.file));
+		return named.get(path)!;
+	};
+	const opens = opener();
+	// The files `entries` load on a page open at `paths`; at any path without them.
+	const closure = async (entries: readonly string[], paths?: readonly string[]) => {
+		const into = new Set<string>();
+		const queue = entries.map((entry) => resolve(app, entry));
 		while (queue.length) {
 			const file = queue.pop()!;
 			if (into.has(file)) continue;
 			into.add(file);
-			const text = await read(file);
-			for (const m of text.matchAll(/(?:from|import)\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
-				const next = resolve(dirname(file), m[1]!);
-				if (next.startsWith(`${app}/`)) queue.push(next);
+			for (const load of (await factsOf(file))?.loads ?? []) {
+				const next = load.file.startsWith(`${app}/`) && (await opens(load, paths)) ? await fileOf(load.file) : undefined;
+				if (next) queue.push(next);
 			}
-			for (const m of text.matchAll(/["'](\/_converted\/layers\/[^"']+(?:\.html|\/))["']/g)) into.add(join(publicDir, m[1]!.endsWith('/') ? `${m[1]}index.html` : m[1]!));
+			for (const m of (await read(file)).matchAll(/["'](\/_converted\/layers\/[^"']+(?:\.html|\/))["']/g)) into.add(join(publicDir, m[1]!.endsWith('/') ? `${m[1]}index.html` : m[1]!));
 		}
+		return into;
 	};
-	const shared = new Set<string>(await filesUnder(join(app, 'lib')));
-	await closure('document.tsui', shared);
-	const sharedTokens = classTokens(await Promise.all([...shared].map(read)));
-	// The classes the code builds from templates, read from each module's syntax tree once.
-	const facts = new Map<string, Promise<ClassFacts | undefined>>();
-	const factsOf = (file: string) => {
-		if (!facts.has(file)) facts.set(file, MODULE.test(file) ? read(file).then((text) => { const program = parseModule(file, text); return program && classFacts(program); }) : Promise.resolve(undefined));
-		return facts.get(file)!;
+	const lib = await filesUnder(join(app, 'lib'));
+	const imported = await closure([...new Set([...heads.values()].map((h) => h.page)), 'document.tsui']);
+	const everywhere = lib.filter((file) => !imported.has(file));
+	// What many pages load has its words read once; a page's own files, often megabytes, are read for that page and let go.
+	const common = new Set([...lib, ...(await closure(['document.tsui']))]);
+	const words = new Map<string, Promise<Set<string>>>();
+	const wordsOf = (file: string) => {
+		if (!words.has(file)) words.set(file, read(file).then((text) => classTokens([text])));
+		return words.get(file)!;
 	};
-	const factsIn = async (files: Iterable<string>) => (await Promise.all([...files].map(factsOf))).filter((f): f is ClassFacts => Boolean(f));
-	const sharedFacts = await factsIn(shared);
+	const everywhereWords = classTokens(await Promise.all(everywhere.map(read)));
+	const factsIn = async (files: Iterable<string>) => (await Promise.all([...files].map(factsOf))).flatMap((f) => (f ? [f.classes] : []));
+	const filesOf = new Map<string, Promise<Set<string>>>();
+	const routeFiles = (route: string) => {
+		// The not-found page shows at any path.
+		const { page } = heads.get(route)!;
+		if (!filesOf.has(route)) filesOf.set(route, closure([page, 'document.tsui'], page === 'pages/404.tsui' ? undefined : pathsOf([route])));
+		return filesOf.get(route)!;
+	};
+	// Pages that load the same common files ask about the same words again and again.
+	const answers = new Map<string, Map<string, boolean>>();
+	const commonWords = async (files: ReadonlySet<string>) => {
+		const list = [...files].sort();
+		const key = list.join('\n');
+		const known = answers.get(key) ?? answers.set(key, new Map()).get(key)!;
+		const sets = [everywhereWords, ...(await Promise.all(list.map(wordsOf)))];
+		return {
+			has: (token: string) => {
+				let held = known.get(token);
+				if (held === undefined) known.set(token, (held = sets.some((s) => s.has(token))));
+				return held;
+			},
+		};
+	};
 	const sheets = new Map<string, { css: string; ast: Node | undefined }>();
 	const written = new Map<string, string>();
 	const cuts = new Map<string, Cut>();
 	const bytes: [number, number] = [0, 0];
 	const reachedBytes: Record<string, number> = {};
 	const out = new Map<string, T[]>();
-	const ownFiles = async (route: string) => {
-		const own = new Set<string>();
-		await closure(heads.get(route)!.page, own);
-		return [...own].filter((f) => !shared.has(f));
-	};
+	const ownFiles = async (route: string) => [...(await routeFiles(route))].filter((f) => !common.has(f));
 	const ownTexts = async (route: string) => [...heads.get(route)!.texts, ...(await Promise.all((await ownFiles(route)).map(read)))];
 	// A page and the pages it frames are one group with one cut, which the frames then fetch once.
 	const groupOf = new Map<string, string>();
@@ -239,12 +274,13 @@ export async function usedStylesheets<T extends Tag>(app: string, heads: Readonl
 		const group = members.has(find(route)) ? find(route) : undefined;
 		if (group && !groupTokens.has(group)) groupTokens.set(group, Promise.all(members.get(group)!.map(ownTexts)).then((texts) => classTokens(texts.flat())));
 		const ownTokens = group ? await groupTokens.get(group)! : classTokens(await ownTexts(route));
-		const ownFacts = await factsIn((await Promise.all((group ? members.get(group)! : [route]).map(ownFiles))).flat());
-		const starts = builtStarts([...sharedFacts, ...ownFacts]);
+		const files = new Set((await Promise.all((group ? members.get(group)! : [route]).map(async (r) => [...(await routeFiles(r))]))).flat());
+		const starts = builtStarts(await factsIn([...everywhere, ...files]));
+		const loaded = await commonWords(new Set([...files].filter((f) => common.has(f))));
 		const reached = new Map<string, string[]>();
 		for (const r of group ? members.get(group)! : [route]) for (const [reason, texts] of heads.get(r)!.reached ?? []) reached.set(reason, [...(reached.get(reason) ?? []), ...texts]);
 		const reasons = [...reached].map(([reason, texts]) => [reason, classTokens(texts)] as const);
-		const upTo = (n: number) => withBuilt({ has: (t: string) => sharedTokens.has(t) || ownTokens.has(t) || reasons.slice(0, n).some(([, set]) => set.has(t)) }, starts);
+		const upTo = (n: number) => withBuilt({ has: (t: string) => loaded.has(t) || ownTokens.has(t) || reasons.slice(0, n).some(([, set]) => set.has(t)) }, starts);
 		// The page's markup alone, then with each reason added in turn: the last is what the cut keeps.
 		const levels = [upTo(0), ...reasons.map((_, i) => upTo(i + 1))];
 		const tokens = levels.at(-1)!;
@@ -289,9 +325,9 @@ export async function usedStylesheets<T extends Tag>(app: string, heads: Readonl
 	const unseen: string[] = [];
 	for (const [file, got] of facts) {
 		const f = await got;
-		if (!f?.unseen.length) continue;
+		if (!f?.classes.unseen.length) continue;
 		const text = await read(file);
-		for (const at of f.unseen) unseen.push(`${relative(app, file)}:${text.slice(0, at).split('\n').length}`);
+		for (const at of f.classes.unseen) unseen.push(`${relative(app, file)}:${text.slice(0, at).split('\n').length}`);
 	}
-	return { heads: out, sheets: written.size, written: [...written.keys()], bytes, reachedBytes, cuts, unseen: unseen.sort() };
+	return { heads: out, sheets: written.size, written: [...written.keys()], bytes, reachedBytes, cuts, unseen: unseen.sort(), everywhere };
 }
