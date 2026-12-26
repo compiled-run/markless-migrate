@@ -82,13 +82,19 @@ export const listMemory = (_el: HTMLElement) => {
 		if (link.origin !== location.origin || !LISTS.includes(path)) return;
 		// Only for this press: the link itself names the list, as the original's.
 		const own = link.getAttribute('href')!;
-		link.setAttribute('href', listAddress(path));
+		const address = listAddress(path);
+		link.setAttribute('href', address);
+		// The list as it is shown already: a step of its own to go back from, as the original's link to the bare address is. The
+		// router takes the place of the step it finds for the same address.
+		const { button, metaKey, ctrlKey, shiftKey, altKey } = event as MouseEvent;
+		if (event.type === 'click' && !button && !metaKey && !ctrlKey && !shiftKey && !altKey && !event.defaultPrevented && address !== own && address === location.pathname + location.search) history.pushState(null, '', address);
 		setTimeout(() => link.setAttribute('href', own));
 	};
-	// A press with another button or a key opens it elsewhere (`auxclick`).
-	const moments = ['click', 'auxclick'] as const;
-	for (const moment of moments) addEventListener(moment, fill, true);
+	// A press with another button or a key opens it elsewhere (`auxclick`). The boot script (document.tsui) listens: the router
+	// takes a link to the page shown before any listener added later, and would go to the bare address.
+	const presses = window as { atomicPressed?: (event: Event) => void };
+	presses.atomicPressed = fill;
 	return () => {
-		for (const moment of moments) removeEventListener(moment, fill, true);
+		if (presses.atomicPressed === fill) presses.atomicPressed = undefined;
 	};
 };
