@@ -433,6 +433,9 @@ async function use(page: Page, id: number, scripted?: ReadonlySet<number>): Prom
 		if (!label || !(await label.click({ timeout: 2000 }).then(() => true, () => false))) return failed;
 		labelled.add(id);
 	}
+	// Left where it clicked, the pointer meets whatever the next control's scroll brings under it, and whether that hears of
+	// it is chance: /examples/dashboard's chart closed its open tooltip on one recording and not on the other (record-twice, run 51934721866).
+	await page.mouse.move(1, 1);
 	await page.waitForTimeout(150);
 	await finishAnimations(page).catch(() => {});
 	// What the use changed is read once it has come to rest: which elements a toggle changed, taken while a chart it gave
