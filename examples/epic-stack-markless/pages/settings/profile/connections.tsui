@@ -1,9 +1,9 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { Connection, LastConnection } from '../../../components/connection.tsrx';
-import { GitHubButton } from '../../../components/github-button.tsrx';
-import { Layout } from '../../../components/layout.tsrx';
-import { SettingsLayout } from '../../../components/settings-layout.tsrx';
+import { Connection, LastConnection } from '../../../components/connection.tsui';
+import { GitHubButton } from '../../../components/github-button.tsui';
+import { Layout } from '../../../components/layout.tsui';
+import { SettingsLayout } from '../../../components/settings-layout.tsui';
 import { answer } from '../../../lib/answer.ts';
 import { onAgain } from '../../../lib/again.ts';
 import { load } from '../../../lib/load.ts';

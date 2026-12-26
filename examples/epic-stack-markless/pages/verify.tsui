@@ -1,8 +1,8 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { FormErrors, HoneypotInputs, StatusButton } from '../components/forms.tsrx';
-import { Layout } from '../components/layout.tsrx';
-import { OTPField } from '../components/otp.tsrx';
+import { FormErrors, HoneypotInputs, StatusButton } from '../components/forms.tsui';
+import { Layout } from '../components/layout.tsui';
+import { OTPField } from '../components/otp.tsui';
 import { answer } from '../lib/answer.ts';
 import { submitForm, type FieldErrors } from '../lib/forms.ts';
 import { load } from '../lib/load.ts';

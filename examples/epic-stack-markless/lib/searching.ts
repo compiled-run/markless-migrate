@@ -1,6 +1,6 @@
 // A search on its way, as the original shows it (StatusButton in app/components/search-bar.tsx, useDelayedIsPending in
 // app/routes/users/index.tsx): after 400 ms the search buttons spin and the results are dimmed, for at least 300 ms.
-// The spinners are in the page from the start, hidden (components/search-bar.tsrx): Markless counts a page's elements when it wakes, and one
+// The spinners are in the page from the start, hidden (components/search-bar.tsui): Markless counts a page's elements when it wakes, and one
 // put in by hand while a page arrives or wakes would shift the count and leave everything after it dead.
 
 const DELAY = 400;

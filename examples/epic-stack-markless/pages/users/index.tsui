@@ -1,9 +1,9 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { ErrorBoundary } from '../../components/error-boundary.tsrx';
-import { Layout } from '../../components/layout.tsrx';
-import { UserCard } from '../../components/user-card.tsrx';
-import { SearchBar } from '../../components/search-bar.tsrx';
+import { ErrorBoundary } from '../../components/error-boundary.tsui';
+import { Layout } from '../../components/layout.tsui';
+import { UserCard } from '../../components/user-card.tsui';
+import { SearchBar } from '../../components/search-bar.tsui';
 import { answer } from '../../lib/answer.ts';
 import { onAgain } from '../../lib/again.ts';
 import { load } from '../../lib/load.ts';

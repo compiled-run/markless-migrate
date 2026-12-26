@@ -1,5 +1,5 @@
 import type { Children } from '@markless/core';
-import { NoteLink } from './note-link.tsrx';
+import { NoteLink } from './note-link.tsui';
 import sprite from '../assets/sprite.svg?url';
 import { imgSet, userImgSrc } from '../lib/img.ts';
 

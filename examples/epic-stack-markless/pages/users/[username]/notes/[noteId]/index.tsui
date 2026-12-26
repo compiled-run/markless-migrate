@@ -1,9 +1,9 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import sprite from '../../../../../assets/sprite.svg?url';
-import { Layout } from '../../../../../components/layout.tsrx';
-import { NoteImage } from '../../../../../components/note-image.tsrx';
-import { NotesLayout } from '../../../../../components/notes-layout.tsrx';
+import { Layout } from '../../../../../components/layout.tsui';
+import { NoteImage } from '../../../../../components/note-image.tsui';
+import { NotesLayout } from '../../../../../components/notes-layout.tsui';
 import { answer } from '../../../../../lib/answer.ts';
 import { send, spinLater } from '../../../../../lib/forms.ts';
 import { onAgain } from '../../../../../lib/again.ts';
