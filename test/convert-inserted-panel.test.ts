@@ -105,11 +105,11 @@ test('a size the page script set on the canvas for the window is not written as 
 });
 
 test('a menu the old page opened inside its styled container stays there; one it portaled to the body is a layer at the end of the body', () => {
-	assert.match(page, /<div class="wrap"><button [^>]*>Menu<\/button><div data-radix-popper-content-wrapper=""[^>]*hidden data-mm-layer="[^"]+"[^>]*><div role="menu"[^>]*>(?:(?!<\/main>).)*Open/s, 'Menu opens in place, after its trigger');
+	assert.match(page, /<div class="wrap"><button [^>]*>Menu<\/button><div style="[^"]*" data-radix-popper-content-wrapper="" hidden data-mm-layer="[^"]+"[^>]*><div role="menu"[^>]*>(?:(?!<\/main>).)*Open/s, 'Menu opens in place, after its trigger');
 	assert.equal([page, ...layers].filter((source) => source.includes('>Open<')).length, 1, "Menu's items are written once");
 	assert.doesNotMatch(page, /Copy link/, "Share's menu is not in the page's markup");
 	assert.equal(layers.filter((source) => source.includes('Copy link') && /data-mm-layer=/.test(source)).length, 1, "Share's menu is a layer");
 	const help = [page, ...outside, ...layers].filter((source) => source.includes('Shortcuts'));
 	assert.equal(help.length, 1, "Help's menu is written once, outside the page's main content too");
-	assert.match(help[0]!, />Help<\/button><div data-radix-popper-content-wrapper=""[^>]* hidden data-mm-layer="[^"]+"[^>]*><div role="menu"[^>]*>(?:(?!<\/header>).)*Shortcuts/s, 'Help opens in place, in its header');
+	assert.match(help[0]!, />Help<\/button><div style="[^"]*" data-radix-popper-content-wrapper="" hidden data-mm-layer="[^"]+"[^>]*><div role="menu"[^>]*>(?:(?!<\/header>).)*Shortcuts/s, 'Help opens in place, in its header');
 });
