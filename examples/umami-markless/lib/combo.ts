@@ -1,4 +1,4 @@
-// A text field with a list of known values under it (components/combo.tsrx): the list's place, and the keys that walk it.
+// A text field with a list of known values under it (components/combo.tsui): the list's place, and the keys that walk it.
 
 /** `attach={showList(open)}` on the list: shown over everything, also over a dialog. */
 export const showList = (first: boolean) => (list: HTMLElement) => {

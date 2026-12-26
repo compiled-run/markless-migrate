@@ -1,0 +1,28 @@
+// Written by scripts/team-pages.mjs from pages/pixels/index.tsui.
+import { computed } from '@markless/core';
+import type { PageProps } from '@markless/router';
+import { PageBody } from '#components/page.tsui';
+import { Shell } from '#components/shell.tsui';
+import { TrackedList } from '#components/tracked/tracked-list.tsui';
+import { t } from '#lib/i18n.ts';
+import { loadTrackedList } from '#server/pages/tracked.ts';
+import { loadShell } from '#server/shell.ts';
+
+/** /pixels, and /teams/:teamId/pixels. */
+export default function Pixels({ params, url }: PageProps<{ teamId?: string }>) @{
+	const search = computed(() => url.search);
+	const teamId = params.teamId ?? '';
+	const shell = computed(async () => loadShell(teamId ? `/teams/${teamId}/pixels` : '/pixels', search));
+	const view = computed(async () => loadTrackedList('pixels', teamId, search));
+	@try {
+		<Shell shell={shell}>
+			<PageBody>
+				<TrackedList view={view} />
+			</PageBody>
+		</Shell>
+	} @catch {
+		<p role="alert" class="p-6">
+			{t('message.error')}
+		</p>
+	}
+}

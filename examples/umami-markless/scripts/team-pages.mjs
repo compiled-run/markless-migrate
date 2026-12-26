@@ -9,7 +9,7 @@ for (const area of ['websites', 'links', 'pixels', 'boards', 'settings']) {
 	rmSync(to, { recursive: true, force: true });
 	let files = [];
 	try {
-		files = readdirSync(join('pages', area), { recursive: true }).filter((file) => file.endsWith('.tsrx'));
+		files = readdirSync(join('pages', area), { recursive: true }).filter((file) => file.endsWith('.tsui'));
 	} catch {
 		continue;
 	}
