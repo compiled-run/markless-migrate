@@ -4,10 +4,10 @@ import tailwindAnimate from 'tailwindcss-animate';
 const config: Config = {
 	darkMode: ['class'],
 	content: [
-		'./pages/**/*.tsrx',
-		'./components/**/*.tsrx',
-		'./lib/**/*.{ts,tsrx}',
-		'./document.tsrx',
+		'./pages/**/*.tsui',
+		'./components/**/*.tsui',
+		'./lib/**/*.{ts,tsui}',
+		'./document.tsui',
 	],
 	theme: {
 		extend: {

@@ -33,7 +33,6 @@ deploy/nextfaster/fetch-old.sh           # clone and install the original
 (cd deploy/nextfaster && npm ci)         # pg and sharp for the scripts
 deploy/nextfaster/local.sh data          # a Postgres cluster of its own (port 55462), 103,861 made-up products in both databases and in SQLite
 deploy/nextfaster/local.sh old-build && deploy/nextfaster/local.sh old        # http://localhost:47370
-deploy/nextfaster/pack-markless.sh <folder of a Markless checkout at 9ed31dbe8>   # into examples/nextfaster-markless/vendor (gitignored)
 (cd examples/nextfaster-markless && npm install && npm run build)
 deploy/nextfaster/local.sh new postgres  # http://localhost:47380
 deploy/nextfaster/local.sh new sqlite    # http://localhost:47381

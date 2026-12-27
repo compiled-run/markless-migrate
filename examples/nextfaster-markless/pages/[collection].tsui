@@ -1,10 +1,13 @@
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { Categories } from '../components/categories.tsrx';
-import { Shop } from '../components/shop.tsrx';
+import { Categories } from '../components/categories.tsui';
+import { Shop } from '../components/shop.tsui';
 import { loadCollection } from '../server/catalogue.ts';
 
-export default function CollectionPage({ params, http }: PageProps<{ collection: string }>) @{
+export default function CollectionPage({
+	params,
+	http,
+}: PageProps<{ collection: string }>) @{
 	const collection = computed(async () => loadCollection(params.collection));
 	if (collection === null) http.response.status = 404;
 

@@ -26,7 +26,12 @@ export function AddToCart({ slug }: { readonly slug: string }) @{
 		}}
 	>
 		<input type="hidden" name="productSlug" value={slug} />
-		<button type="submit" class="max-w-[150px] rounded-[2px] bg-accent1 px-5 py-1 text-sm font-semibold text-white">Add to cart</button>
+		<button
+			type="submit"
+			class="max-w-[150px] rounded-[2px] bg-accent1 px-5 py-1 text-sm font-semibold text-white"
+		>
+			Add to cart
+		</button>
 		@if (sending > 0) {
 			<p>Adding to cart...</p>
 		} @else if (message) {
