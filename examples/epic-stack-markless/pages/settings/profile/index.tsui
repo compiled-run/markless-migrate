@@ -1,10 +1,10 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import sprite from '../../../assets/sprite.svg?url';
-import { FormErrors, StatusButton, ValueField } from '../../../components/forms.tsrx';
-import { Img } from '../../../components/img.tsrx';
-import { Layout } from '../../../components/layout.tsrx';
-import { SettingsLayout } from '../../../components/settings-layout.tsrx';
+import { FormErrors, StatusButton, ValueField } from '../../../components/forms.tsui';
+import { Img } from '../../../components/img.tsui';
+import { Layout } from '../../../components/layout.tsui';
+import { SettingsLayout } from '../../../components/settings-layout.tsui';
 import { answer } from '../../../lib/answer.ts';
 import { send, spinLater, submitForm, type FieldErrors } from '../../../lib/forms.ts';
 import { userImgSrc } from '../../../lib/img.ts';

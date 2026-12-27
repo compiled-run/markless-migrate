@@ -1,7 +1,7 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { CheckboxField, FormErrors, StatusButton, ValueField } from '../../components/forms.tsrx';
-import { Layout } from '../../components/layout.tsrx';
+import { CheckboxField, FormErrors, StatusButton, ValueField } from '../../components/forms.tsui';
+import { Layout } from '../../components/layout.tsui';
 import { answer } from '../../lib/answer.ts';
 import { revalidate, submitForm, type FieldErrors } from '../../lib/forms.ts';
 import { load } from '../../lib/load.ts';

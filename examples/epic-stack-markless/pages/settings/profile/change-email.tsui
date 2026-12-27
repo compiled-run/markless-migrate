@@ -1,8 +1,8 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { Field, FormErrors, StatusButton } from '../../../components/forms.tsrx';
-import { Layout } from '../../../components/layout.tsrx';
-import { SettingsLayout } from '../../../components/settings-layout.tsrx';
+import { Field, FormErrors, StatusButton } from '../../../components/forms.tsui';
+import { Layout } from '../../../components/layout.tsui';
+import { SettingsLayout } from '../../../components/settings-layout.tsui';
 import { answer } from '../../../lib/answer.ts';
 import { submitForm, type FieldErrors } from '../../../lib/forms.ts';
 import { onAgain } from '../../../lib/again.ts';

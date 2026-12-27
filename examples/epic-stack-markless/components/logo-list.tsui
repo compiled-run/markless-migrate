@@ -1,4 +1,4 @@
-import { Logo } from './logo.tsrx';
+import { Logo } from './logo.tsui';
 import { logos } from './logos/logos.ts';
 import { cn } from '../lib/ui.ts';
 

@@ -1,8 +1,8 @@
 import { element, state, type Children } from '@markless/core';
 import sprite from '../assets/sprite.svg?url';
-import { SearchBar } from './search-bar.tsrx';
-import { ThemeSwitch } from './theme-switch.tsrx';
-import { Toaster } from './toaster.tsrx';
+import { SearchBar } from './search-bar.tsui';
+import { ThemeSwitch } from './theme-switch.tsui';
+import { Toaster } from './toaster.tsui';
 import { imgSet, userImgSrc } from '../lib/img.ts';
 import { blockPage, focusItem, menuKeys, placeMenu } from '../lib/menu.ts';
 import { postInPlace } from '../lib/forms.ts';

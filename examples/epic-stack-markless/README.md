@@ -25,13 +25,13 @@ Format, lint and type-check everything, as CI would:
 npm run check
 ```
 
-Type-check every `.ts` and `.tsrx` file:
+Type-check every `.ts` and `.tsui` file:
 
 ```sh
 npm run typecheck
 ```
 
-Lint every `.ts` and `.tsrx` file:
+Lint every `.ts` and `.tsui` file:
 
 ```sh
 npm run lint

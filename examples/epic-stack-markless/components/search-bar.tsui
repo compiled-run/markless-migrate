@@ -1,6 +1,6 @@
 import { element } from '@markless/core';
 import sprite from '../assets/sprite.svg?url';
-import { Icon } from './icon.tsrx';
+import { Icon } from './icon.tsui';
 import { buttonClass, cn, inputClass, labelClass } from '../lib/ui.ts';
 import { debounceSubmit } from '../lib/debounce.ts';
 

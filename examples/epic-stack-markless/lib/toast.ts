@@ -1,5 +1,5 @@
 // The original's toaster (sonner 2.0.7, top-center, with a close button), one for the whole document, so a toast stays while
-// the page under it changes. Every page has the place for them and brings its toast in an attribute (components/toaster.tsrx). As
+// the page under it changes. Every page has the place for them and brings its toast in an attribute (components/toaster.tsui). As
 // sonner: it comes in on the next frame, goes after four seconds, waits while the pointer is on it or the tab is hidden,
 // stacks (three in view, spread out under the pointer), goes at its close button or a swipe up, each with its animation.
 import type { Toast } from '../server/toast.ts';

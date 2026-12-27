@@ -1,6 +1,6 @@
 // The original's EpicProgress (app/components/progress-bar.tsx): a bar across the top and a spinner while a navigation
 // or a form's submit takes longer than 600 ms, shown for at least 400 ms. The element is the document's own
-// (document.tsrx), so it stays while the page under it changes.
+// (document.tsui), so it stays while the page under it changes.
 import { MARKLESS_ROUTER_RENDERED_EVENT, navigate } from '@markless/router';
 import sprite from '../assets/sprite.svg?url';
 import { askAgain } from './again.ts';

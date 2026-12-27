@@ -1,8 +1,8 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { Layout } from '../../../../components/layout.tsrx';
-import { NoteEditor } from '../../../../components/note-editor.tsrx';
-import { NotesLayout } from '../../../../components/notes-layout.tsrx';
+import { Layout } from '../../../../components/layout.tsui';
+import { NoteEditor } from '../../../../components/note-editor.tsui';
+import { NotesLayout } from '../../../../components/notes-layout.tsui';
 import { answer } from '../../../../lib/answer.ts';
 import { onAgain } from '../../../../lib/again.ts';
 import { load } from '../../../../lib/load.ts';

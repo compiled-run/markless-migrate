@@ -1,8 +1,8 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { Field, FormErrors, HoneypotInputs, StatusButton } from '../components/forms.tsrx';
-import { GitHubButton } from '../components/github-button.tsrx';
-import { Layout } from '../components/layout.tsrx';
+import { Field, FormErrors, HoneypotInputs, StatusButton } from '../components/forms.tsui';
+import { GitHubButton } from '../components/github-button.tsui';
+import { Layout } from '../components/layout.tsui';
 import { answer } from '../lib/answer.ts';
 import { revalidate, submitForm, type FieldErrors } from '../lib/forms.ts';
 import { load } from '../lib/load.ts';

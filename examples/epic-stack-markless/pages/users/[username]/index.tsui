@@ -1,8 +1,8 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import sprite from '../../../assets/sprite.svg?url';
-import { Img } from '../../../components/img.tsrx';
-import { Layout } from '../../../components/layout.tsrx';
+import { Img } from '../../../components/img.tsui';
+import { Layout } from '../../../components/layout.tsui';
 import { answer } from '../../../lib/answer.ts';
 import { postInPlace } from '../../../lib/forms.ts';
 import { userImgSrc } from '../../../lib/img.ts';

@@ -1,6 +1,6 @@
 import { computed, element, state } from '@markless/core';
 import sprite from '../assets/sprite.svg?url';
-import { StatusButton } from './forms.tsrx';
+import { StatusButton } from './forms.tsui';
 import { focusFirstInvalid, hasErrors, revalidate, send, spinLater, validate, type FieldErrors } from '../lib/forms.ts';
 import { imgSet, noteImgSrc } from '../lib/img.ts';
 import { imageRows, type ImageRow } from '../lib/note-images.ts';
