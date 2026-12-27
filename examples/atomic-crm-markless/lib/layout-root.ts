@@ -6,7 +6,7 @@ import { HttpError } from './data.ts';
 import { listMemory } from './list-memory.ts';
 import { markdown } from './markdown.ts';
 import { menuKeys } from './menu-keys.ts';
-import { notify, replayToasts } from './notify.ts';
+import { live, notify, TOAST_EVENT } from './notify.ts';
 import { pagesAhead } from './page-ahead.ts';
 import { popups } from './popups.ts';
 import { scrollMemory } from './scroll-memory.ts';
@@ -85,7 +85,7 @@ const serverNotice = () => {
 	for (const ms of [300, 1000, 2500])
 		setTimeout(() => {
 			const toaster = document.querySelector<HTMLElement>('[data-atomic-toaster]');
-			if (toaster) replayToasts(toaster);
+			if (toaster) for (const toast of live.values()) toaster.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail: toast }));
 		}, ms);
 };
 

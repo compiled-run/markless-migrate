@@ -15,18 +15,27 @@ const TRIGGER = cn(PLAIN, 'w-full transition-all hover:bg-accent');
 const LIST = 'p-1 base-ui-disable-scrollbar';
 // An empty select shows an em space, as the kit's SelectInput (its placeholder)
 const label = (options: readonly Labeled[], value: string) => options.find((o) => o.value === value)?.label ?? '\u2003';
+/** "None" can be a choice of its own, with no value. */
+const chosen = (options: readonly Labeled[], value: string) => value !== '' || options.some((o) => o.value === '');
+/** The dot of an option that has a colour (a status). */
+const dotOf = (o: Labeled) => {
+	const color = (o as { color?: string }).color;
+	return color ? `background-color: ${hexToRgb(color)};` : '';
+};
 const dot = (options: readonly Labeled[], value: string) => {
 	const color = (options.find((o) => o.value === value) as { color?: string } | undefined)?.color;
 	return color ? `background-color: ${hexToRgb(color)};` : '';
 };
 
 /** `given`: the value is the form's default; cleared while the form is `fresh` (nothing in it changed), the form library puts it back.
- * `invalid`: nothing is chosen where something has to be. */
-export function SelectField({ id, name, text, required, options, initial, cls, clearable, swatch, bare, plain, trigger, size, given, fresh, invalid }: { id: string; name: string; text: string; required: boolean; options: Labeled[]; initial: string; cls?: string; clearable?: boolean; swatch?: boolean; bare?: boolean; plain?: boolean; trigger?: string; size?: string; given?: boolean; fresh?: boolean; invalid?: boolean }) @{
+ * `invalid`: nothing is chosen where something has to be.
+ * `asks`: what is picked is only told (`selectchange`), and shown once the page says so (lib/forms.ts's `setSelect`). */
+export function SelectField({ id, name, text, required, options, initial, cls, clearable, swatch, bare, plain, trigger, size, given, fresh, invalid, asks }: { id: string; name: string; text: string; required: boolean; options: Labeled[]; initial: string; cls?: string; clearable?: boolean; swatch?: boolean; bare?: boolean; plain?: boolean; trigger?: string; size?: string; given?: boolean; fresh?: boolean; invalid?: boolean; asks?: boolean }) @{
 	// State, not the prop: where the browser draws the popup, a prop made of others is not there (LOG M28).
 	let key = state(id);
 	let value = state(initial);
 	let open = state(false);
+	let plainDots = state(Boolean(swatch));
 	const colored = Boolean(swatch) || options.some((o) => (o as { color?: string }).color);
 	// The value is read off the option: where the browser draws the field (a dialog, a note being edited), a row's own
 	// handler does not get its item (LOG M28).
@@ -48,24 +57,27 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 		if (!option) return;
 		const v = option.dataset.value ?? '';
 		const trigger = closestHome(option, '[data-select-field]')!.querySelector<HTMLElement>('[data-slot="select-trigger"]')!;
-		value = v;
 		open = false;
-		trigger.dispatchEvent(new CustomEvent('selectchange', { bubbles: true, detail: v }));
+		// The one it has already is no change.
+		if (v !== value) {
+			if (!asks) value = v;
+			trigger.dispatchEvent(new CustomEvent('selectchange', { bubbles: true, detail: v }));
+		}
 		trigger.focus();
 	};
 
-	<div data-slot="form-item" class={bare ? 'contents' : (cls ?? 'grid gap-2 w-full min-w-20')} role={bare ? undefined : 'group'} data-select-field={id} onSelectset={(event: Event) => (value = String((event as CustomEvent<string>).detail ?? ''))}>
+	<div data-slot={bare ? undefined : 'form-item'} class={bare ? 'contents' : (cls ?? 'grid gap-2 w-full min-w-20')} role={bare ? undefined : 'group'} data-select-field={id} onSelectset={(event: Event) => (value = String((event as CustomEvent<string>).detail ?? ''))}>
 		@if (text) {
 			<label data-slot="form-label" class={formLabel()} data-error={invalid ? 'true' : 'false'} id={`${id}-label`}>
 				<span>{text}@if (required) { <span aria-hidden="true">{'\u2009*'}</span> }</span>
 			</label>
 		}
 		<div class={bare ? 'contents' : 'relative'} onClick={clear}>
-			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size={size ?? 'default'} data-placeholder={value ? undefined : ''} class={plain ? cn(PLAIN, trigger) : trigger ? cn(TRIGGER, trigger) : TRIGGER} onFocus={focused} onClick={(event: MouseEvent) => {
+			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size={size ?? 'default'} data-placeholder={chosen(options, value) ? undefined : ''} class={plain ? cn(PLAIN, trigger) : trigger ? cn(TRIGGER, trigger) : TRIGGER} onFocus={focused} onClick={(event: MouseEvent) => {
 				open = !open;
 				if (open) placePopup(`${key}-trigger`, `${key}-pos`, touched(event) ? 'bottom' : 'over', 'center');
 			}}>
-				<span data-slot="select-value" data-placeholder={value ? undefined : ''} class={value && clearable !== false && !bare ? 'flex flex-1 text-left pr-6' : 'flex flex-1 text-left'}>
+				<span data-slot="select-value" data-placeholder={chosen(options, value) ? undefined : ''} class={value && clearable !== false && !bare ? 'flex flex-1 text-left pr-6' : 'flex flex-1 text-left'}>
 					@if (colored) {
 						<div class={swatch ? 'flex items-center gap-2' : undefined}>
 							@if (!swatch && dot(options, value)) {
@@ -100,7 +112,21 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 						<div role="listbox" class={LIST}>
 							@for (const o of options; key o.value) {
 								<div role="option" tabindex={o.value === value ? '0' : '-1'} aria-selected={o.value === value ? 'true' : 'false'} data-selected={o.value === value ? '' : undefined} data-slot="select-item" class={select.item()} data-value={o.value}>
-									<div class={select.itemText}>{o.label}</div>
+									<div class={select.itemText}>
+										{dotOf(o) ? '' : o.label}
+										@if (dotOf(o) && plainDots) {
+											<div class="flex items-center gap-2"><span class="inline-block w-2.5 h-2.5 rounded-full" style={dotOf(o)}></span>{o.label}</div>
+										}
+										@if (dotOf(o) && !plainDots) {
+											<div>
+												<div class="group relative inline-block mr-2">
+													<span class="inline-block w-2.5 h-2.5 rounded-full" style={dotOf(o)}></span>
+													<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{o.label}</div>
+												</div>
+												{' '}{o.label}
+											</div>
+										}
+									</div>
 									<span class={select.itemIndicator} data-selected="" aria-hidden="true" hidden={o.value !== value}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check pointer-events-none" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg></span>
 								</div>
 							}

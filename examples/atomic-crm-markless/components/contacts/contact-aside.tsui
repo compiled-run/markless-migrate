@@ -27,13 +27,9 @@ const DELETE = 'h-6 cursor-pointer hover:bg-destructive/10! text-destructive! bo
 
 export function ContactAside({ link, view, meId }: { link: string; view: Awaited<ReturnType<typeof contactPage>>; meId: number }) @{
 	const setStatus = async (event: Event) => {
-		const value = String((event as CustomEvent<string>).detail ?? '');
-		try {
-			await update('contacts', view.contact.id, { status: value || null });
-		} catch (error) {
-			setSelect('aside-status', view.statusValue);
-			throw error;
-		}
+		// Shown once it is saved, as the original's.
+		const saved = await update('contacts', view.contact.id, { status: String((event as CustomEvent<string>).detail ?? '') });
+		if (saved) setSelect('aside-status', saved.status ?? '');
 	};
 	const deleteContact = () => {
 		deleted('contacts', [view.contact.id], { list: '/contacts' });
@@ -62,7 +58,7 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 				<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
 				<div class="pt-2 flex flex-col gap-1">
 					<div class="[&_button]:w-auto" onSelectchange={setStatus}>
-						<SelectField id="aside-status" name="aside_status" text="" required={false} options={[NONE, ...view.noteStatuses]} initial={view.statusValue} swatch={true} bare={true} plain={true} />
+						<SelectField id="aside-status" name="aside_status" text="" required={false} options={[NONE, ...view.noteStatuses]} initial={view.statusValue} swatch={true} bare={true} plain={true} asks={true} />
 					</div>
 				</div>
 			</div>

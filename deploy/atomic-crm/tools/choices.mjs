@@ -110,7 +110,7 @@ await check("a note's status", /hot|warm|cold|in-contract/, async () => {
 	await note.getByRole('button', { name: 'Edit note' }).click();
 	await note.getByRole('button', { name: 'Show options' }).click();
 	await page.waitForTimeout(400);
-	await choose(page, note, /Status/, 'Hot');
+	await choose(page, note, /Status/, 'Hot Hot'); // its dot says it too
 	await note.getByRole('button', { name: 'Update note' }).click();
 	await settle(page);
 	return (await api(`contact_notes?id=eq.${id}`)).status;

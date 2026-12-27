@@ -29,6 +29,7 @@ export const trackContact = (el: HTMLElement) => {
 export async function recentContacts(): Promise<Row[]> {
 	const since = Date.now() - PERIOD;
 	const ids = views().filter((v) => v.viewedAt > since).slice(0, MAX).map((v) => v.id);
-	const byId = new Map((await getMany('contacts', ids)).map((c: Row) => [c.id, c]));
+	// Without their companies: the original reads the contacts themselves here, and a company's name is only in the list's view.
+	const byId = new Map((await getMany('contacts', ids)).map((c: Row) => [c.id, { ...c, company_name: null } as Row]));
 	return ids.map((id) => byId.get(id)).filter((c): c is Row => c !== undefined);
 }

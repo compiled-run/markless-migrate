@@ -18,7 +18,7 @@ interface Pending {
 let next = 1;
 const pending = new Map<number, Pending>();
 /** Toasts not yet closed: a page shown after a navigation shows them too (ra-core's notifications outlive a route). */
-const live = new Map<number, Toast>();
+export const live = new Map<number, Toast>();
 /** While a change waits for its toast to go, leaving the page would lose it: the browser asks first, as ra-core has it. */
 const ask = (event: BeforeUnloadEvent) => {
 	event.preventDefault();
@@ -70,7 +70,7 @@ export const notifyInvalid = (): void => {
 	}, 50);
 };
 
-/** The toast went away (closed, timed out, or the page left): an undoable change is sent now. */
+/** The toast goes away (closed, timed out, or the page left): an undoable change is sent now. */
 export async function settle(id: number): Promise<void> {
 	live.delete(id);
 	const p = pending.get(id);
@@ -86,48 +86,3 @@ export function undo(id: number): Promise<unknown> | void {
 	guardLeaving();
 	return p?.undo?.();
 }
-
-/** What had the focus before a message's button took it: it has it back once the message is gone, as sonner does. */
-let before: Element | null = null;
-export const focusBack = (): void => {
-	setTimeout(() => {
-		if (document.activeElement === document.body && before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
-	}, 50);
-};
-
-/** A picture of the messages of the page left, until the next page has drawn them. */
-let still: HTMLElement | undefined;
-/** A toaster just shown takes the toasts still open (behaviour on its element). */
-export const replayToasts = (el: HTMLElement) => {
-	// A new message slides in (sonner's `data-mounted`); those of the page before are there already.
-	const since = performance.now();
-	new MutationObserver((changes) => {
-		if (still && el.querySelector('[data-sonner-toast]')) still.remove();
-		if (performance.now() - since < 150) return;
-		for (const { addedNodes } of changes)
-			for (const node of addedNodes) {
-				const toast = node instanceof Element ? (node.matches('[data-sonner-toast]') ? node : node.querySelector('[data-sonner-toast]')) : null;
-				if (!(toast instanceof HTMLElement)) continue;
-				toast.dataset.mounted = 'false';
-				void toast.offsetWidth;
-				toast.dataset.mounted = 'true';
-			}
-	}).observe(el, { childList: true, subtree: true });
-	el.addEventListener('focusin', (event) => {
-		if (!el.contains(event.relatedTarget as Node | null)) before = event.relatedTarget as Element | null;
-	});
-	for (const toast of live.values()) el.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail: toast }));
-	return () => {
-		const list = live.size ? el.querySelector('[data-sonner-toaster]') : null;
-		still?.remove();
-		if (!list) return;
-		still = document.createElement('div');
-		still.setAttribute('aria-hidden', 'true');
-		still.inert = true;
-		still.append(list.cloneNode(true));
-		document.body.append(still);
-		// Should the next page have none.
-		const mine = still;
-		setTimeout(() => mine.remove(), 500);
-	};
-};

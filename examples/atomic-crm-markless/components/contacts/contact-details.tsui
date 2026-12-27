@@ -93,12 +93,9 @@ export function ContactTags({ view }: { view: ContactView }) @{
 	const tags = computed(() => all.filter((tag) => ids.includes(tag.id)));
 	const others = computed(() => all.filter((tag) => !ids.includes(tag.id)));
 	const save = async (next: number[]) => {
-		chosen = next;
-		try {
-			await update('contacts', view.contact.id, { tags: next });
-		} finally {
-			chosen = null;
-		}
+		// Shown once it is saved, as the original's.
+		const saved = await update('contacts', view.contact.id, { tags: next });
+		if (saved) chosen = next;
 	};
 	const chip = (event: MouseEvent) => {
 		const el = (event.target as Element).closest<HTMLElement>('[data-tag]');
@@ -177,13 +174,14 @@ export function ContactStatusSelect({ view }: { view: ContactView }) @{
 	// State, not the prop: after the page is read again a change finds it gone (LOG M28).
 	let choices = state(view.noteStatuses);
 	const change = async (event: Event) => {
+		const field = event.target as HTMLSelectElement;
 		const was = value;
-		const next = (event.target as HTMLSelectElement).value;
-		value = next;
 		try {
-			await update('contacts', view.contact.id, { status: next || null });
+			const saved = await update('contacts', view.contact.id, { status: field.value });
+			if (saved) value = saved.status ?? '';
+			else field.value = was;
 		} catch (error) {
-			value = was;
+			field.value = was;
 			throw error;
 		}
 	};

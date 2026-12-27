@@ -1239,6 +1239,35 @@ Tools on this build, each on a fresh database (after `forms`, which writes, the 
 
 **Left, or proposed before:** the requests to Supabase, `config.js`, the browser's storage, Logout, the Refresh sign (also for a user chosen in a form); an edit is written at Save, not when its message goes (iteration 5), so the check, which holds back every write, sees `/companies/52` stay where it is; "Change" pressed before the page's first idle moment; a link in the bar of a slowed phone.
 
+### Found by the check of `/companies/52/show` and `/contacts/17/show` (2026-12-27, 08:37 to 10:26, SQLite, build of d9d68066, against the copy without the storage key)
+
+109 minutes for the two, both roles. Signed out 3 each.
+
+| Page | Administrator, member | |
+| --- | --- | --- |
+| `/companies/52/show` | 23, 22 | 19 of them are in "Accepted differences" or proposed; the other four are times: the first press on "Search" and the link "Dashboard" on a slowed phone (144 ms beside 99, 235 beside 72), the first press on the theme's button (68 beside 43), JavaScript at load. **Nothing on it says, shows or does anything else than the original** |
+| `/contacts/17/show` | 102, 103 | below |
+
+| Findings, administrator | What the original does | The port did | |
+| --- | --- | --- | --- |
+| 24 | a status or tag is shown once it is saved; an answer without a record changes nothing | showed it at once and, with the check's empty answer, stopped with an error and put it back | mended (`contact-aside.tsui`, `contact-details.tsui`, `lib/data.ts`): it waits for the answer, one round trip, where the original takes one or two |
+| 5 | "None" is saved as an empty status, and is written in black | saved none at all (`null`), and wrote it in grey | mended |
+| 2 | choosing the status it has already sends nothing | sent it | mended, for every select |
+| 20 | the choices of a status have their colour's dot | **words only, in the contact's status and in a note's** | mended (`select-field.tsui`) |
+| 5 | a dialog fades as it was | **"Create a new tag" lost its title, shrank by 14 px and lit up "Save" while it faded.** Markless empties what an `@if` showed as it closes; the port's popups have been moved to the end of the page by then and are still seen | mended (`lib/popups.ts` gives back what went) |
+| 2 | a press beside a dialog, while a list of it is open, closes both | closed the list only | mended |
+| 5 | a note's Edit and Delete stay while its form's list is open | went, as the pointer was over the list | mended (`lib/notes-ui.ts`) |
+| 1 | the tab key in the tags' menu goes to "Create new tag" first | closed the menu | mended |
+| 1 | the search's recent contacts are without their companies | with them | as in the original |
+| 3 | a message fades, and stays while it is pointed at | see below | mended |
+| 12 | "Show options" goes; the choices end 12 px above what follows; a note's elements are fewer | was hidden; 0 px, and the choices were not cut off; three boxes more a note | mended, also in a deal's notes |
+
+**The messages at the foot of the page did a small part of what sonner does.** They went after 4 s whatever happened, without fading: "Undo" could go from under the pointer. Now, as there (`lib/toasts.ts`, compared by `tools/notices.mjs`): they fade; the time stands still while one is pointed at, pressed, or the page is hidden, and goes on where it was, also through a change of page; several fan out; one can be swiped down; Alt+T goes to them; what had the focus gets it back; their colours follow the dark theme, which they did not.
+
+Tools on this build, each on a fresh database (11:36 to 12:11): the new `contact-show` (8 cases, 19 steps) and `notices` (7 cases, 20 steps), `forms`, `dialog-keys`, `popup-keys`, `popup-places` 46, `list-options`, `list-presses` 30, `presses`, `settings-form`, `my-profile`, `open-while`, `signed-out`, `reopen`, `quiet`, `widths`: nothing apart; `choices` asked for an option by its former name and does no more; `form-checks` 16 of 17 (M59). Page changes before and after, nine runs each in turn (12:20 to 12:28, load 17 to 33): after a pause 47 and 43 ms, at once 47 and 47; a contact's page by itself, 16 runs each, 34 and 35. The specs, the scenarios and Postgres belong to the next round.
+
+**Left:** after "Delete note" the next note, now under the pointer, shows its Edit and Delete, in the original only once the pointer has left it and come back (React does not hear of it): the port's way is the better one, proposed as accepted. After an edit is cancelled, "Read more" near the end of the page scrolls the original by the 76 px it adds. First presses, 51 to 66 ms beside 32, wait for the pages asked for ahead. The page's first links on a slowed phone as before.
+
 ### Where the next page of `/companies` spends its time (2026-12-25: first by reading, then measured)
 
 126 ms on the build with Markless's `main`, 94 on the one before, 33 in the original. The filter "2-9 employees" on the same page goes the same way and takes 58: it brings 10 cards with 30 avatars of people, the next page 25 with 65 (counted in the seed). So most of the time grows with the cards, on the server and in the browser together. How it is divided is not known until it is measured.

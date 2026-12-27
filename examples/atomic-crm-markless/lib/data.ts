@@ -137,17 +137,17 @@ export async function getManyReference<T = Row>(resource: string, target: string
 
 export async function create<T = Row>(resource: string, data: Row): Promise<T> {
 	const { body } = await request(`/api/rest/${resource}`, { method: 'POST', body: JSON.stringify(data), headers: { prefer: 'return=representation' } });
-	return body[0] as T;
+	return body?.[0] as T;
 }
 
 export async function update<T = Row>(resource: string, id: number | string, data: Row): Promise<T> {
 	const { body } = await request(`/api/rest/${resource}?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify(data), headers: { prefer: 'return=representation' } });
-	return body[0] as T;
+	return body?.[0] as T;
 }
 
 export async function remove(resource: string, id: number | string): Promise<Row> {
 	const { body } = await request(`/api/rest/${resource}?id=eq.${id}`, { method: 'DELETE', headers: { prefer: 'return=representation' } });
-	return body[0];
+	return body?.[0];
 }
 
 export async function removeMany(resource: string, ids: readonly (number | string)[]): Promise<Row[]> {

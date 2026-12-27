@@ -11,7 +11,7 @@ import { notifyInvalid } from '../lib/notify.ts';
 import type { Labeled } from '../lib/config.ts';
 import { update } from '../lib/data.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
-import { DATE, MARKDOWN, NOTE_TEXTAREA, noteCut } from '../lib/notes-ui.ts';
+import { DATE, MARKDOWN, leftNote, NOTE_TEXTAREA, noteCut } from '../lib/notes-ui.ts';
 import { button, input, textarea } from '../lib/ui.ts';
 
 export interface NoteView {
@@ -80,8 +80,8 @@ function NoteEditForm({ note, resource }: { note: NoteView; resource: string }) 
 					<span class="text-sm text-muted-foreground">(change details)</span>
 				</div>
 			}
-			<div class={options ? `${MORE} scale-y-100` : `${MORE} scale-y-0 max-h-0 h-0`} style={options ? 'overflow: visible;' : undefined}>
-				<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+			<div class={options ? `${MORE} scale-y-100` : `${MORE} scale-y-0 max-h-0 h-0`}>
+				<div class="mb-3 grid grid-cols-1 md:grid-cols-2 gap-4">
 					<div hidden={!note.statuses.length}>
 						<SelectField id={`note-${note.id}-status`} name="status" text="Status" required={false} options={note.statuses} initial={note.statusValue} />
 					</div>
@@ -112,7 +112,7 @@ export function NoteItem({ note, resource, hasCompany, companyId, companyName, c
 	/** Whether two lines cut the text off; it stays so while expanded, for "Show less". */
 	let cut = state(false);
 
-	<div class="mb-4" data-note={String(note.id)} onMouseEnter={() => (hover = true)} onMouseLeave={() => (hover = false)} onNotecut={(event: Event) => (cut = (event as CustomEvent<boolean>).detail)} attach={noteCut} onNoteclose={() => {
+	<div class="mb-4" data-note={String(note.id)} onMouseEnter={() => (hover = true)} onMouseLeave={(event: MouseEvent) => leftNote(event, () => (hover = false))} onNotecut={(event: Event) => (cut = (event as CustomEvent<boolean>).detail)} attach={noteCut} onNoteclose={() => {
 		editing = false;
 		hover = false;
 	}}>
@@ -149,13 +149,13 @@ export function NoteItem({ note, resource, hasCompany, companyId, companyName, c
 			<div class="pt-2 text-sm max-w-150">
 				@if (note.first || expanded) {
 					<div class={expanded ? 'overflow-hidden' : 'overflow-hidden max-h-[70vh]'} data-note-text={expanded ? 'expanded' : ''}>
-						<div data-markdown={note.rich}>
+						<div style="display: contents;" data-markdown={note.rich}>
 							<div class={MARKDOWN}>
 								@for (const p of note.paragraphs; key p.key) {
 									<p>{p.text}</p>
 								}
 							</div>
-							<div class={MARKDOWN}></div>
+							<div class={`${MARKDOWN} empty:hidden`}></div>
 							<NoteBlocks blocks={note.blocks} cls={MARKDOWN} />
 						</div>
 					</div>

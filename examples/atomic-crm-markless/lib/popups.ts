@@ -630,10 +630,21 @@ export const popups = (_el: HTMLElement) => {
 	placeNew = () => {
 		if (entering.size) comeIn();
 	};
+	/** Markless empties what an `@if` showed as it closes. One that was moved is still seen while it fades: it is given back what it showed. */
+	const keepShown = (changes: MutationRecord[]) => {
+		const went = [...places].filter(([place]) => !place.isConnected).map(([, portal]) => portal);
+		if (went.length) for (const { type, target, attributeName, oldValue, addedNodes, removedNodes } of changes) {
+			if (!went.some((portal) => portal.contains(target))) continue;
+			if (type === 'attributes') {
+				if (attributeName !== 'hidden' && oldValue !== null) (target as Element).setAttribute(attributeName!, oldValue);
+			} else if (!addedNodes.length && !target.hasChildNodes() && [...removedNodes].every((n) => n.nodeType === Node.TEXT_NODE)) target.appendChild(removedNodes[0]!);
+		}
+	};
 	const observer = new MutationObserver((changes) => {
+		keepShown(changes);
 		// All of them at once: an `@try`'s marks go one by one, the popup's place among them. The page is in reach again while one fades.
 		let popupsChanged = places.size > 0 && closeCarried(new Set(changes.flatMap((c) => [...c.removedNodes])));
-		for (const { type, target, oldValue, addedNodes, removedNodes } of changes) {
+		for (const { type, target, attributeName, oldValue, addedNodes, removedNodes } of changes) {
 			if (type === 'childList') {
 				for (const node of addedNodes) if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node) && !placeOf.has(node)) {
 					entering.add(node);
@@ -649,7 +660,7 @@ export const popups = (_el: HTMLElement) => {
 				continue;
 			}
 			const portal = target as HTMLElement;
-			if (!portal.matches(PORTAL)) continue;
+			if (attributeName !== 'hidden' || !portal.matches(PORTAL)) continue;
 			popupsChanged = true;
 			if (portal.hidden) {
 				if (oldValue === null) close(portal);
@@ -715,6 +726,9 @@ export const popups = (_el: HTMLElement) => {
 			if (own.length && (event.shiftKey ? at > 0 : at >= 0 && at < own.length - 1)) return;
 		}
 		event.preventDefault();
+		// A menu's item can hold a control of its own ("Create new tag"): the key goes there first.
+		const held = !picker && !event.shiftKey && tabbable(popup).find((el) => !el.matches('[role^="menuitem"], [role="option"]') && from.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+		if (held) return held.focus();
 		if (event.shiftKey) trigger.focus();
 		else {
 			const around = trigger.closest<HTMLElement>(MODAL);
@@ -747,6 +761,14 @@ export const popups = (_el: HTMLElement) => {
 		if (target instanceof Element && target.matches('[data-slot="drawer-viewport"]') && isOpen(target)) target.querySelector('[data-slot="drawer-popup"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
 	};
 	document.addEventListener('click', besideDrawer);
+	// What catches a press beside a select or menu of a dialog lies over all of the page: pressed beside the dialog, that closes too.
+	const besideBoth = ({ target, clientX, clientY }: MouseEvent) => {
+		if (!(target instanceof HTMLElement) || target.style.position !== 'fixed' || !target.parentElement?.matches(PORTAL) || !target.parentElement.querySelector(LIGHT)) return;
+		const dialog = target.parentElement.parentElement?.closest(PORTAL)?.querySelector<HTMLElement>('[data-slot="dialog-content"]');
+		const box = dialog && isOpen(dialog) && dialog.getBoundingClientRect();
+		if (box && (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom)) dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+	};
+	document.addEventListener('click', besideBoth, true);
 	// A page that comes with its dialog open (a deal's address): the page behind is hidden, the focus goes in.
 	const open = [...document.querySelectorAll<HTMLElement>(PORTAL)].filter((portal) => portal.querySelector(MODAL) && portal.getClientRects().length + (portal.querySelector(MODAL)?.getClientRects().length ?? 0)).at(-1);
 	if (open) {
@@ -757,7 +779,7 @@ export const popups = (_el: HTMLElement) => {
 		// The original's deal dialogs, loaded by their address, come before their company's link, and focus the button after it.
 		focusInside(open, firstPage ? open.querySelector<HTMLElement>('[data-load-focus]') : undefined);
 	}
-	observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden'] });
+	observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'disabled', 'data-disabled'] });
 	return () => {
 		observer.disconnect();
 		document.removeEventListener('keydown', escape);
@@ -766,6 +788,7 @@ export const popups = (_el: HTMLElement) => {
 		document.removeEventListener('focusin', follow);
 		document.removeEventListener('pointerdown', outside, true);
 		document.removeEventListener('click', besideDrawer);
+		document.removeEventListener('click', besideBoth, true);
 		document.body.style.overflow = '';
 		for (const el of hidden) el.removeAttribute('aria-hidden');
 		hidden = [];
