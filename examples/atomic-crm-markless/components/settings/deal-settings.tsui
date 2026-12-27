@@ -1,0 +1,52 @@
+// The settings' "Deals" card (acrm/settings/SettingsPage.tsx): the currency, the stages, which of them count as pipeline, and the
+// categories. The pipeline's buttons are the stages as they stand in the form: moved, renamed, added or taken away there, they are
+// here at once. What counts is in the buttons' `data-counted`, in the order it was chosen, by which the form is read.
+import { computed, state } from '@markless/core';
+import type { Item } from '../../lib/settings-form.ts';
+import { button, cardContent, separator } from '../../lib/ui.ts';
+import { CurrencyPicker } from './currency-picker.tsui';
+import { ListEditor } from './list-editor.tsui';
+
+const H2 = 'text-xl font-semibold text-muted-foreground';
+const H3 = 'text-lg font-medium text-muted-foreground';
+
+export function DealSettings({ currency, dealStages, statuses, categories, error }: { currency: string; dealStages: Item[]; statuses: string[]; categories: Item[]; error: string }) @{
+	let stages = state(dealStages);
+	let counted = state(statuses);
+	const buttons = computed(() => stages.map((stage, i) => ({ i, value: stage.value, label: stage.label || stage.value, on: counted.includes(stage.value) })));
+	const toggle = (value: string) => {
+		counted = counted.includes(value) ? counted.filter((one) => one !== value) : [...counted, value];
+	};
+	const edited = (event: Event) => {
+		const { name, items } = (event as CustomEvent<{ name: string; items: Item[] }>).detail;
+		if (name === 'dealStages') stages = items;
+	};
+
+	const refill = (event: Event) => {
+		stages = (event as CustomEvent).detail.dealStages;
+		counted = (event as CustomEvent).detail.dealPipelineStatuses;
+	};
+
+	<div data-slot="card-content" class={cardContent('space-y-4')} data-fill="" onRowsedited={edited} onFormfill={refill}>
+		<h2 class={H2}>Deals</h2>
+		<h3 class={H3}>Currency</h3>
+		<CurrencyPicker initial={currency} />
+		<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
+		<h3 class={H3}>Stages</h3>
+		<ListEditor name="dealStages" items={dealStages} reorder={true} color={false} />
+		@if (error) {
+			<p class="text-sm text-destructive">{error}</p>
+		}
+		<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
+		<h3 class={H3}>Pipeline Statuses</h3>
+		<p class="text-sm text-muted-foreground">Select which deal stages should count as pipeline deals.</p>
+		<div class="flex flex-wrap gap-2" data-counted={JSON.stringify(counted.filter(Boolean))}>
+			@for (const one of buttons; key one.i) {
+				<button type="button" tabindex="0" data-slot="button" class={button(one.on ? 'default' : 'outline', 'sm')} onClick={() => toggle(one.value)}>{one.label}</button>
+			}
+		</div>
+		<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
+		<h3 class={H3}>Categories</h3>
+		<ListEditor name="dealCategories" items={categories} reorder={false} color={false} />
+	</div>
+}

@@ -1131,6 +1131,44 @@ Signed out 6 findings, administrator 3, member 4.
 
 Page changes, the build before and this one in turn, nine runs each, 13:48 to 13:56, load average 6 to 9: after a pause 42 to 49 ms before, 44 to 49 now (the middle one 46 and 47); at once 44 to 47 and 41 to 48 ms (46 and 46).
 
+### Found by the checks of `/forgot-password`, `/sales`, `/profile` and `/settings` (2026-12-26, 13:57 to 20:00, SQLite, build of 1f4dfef1, against the copy without the storage key)
+
+| Page | Signed out, administrator, member | How long |
+| --- | --- | --- |
+| `/forgot-password` | 5, 5, 5 | 33 min |
+| `/sales` | 3, 45, 25 | 85 min |
+| `/profile` | 3, 33, 28 (24 Dec: 3, 60, 50) | 2 h 05 |
+| `/settings` | 3, 126, 81 | 2 h |
+
+Each role is checked in full, one after the other: 50 to 55 minutes for a page with about a hundred ways through it; the times on loading and of page changes come once a page at the end, 12 to 17 minutes.
+
+**`/forgot-password`: nothing new.** The form sent, its answer held back by the check: an empty answer is a success to the port and none to the original, so its button answers with a page change. `/config.js` and the cookies are in "Accepted differences".
+
+**`/settings` and `/sales`: faults of the port, all mended.**
+
+| What | The port before |
+| --- | --- |
+| **"Reset to Defaults" did nothing**: rows taken away, names typed, colours, title and currency stayed. Lost with f688e279 (the counter that was to draw the form anew was counted and read by nothing) | every field takes its value again (`fill` in `lib/settings-form.ts`), after a save too |
+| The buttons under "Pipeline Statuses" stayed as loaded while stages were moved, renamed, added or taken away | they are the stages as they stand in the form (`components/settings/deal-settings.tsui`) |
+| **A member with a narrow window was refused `/settings`** and shown "Access denied" on `/sales`, where the original has one's own settings and "Not Found". A browser that has not said its width yet, or last had a wide window, is taken for a desktop: it was sent to `/access-denied`, and drawn again there once it had said so. Phones are known by their name and were let in. The other way round, `/contacts/create` in a wide window | the address asked for goes along in a cookie for ten seconds (`atomic_meant`), and the page's first script asks for it again |
+| A stage moved by keys: the tooltip of the button came up | not shown, as in the original; the focus stays on the button |
+| After a press on a sort head of `/sales` its tooltip came again as the sign in it changed | it stays away until the pointer has left |
+| The signs in those heads: `min-width` 0 | they are the button's own children to the style sheet |
+| Home and End in a picker moved the choice | they move the caret, as in the original |
+| A tag's dialog on `/settings` faded as it closed and gave the focus back; its name field had the focus after 153 ms (the original after 7) | gone at once and the focus nowhere, as in the original; 16 ms |
+| The picker of the currency: the keyboard's stops around it (Floating UI's guards) were not there; the phone's theme buttons had `gap: normal` | as in the original |
+
+`tools/settings-form.mjs` (new, in the round) compares thirteen of these on both sides: 10 apart on the build before, none now.
+
+Not the port's: the section buttons of `/settings`, 350 to 370 ms in the check and 16 in the original: the press before the page's first idle moment, held back by the check. By hand, 1.5 s after loading, both answer within 60 ms. The header's Refresh sign, Export's request, "Change password",
+the picture's dialog and Logout are in "Accepted differences" or above, with `/profile`.
+
+Left: the menu for the rows on a page grows from 56 to 59 px with its button as it fades (nothing to see: it is at least 144 px wide).
+
+**One fault of Markless on the way, M56**: the first mend of "Reset to Defaults" drew the form anew in a `@for`, and the note statuses then lost their colours and were named as the company sectors.
+
+Page changes, the build before and this one in turn, nine runs each, 20:59 to 21:07, load average 10 to 22: after a pause 43 to 54 ms before, 46 to 53 now (the middle one 51 and 49); at once 46 to 53 and 44 to 54 ms (50 and 49).
+
 ### Where the next page of `/companies` spends its time (2026-12-25: first by reading, then measured)
 
 126 ms on the build with Markless's `main`, 94 on the one before, 33 in the original. The filter "2-9 employees" on the same page goes the same way and takes 58: it brings 10 cards with 30 avatars of people, the next page 25 with 65 (counted in the seed). So most of the time grows with the cards, on the server and in the browser together. How it is divided is not known until it is measured.
@@ -1466,6 +1504,7 @@ Markless 0.25.0. Each one names the build or runtime message and what the port d
 | M53 | None. A value in a style element (`<style>{SONNER_CSS}</style>`) is written as text: every `>` arrives as `&gt;`, which a browser does not read back there, so it drops each rule that has one. In a script a value is written as it is. | the messages: 4 of their 97 rules were gone, among them the one that stops them from sliding where less motion is asked for | none. Still on `main` (25 December). **Fix written**: #2026 (`fix/style-value-as-written`) |
 | M54 | None. A list inside an `@if` that opens with the write that brings its first row. What the row shows is remembered from a copy of its item until the code for rows is loaded, and `rows.indexOf(row)` finds no copy: the row is remembered as standing nowhere. An attribute like `data-front={rows.indexOf(row) === 0 ? 'yes' : 'no'}` then keeps its first value when another row comes before it. | the messages: with two on screen both said to be in front | none. Still on `main` (25 December). **Fix written**: `fix/first-row-by-place`, `0fe522269`; #2037 |
 | M55 | None. A page changes in place for a new search only where its address stays out of its components: with `<DealsPage search={url.search} />` each search loads the whole page. | the board | `const search = computed(() => url.search)` in the page, and `search={search}`. By design, not a defect; written down because nothing says it |
+| M56 | None. Two instances of one component in the row of another list, each with a `computed` list whose own rows hold a component: after a change the second list's rows are drawn with the first one's props (`trees.0` becomes `fruit.0`, what its `@if`s ask for goes). In 0.28.0 and on `main` (0a4a3a42) | the settings' lists inside a `@for` over a counter | The owner of the list is looked for by the start of its host id, which in a row carries the row's key. Fixed on `fix/repeated-component-props-in-row` in compiled-run/markless, pull request #2159; test `packages/vitest-browser/browser/two-lists-in-row.test.ts`. The port's form is not in a `@for`: it fills its fields again |
 | M21 | No message. In the browser the attribute bindings (`hidden`, `aria-expanded`, `placeholder`) of every component passed as `children` to `Layout` stop updating (handlers and behaviours still run): the deal dialog's company popup never opened, so `createContactFromDeal` failed | `Layout`'s header holds `GlobalSearch`, whose `@if (icon)` arms (condition: a prop) hold `<SearchIcon>`, whose `class` is `cls ? '...' + cls : '...'` | A Markless defect, not worked around: minimal repro in `~/.mm-pg/atomic-crm/markless-repro-children-bindings/` (a layout whose header holds such an `@if`; `<Toggle>` passed as children never shows its panel); fixed on branch `fix/arm-child-class-children-bindings` (891570a4e, pushed, no PR) in compiled-run/markless: in `packages/web/src/resume-branches.ts` a branch decided at render (here by an absent prop) kept its arm-component list without an owner, so its gate matched the layout children's paths (`c0:…`) and blocked their attribute writes; test `packages/vitest-browser/browser/arm-child-class-children.test.ts`. Desktop `createContactFromDeal`, `globalSearch` and `onboarding` are red until then (all three pass with that `@if` taken out; 2026-12-21). Since the header's title moved into its own component (`components/brand.tsrx`, for the configuration), `globalSearch` passes: which children lose their updates depends on the components' numbering, so that is chance, not a fix; `createContactFromDeal` and `onboarding` stay red. It also keeps other popups in pages' content shut on the released build: the deals board's "Add filter" menu does not open (with the fix applied for one run it opens, and the Company and Categories filters narrow the board and keep `displayedFilters` in the address, 2026-12-21). |
 
 ## Open question (2026-12-21)

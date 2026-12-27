@@ -14,6 +14,8 @@ const PORTAL = '[data-base-ui-portal]';
 /** Popups on their way out, at the end of the body. A dialog is kept through a page change: closed, a deal's is still fading as
  * the board's page is put in place. A drawer or sheet goes with its page. */
 const leavers = new Set<HTMLElement>();
+/** Those the original takes out of the page with what holds them: they do not fade, and give the focus to nothing (`data-plainly`). */
+const plain = new WeakSet<Element>();
 /** What stands in the place of each popup carried to the end of the body. */
 const placeOf = new WeakMap<Element, Comment>();
 /** What a popup says by an event of its own to the elements around its component. */
@@ -294,9 +296,26 @@ function nameFor(portal: Element, trigger: HTMLElement, popup: HTMLElement, name
 	owner.setAttribute('aria-owns', portal.id);
 	owner.setAttribute('style', OWNS);
 	trigger.after(owner);
-	owners.set(portal, owner);
+	const own: Element[] = [owner];
+	// What turns the focus back from around a popup that holds it, on both sides of it, of its trigger and of where it was declared (Floating UI's FocusGuard).
+	if (portal.matches('[data-modal="true"]') && popup.matches('[data-slot="popover-content"]')) {
+		const guard = (type?: 'inside' | 'outside') => {
+			const el = document.createElement('span');
+			if (type) el.dataset.type = type;
+			for (const [key, value] of Object.entries({ 'aria-hidden': 'true', tabindex: '0', 'data-base-ui-focus-guard': '', style: GUARD })) el.setAttribute(key, value);
+			own.push(el);
+			return el;
+		};
+		popup.before(guard('inside'));
+		popup.after(guard('inside'));
+		trigger.before(guard());
+		owner.after(guard());
+		trigger.parentElement!.after(guard('outside'), guard('outside'));
+	}
+	owners.set(portal, own);
 }
-const owners = new WeakMap<Element, Element>();
+const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
+const owners = new WeakMap<Element, Element[]>();
 
 /** What says a popup is open: its trigger and, on a select, the icon in it. */
 const openMarks = (trigger: HTMLElement): Element[] => [trigger, ...(trigger.matches('[data-slot="select-trigger"]') ? trigger.querySelectorAll(':scope > span[aria-hidden="true"]') : [])];
@@ -392,13 +411,16 @@ export function focusSoon(selector: string): void {
 
 /** What the tab key goes to in an element, in order. */
 const tabbable = (within: HTMLElement): HTMLElement[] =>
-	[...within.querySelectorAll<HTMLElement>('a[href], button, input:not([type="hidden"]), textarea, select, [tabindex]')].filter((el) => el.tabIndex >= 0 && !el.matches(':disabled, [data-type="inside"]') && el.getClientRects().length > 0 && el.checkVisibility({ visibilityProperty: true }));
+	[...within.querySelectorAll<HTMLElement>('a[href], button, input:not([type="hidden"]), textarea, select, [tabindex]')].filter((el) => el.tabIndex >= 0 && !el.matches(':disabled, [data-type="inside"], [data-base-ui-focus-guard]') && el.getClientRects().length > 0 && el.checkVisibility({ visibilityProperty: true }));
 
 /** A dialog takes the focus as it opens, its first control, unless its own code has put it somewhere in it by then. */
 function focusInside(portal: HTMLElement, first?: HTMLElement | null): void {
 	let frames = 4;
 	const look = () => {
 		if (!portal.isConnected || portal.contains(document.activeElement)) return;
+		// A field that asks for it has it before the popup is first painted (React's autoFocus).
+		const asks = portal.querySelector<HTMLElement>('[data-autofocus]');
+		if (asks?.getClientRects().length) return asks.focus({ preventScroll: true });
 		if (frames--) return void requestAnimationFrame(look);
 		const dialog = [...portal.querySelectorAll<HTMLElement>(MODAL)].find(isOpen);
 		// The field that asks for it, the dialog itself where that asks for it (`data-focus-self`), or its first control.
@@ -409,7 +431,8 @@ function focusInside(portal: HTMLElement, first?: HTMLElement | null): void {
 		first ??= dialog && [...dialog.querySelectorAll<HTMLElement>('a[href], button, input:not([type="hidden"]), textarea, select, [tabindex="0"]')].find((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length > 0);
 		(first ?? dialog)?.focus({ preventScroll: true });
 	};
-	requestAnimationFrame(look);
+	if (portal.querySelector('[data-autofocus]')) look();
+	else requestAnimationFrame(look);
 }
 
 /** What had the focus as each popup opened. Kept through page changes: a dialog's own page can come while it is open. */
@@ -431,7 +454,8 @@ export const popups = (_el: HTMLElement) => {
 		trigger?.removeAttribute('data-pressed');
 		trigger?.removeAttribute('data-popup-side');
 		trigger?.removeAttribute('aria-controls');
-		owners.get(portal)?.remove();
+		for (const el of owners.get(portal) ?? []) el.remove();
+		if (plain.has(portal)) return;
 		const opener = openers.get(portal);
 		const focused = document.activeElement;
 		if (opener instanceof HTMLElement && opener.isConnected && (!focused || focused === document.body || portal.contains(focused))) opener.focus({ preventScroll: true });
@@ -440,7 +464,7 @@ export const popups = (_el: HTMLElement) => {
 	 * closing animation is over. */
 	const playExit = (portal: HTMLElement) => {
 		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
-		if (!parts.length) return remove(portal);
+		if (!parts.length || plain.has(portal)) return remove(portal);
 		letThrough(portal);
 		// Opened again while it fades, the new one is looked for by the same ids: they are not this one's any more.
 		for (const el of portal.querySelectorAll('[id]')) el.removeAttribute('id');
@@ -524,6 +548,7 @@ export const popups = (_el: HTMLElement) => {
 	/** A popup an `@if` put into the page. */
 	const enter = (portal: HTMLElement) => {
 		if (placeOf.has(portal)) return;
+		if (portal.hasAttribute('data-plainly')) plain.add(portal);
 		if (portal.querySelector(HOLDS) && waits(portal)) {
 			const by = triggers.get(portal) ?? openers.get(portal);
 			if (since && by instanceof HTMLElement && by !== document.body) since.set(portal, controlOf(by));

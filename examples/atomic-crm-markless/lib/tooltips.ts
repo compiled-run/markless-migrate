@@ -85,9 +85,13 @@ export const tooltips = (_el: HTMLElement) => {
 		hide();
 	};
 	const triggerOf = (event: Event) => (event.target as Element | null)?.closest?.<HTMLElement>(TRIGGER) ?? undefined;
+	/** Pressed, and the pointer still on it: it says nothing more until the pointer has left, though its icon changes under it. */
+	let pressed: HTMLElement | undefined;
 	const over = (event: PointerEvent) => {
 		if (event.pointerType !== 'mouse') return;
 		const trigger = triggerOf(event);
+		if (pressed?.isConnected && trigger === pressed) return;
+		pressed = undefined;
 		if (trigger) {
 			show(trigger);
 			if (shown) shown.byKey = false;
@@ -95,6 +99,7 @@ export const tooltips = (_el: HTMLElement) => {
 		} else if (!shown?.byKey && !(event.target as Element).closest?.('[data-tooltip]')) hide();
 	};
 	const left = () => {
+		pressed = undefined;
 		if (!shown?.byKey) hide();
 	};
 	const focus = (event: FocusEvent) => {
@@ -108,6 +113,7 @@ export const tooltips = (_el: HTMLElement) => {
 	};
 	// Pressing the control says it was understood.
 	const press = (event: Event) => {
+		if (event.type === 'pointerdown' && (event as PointerEvent).pointerType === 'mouse') pressed = triggerOf(event);
 		if (shown && shown.trigger === triggerOf(event)) hide();
 	};
 	const key = (event: KeyboardEvent) => {

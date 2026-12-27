@@ -55,6 +55,13 @@ export function ImageEditor({ id, name, src, round, first, second, size, link, l
 	/** What the dialog starts with: `fresh`, on the settings' logos, nothing until one is chosen (the original looks for a picture where only its address is). */
 	let editing = state(fresh ? '' : src);
 	let circle = state(round);
+	/** The form's own again (lib/settings-form.ts `fill`): nothing is chosen. */
+	const refill = (event: Event) => {
+		changed = false;
+		shown = (event as CustomEvent).detail[name] ?? '';
+		editing = fresh ? '' : shown;
+		(event.target as Element).querySelector<HTMLInputElement>(':scope > input[data-picture]')!.value = '';
+	};
 	const change = (event: Event) => {
 		const picture = (event as CustomEvent<Picture | null>).detail ?? null;
 		changed = true;
@@ -66,7 +73,7 @@ export function ImageEditor({ id, name, src, round, first, second, size, link, l
 		el.dispatchEvent(new CustomEvent('picturechange', { bubbles: true, detail: picture }));
 	};
 
-	<div id={id} style="display: contents;" attach={editorSoon} onEditorclose={() => (open = false)} onEditorsave={change}>
+	<div id={id} style="display: contents;" attach={editorSoon} data-fill="" onFormfill={refill} onEditorclose={() => (open = false)} onEditorsave={change}>
 		<button type="button" aria-label="Change" class={cn(link === 'right' ? `flex flex-row gap-2 ${BUTTON}` : `flex flex-col gap-1 ${BUTTON}`, cls)} onClick={() => (open = true)}>
 			<div class={background ? 'rounded p-4' : 'rounded p-0'} style={`background-color: ${background || 'transparent'};`}>
 				@if (!circle) {

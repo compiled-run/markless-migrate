@@ -16,12 +16,16 @@ export interface Item {
 	color?: string;
 }
 
+/** Gives every field of the form its value again: the defaults, or what was just saved. Each takes its own from `config` (`formfill`). */
+export const fill = (form: Element, config: object): void => {
+	for (const field of form.querySelectorAll('[data-fill]')) field.dispatchEvent(new CustomEvent('formfill', { detail: config }));
+};
+
 /** The rows of the list `name` shown in the form, in order. */
 export function readItems(form: HTMLFormElement, name: string, withColor = false): Item[] {
-	const count = form.querySelectorAll(`[data-list="${name}"] > li`).length;
-	return Array.from({ length: count }, (_, i) => {
+	return [...form.querySelectorAll<HTMLElement>(`[data-list="${name}"] > li`)].map((row, i) => {
 		const label = field(form, `${name}.${i}.label`);
-		const item: Item = { value: field(form, `${name}.${i}.value`) || toSlug(label), label };
+		const item: Item = { value: row.dataset.value || toSlug(label), label };
 		if (withColor) item.color = field(form, `${name}.${i}.color`);
 		return item;
 	});

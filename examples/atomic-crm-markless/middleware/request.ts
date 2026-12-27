@@ -116,6 +116,9 @@ function pageOf(path: string): string {
 }
 const goTo = (location: string, cookie?: string) => new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store', ...(cookie ? { 'set-cookie': cookie } : {}) } });
 
+/** The address asked for, for the boot script (document.tsui): where the window is not as wide as was thought, it goes there again. */
+const meant = (request: Request) => `atomic_meant=${encodeURIComponent(new URL(request.url).pathname + new URL(request.url).search)}; Path=/; Max-Age=10; SameSite=Lax`;
+
 /** Another page under the address asked for. The original answers every address with 200; with any other status the router
  * loads a document instead of swapping the page in place. */
 const drawn = async (page: string, request: Request) => {
@@ -127,8 +130,8 @@ const drawn = async (page: string, request: Request) => {
 async function whereTo(path: string, sale: { administrator: boolean }, request: Request, there?: Promise<boolean | undefined>): Promise<Response | undefined> {
 	const phone = mobileRequest(request.headers);
 	// canAccess.ts: the users' pages and the configuration are for administrators; a phone's settings are one's own.
-	if (!phone && !sale.administrator && /^\/(sales|settings)(\/|$)/.test(path)) return goTo('/access-denied');
-	if (phone && /^\/contacts\/(create|\d+)\/?$/.test(path)) return goTo('/contacts');
+	if (!phone && !sale.administrator && /^\/(sales|settings)(\/|$)/.test(path)) return goTo('/access-denied', meant(request));
+	if (phone && /^\/contacts\/(create|\d+)\/?$/.test(path)) return goTo('/contacts', meant(request));
 	if (phone && DESKTOP_ONLY.test(path) && !ON_PHONES.test(path)) return drawn(path.startsWith('/companies') ? '/404?bare' : '/404', request);
 	if (phone && /^\/tasks\/./.test(path)) return drawn('/tasks', request);
 	const page = phone ? path : pageOf(path);

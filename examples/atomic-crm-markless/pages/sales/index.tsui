@@ -71,8 +71,8 @@ export default function Sales({ url }: PageProps) @{
 										<th data-slot="table-head" class={table.head}>
 											<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip={`Sort by ${c.label.charAt(0).toLowerCase()}${c.label.slice(1)} ${page.params.sort === c.field && page.params.order === 'ASC' ? 'descending' : 'ascending'}`} data-field={c.field} data-base-ui-tooltip-trigger="" class={button('ghost', 'sm', SORT)} onClick={() => sortBy(c.field)}>
 												<span>{c.label}</span>
-												<span hidden={page.params.sort !== c.field || page.params.order !== 'ASC'}><ArrowDownAZIcon cls="ml-2 h-6 w-6" /></span>
-												<span hidden={page.params.sort !== c.field || page.params.order !== 'DESC'}><ArrowUpZAIcon cls="ml-2 h-6 w-6" /></span>
+												<span style="display: contents;" hidden={page.params.sort !== c.field || page.params.order !== 'ASC'}><ArrowDownAZIcon cls="ml-2 h-6 w-6" /></span>
+												<span style="display: contents;" hidden={page.params.sort !== c.field || page.params.order !== 'DESC'}><ArrowUpZAIcon cls="ml-2 h-6 w-6" /></span>
 											</button>
 										</th>
 									}

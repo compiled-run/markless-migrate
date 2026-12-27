@@ -94,7 +94,7 @@ export function MobileSettings({ avatar, firstName, lastName, email, secondary, 
 							<div data-orientation="horizontal" role="none" data-slot="item-separator" class={SEP}></div>
 							<div data-slot="item" data-variant="default" data-size="sm" class={ITEM_STACKED}>
 								<div data-slot="item-title" class={TITLE}>Theme</div>
-								<div data-orientation="horizontal" role="group" data-slot="toggle-group" data-variant="outline" data-size="lg" data-spacing="0" class={TOGGLE_GROUP}>
+								<div data-orientation="horizontal" role="group" data-slot="toggle-group" data-variant="outline" data-size="lg" data-spacing="0" style="--gap: 0;" class={TOGGLE_GROUP}>
 									<button type="button" aria-pressed={theme === 'system' ? 'true' : 'false'} data-pressed={theme === 'system' ? '' : undefined} data-slot="toggle-group-item" data-variant="outline" data-size="lg" data-spacing="0" aria-label="System" class={TOGGLE} onClick={() => choose('system')}>
 										<SmartphoneIcon cls="size-4" />
 										System

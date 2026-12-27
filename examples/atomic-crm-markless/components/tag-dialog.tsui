@@ -1,6 +1,7 @@
 // acrm/tags/TagDialog.tsx with TagForm.tsx and RoundButton.tsx: a tag's name and one of ten colours, for a new tag
 // (TagCreateModal) or an existing one (TagEditModal). Opened by `opentag` on [data-tag-dialog] ({ id, name, color }, or
 // nothing for a new tag); it saves the tag, then tells its page with `tagsaved` ({ id, created }).
+// `plainly`: the settings' (SettingsTags.tsx), taken out of the page as it closes: it does not fade, and gives the focus to nothing.
 import { state } from '@markless/core';
 import { closestHome } from '../lib/popups.ts';
 import { SaveIcon } from './icons/save.tsui';
@@ -13,7 +14,7 @@ import { button, dialog, input } from '../lib/ui.ts';
 
 const LABEL = 'flex items-center gap-2 text-sm leading-none font-medium text-muted-foreground select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50';
 
-export function TagDialog() @{
+export function TagDialog({ plainly = false }: { plainly?: boolean }) @{
 	let open = state(false);
 	let id = state<number | null>(null);
 	let name = state('');
@@ -22,10 +23,15 @@ export function TagDialog() @{
 	const show = (event: Event) => {
 		const tag = (event as CustomEvent<{ id: number; name: string; color: string } | null>).detail;
 		id = tag?.id ?? null;
-		name = tag?.name ?? '';
-		color = tag?.color ?? TAG_COLORS[0]!;
+		name = '';
+		color = TAG_COLORS[0]!;
 		saving = false;
 		open = true;
+		// The original's form is drawn empty and then filled: "Save" and the colour's ring come with their transitions.
+		if (tag) requestAnimationFrame(() => setTimeout(() => {
+			name = tag.name;
+			color = tag.color;
+		}));
 	};
 	const pick = (event: MouseEvent) => {
 		const chosen = (event.target as Element).closest<HTMLElement>('[data-color]')?.dataset.color;
@@ -51,7 +57,7 @@ export function TagDialog() @{
 
 	<span style="display: contents;" data-tag-dialog="" onOpentag={show}>
 		@if (open) {
-			<div data-base-ui-portal="" data-slot="dialog-portal">
+			<div data-base-ui-portal="" data-slot="dialog-portal" data-plainly={plainly ? '' : undefined}>
 				<div role="presentation" data-base-ui-inert="" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
 				<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={() => (open = false)}></div>
 				<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content('sm:max-w-lg')} aria-labelledby="tag-dialog-title" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>

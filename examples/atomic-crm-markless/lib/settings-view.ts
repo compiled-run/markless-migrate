@@ -19,15 +19,11 @@ export const DEFAULTS = {
 	noteStatuses: NOTE_STATUSES as Item[],
 };
 
-/** Each deal stage, and whether it counts as pipeline. */
-export const pipelineOf = (config: { dealStages: Item[]; dealPipelineStatuses: string[] }) => config.dealStages.map((s) => ({ key: s.value, value: s.value, label: s.label || s.value, on: config.dealPipelineStatuses.includes(s.value) }));
-
 export async function settingsView() {
 	const [stored, tags] = await Promise.all([getConfiguration(), getList('tags', { pagination: { page: 1, perPage: 1000 }, sort: { field: 'name', order: 'ASC' } })]);
 	const config = { ...DEFAULTS, ...(stored as Row) } as typeof DEFAULTS;
 	return {
 		config,
-		pipeline: pipelineOf(config),
 		tags: tags.data.map((t) => ({ id: t.id as number, name: String(t.name), color: String(t.color), style: tagStyle(t.color) })),
 	};
 }

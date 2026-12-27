@@ -16,6 +16,7 @@ declare global {
 		editorclose: CustomEvent;
 		editorsave: CustomEvent;
 		filterset: CustomEvent;
+		formfill: CustomEvent;
 		listsearch: CustomEvent;
 		loadmore: CustomEvent;
 		mergeclose: CustomEvent;
@@ -37,6 +38,7 @@ declare global {
 		reopensheet: CustomEvent;
 		rowsave: CustomEvent;
 		rowsclear: CustomEvent;
+		rowsedited: CustomEvent;
 		salessave: CustomEvent;
 		searchclose: CustomEvent;
 		selectchange: CustomEvent;

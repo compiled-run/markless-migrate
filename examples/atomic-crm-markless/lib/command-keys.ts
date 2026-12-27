@@ -1,7 +1,10 @@
 // cmdk's keyboard for every searchable list on the page (behaviour on the layouts' root): the first item is selected as
-// a list is drawn, ArrowDown and ArrowUp move the selection, Home and End jump, the pointer brings it along, Enter
+// a list is drawn, ArrowDown and ArrowUp move the selection, Home and End jump (in a picker they move the caret, as in
+// admin/autocomplete-input.tsx), the pointer brings it along, Enter
 // chooses it. The lists are drawn by lib/render.ts behaviours; choosing stays with their own click handlers.
 const ROOT = '[data-slot="command"], [cmdk-root]';
+/** The kit's AutocompleteInput and AutocompleteArrayInput; the page's search is neither. */
+const PICKER = '[data-slot="popover-content"] *, [data-slot="form-control"], [data-slot="form-control"] *';
 const ITEM = '[cmdk-item], [data-slot="command-item"]';
 
 const shown = (el: Element) => el.getClientRects().length > 0;
@@ -32,8 +35,8 @@ export const commandKeys = (_el: HTMLElement) => {
 		};
 		if (event.key === 'ArrowDown') go(at + 1);
 		else if (event.key === 'ArrowUp') go(at - 1);
-		else if (event.key === 'Home') go(0);
-		else if (event.key === 'End') go(items.length - 1);
+		else if (event.key === 'Home' && !root.matches(PICKER)) go(0);
+		else if (event.key === 'End' && !root.matches(PICKER)) go(items.length - 1);
 		else if (event.key === 'Enter' && at >= 0) {
 			// Not the form's submit: the list is open.
 			event.preventDefault();

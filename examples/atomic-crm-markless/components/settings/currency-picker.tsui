@@ -33,7 +33,7 @@ export function CurrencyPicker({ initial }: { initial: string }) @{
 
 	<div data-slot="form-item" class="grid gap-2" role="group">
 		<div class="relative">
-			<button type="button" tabindex="0" data-slot="form-control" role="combobox" aria-expanded={open ? 'true' : 'false'} id="settings-currency" aria-haspopup="dialog" aria-invalid="false" class={button('outline', 'default', TRIGGER)} onClick={() => {
+			<button type="button" tabindex="0" data-slot="form-control" role="combobox" aria-expanded={open ? 'true' : 'false'} id="settings-currency" data-fill="" onFormfill={(event: Event) => (currency = (event as CustomEvent).detail.currency)} aria-haspopup="dialog" aria-invalid="false" class={button('outline', 'default', TRIGGER)} onClick={() => {
 				open = !open;
 				if (open) {
 					search('');
