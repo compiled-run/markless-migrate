@@ -8,3 +8,4 @@
 /docs/components/base/data-table
 /preview/aria/preview-02
 /docs/components/base/navigation-menu
+/docs/ai-elements/radix/chat

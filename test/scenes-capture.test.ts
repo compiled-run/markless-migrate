@@ -208,3 +208,131 @@ test('a use whose demo pauses on a timer of its own for longer than the quiet th
 		await rm(dir, { recursive: true, force: true });
 	}
 });
+
+// A stream whose second tick loads a highlighter's grammar (a script the page adds, served 400 ms later), which then
+// marks the code highlighted in a scheduler slice, as shiki and React do on /docs/ai-elements/radix/chat.
+const LAZY = `<!doctype html><html><body><main>
+<div data-slot="preview"><pre id="code"></pre><button data-slot="button" id="send">Send</button></div>
+<script>
+const code = document.getElementById('code');
+document.getElementById('send').addEventListener('click', () => {
+	let n = 0;
+	const tick = () => {
+		code.textContent = 'x'.repeat(++n);
+		if (n === 2) {
+			const s = document.createElement('script');
+			s.src = '/grammar.js';
+			document.head.append(s);
+		}
+		if (n < 30) setTimeout(tick, 20);
+	};
+	setTimeout(tick, 20);
+});
+</script></main></body></html>`;
+const GRAMMAR = `const channel = new MessageChannel();
+channel.port1.onmessage = () => { document.getElementById('code').dataset.lit = ''; };
+channel.port2.postMessage(0);`;
+
+test('what a tick starts and the page finishes later (a grammar loaded, then a render) is filmed at that tick, however long it takes', async () => {
+	const server = createServer((request, res) => {
+		if (request.url === '/grammar.js') return void setTimeout(() => res.writeHead(200, { 'content-type': 'text/javascript' }).end(GRAMMAR), 400);
+		res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(LAZY);
+	});
+	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+	const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	const dir = await mkdtemp(join(tmpdir(), 'mm-scenes-'));
+	const browser = await chromium.launch();
+	try {
+		const { scenes } = await captureScenes(browser, origin, '/', dir, '[data-slot="preview"] button', { states: 2, depth: 1, settle: 400, max: 5000 });
+		const send = scenes[0]!.edges.find((e) => e.control === 'button|button|Send#0')!;
+		const lit = (n: SceneNode): boolean => 'kids' in n && (n.attrs.some(([k]) => k === 'data-lit') || n.kids.some(lit));
+		// Real time apart, the grammar arrived 400 ms after the second tick, 20 ticks of the stream later on this machine and
+		// another number on a slower one (/docs/ai-elements/radix/chat, reuse audit run 49151154639).
+		assert.equal(send.frames.find((f) => lit(f.tree))?.t, 40);
+		assert.equal(texts(send.frames.at(-1)!.tree).length >= 30, true);
+	} finally {
+		await browser.close();
+		server.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+// A stream that adds a line every 5 ms, and a spacer a ResizeObserver sizes from the lines, as a message scroller's is: the
+// observer runs in the frame after a tick, past the next tick on any machine and by a different count on each.
+const MEASURED = `<!doctype html><html><body style="margin:0"><main>
+<div data-slot="preview"><pre id="code" style="margin:0;font:10px/10px monospace"></pre><div id="spacer"></div><button data-slot="button" id="send">Send</button></div>
+<script>
+const code = document.getElementById('code');
+const spacer = document.getElementById('spacer');
+// As a scroller does, the size is set two frames after the observer runs.
+new ResizeObserver(() => requestAnimationFrame(() => requestAnimationFrame(() => (spacer.style.height = (300 - code.offsetHeight) + 'px')))).observe(code);
+document.getElementById('send').addEventListener('click', () => {
+	let n = 0;
+	const tick = () => {
+		code.textContent = Array.from({ length: ++n }, () => 'x').join('\\n');
+		if (n < 20) setTimeout(tick, 5);
+	};
+	// The first tick comes once the page has rested, so it runs as it fires and its observer is a frame behind it, as on a
+	// slow machine (the merge queue's unit tests, run 49190159601); the next tick is held.
+	setTimeout(tick, 100);
+});
+</script></main></body></html>`;
+
+test('what a tick changes in layout (a spacer a ResizeObserver sizes) is filmed at that tick', async () => {
+	const server = createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(MEASURED));
+	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+	const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	const dir = await mkdtemp(join(tmpdir(), 'mm-scenes-'));
+	const browser = await chromium.launch();
+	try {
+		const { scenes } = await captureScenes(browser, origin, '/', dir, '[data-slot="preview"] button', { states: 2, depth: 1, settle: 400, max: 5000 });
+		const send = scenes[0]!.edges.find((e) => e.control === 'button|button|Send#0')!;
+		const find = (n: SceneNode, id: string): Extract<SceneNode, { kids: unknown }> | undefined => ('kids' in n ? (n.attrs.some(([k, v]) => k === 'id' && v === id) ? n : n.kids.map((k) => find(k, id)).find(Boolean)) : undefined);
+		// Each frame's spacer is sized from the lines that frame shows (/docs/ai-elements/radix/chat: one recording sized it a
+		// tick later than the other).
+		const sized = send.frames.map((f) => [texts(find(f.tree, 'code')!).split('\n').filter(Boolean).length, find(f.tree, 'spacer')!.attrs.find(([k]) => k === 'style')?.[1]]);
+		assert.deepEqual(sized, sized.map(([lines]) => [lines, `height: ${300 - Number(lines) * 10}px;`]));
+	} finally {
+		await browser.close();
+		server.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+// A stream whose third tick scrolls its list smoothly to the end, and a mark the list sets once the scroll has ended, as a
+// message scroller's state does: the scroll runs in real time, across however many ticks the machine reaches meanwhile.
+const SCROLLED = `<!doctype html><html><body style="margin:0"><main>
+<div data-slot="preview"><div id="list" style="height:100px;overflow:auto"><div style="height:2000px"></div></div><pre id="code"></pre><button data-slot="button" id="send">Send</button></div>
+<script>
+const list = document.getElementById('list');
+const code = document.getElementById('code');
+list.addEventListener('scrollend', () => (list.dataset.at = String(list.scrollTop)));
+document.getElementById('send').addEventListener('click', () => {
+	let n = 0;
+	const tick = () => {
+		code.textContent = 'x'.repeat(++n);
+		if (n === 3) list.scrollTo({ top: 1900, behavior: 'smooth' });
+		if (n < 40) setTimeout(tick, 5);
+	};
+	setTimeout(tick, 5);
+});
+</script></main></body></html>`;
+
+test('a smooth scroll a tick starts is filmed as ended at that tick', async () => {
+	const server = createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(SCROLLED));
+	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+	const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	const dir = await mkdtemp(join(tmpdir(), 'mm-scenes-'));
+	const browser = await chromium.launch();
+	try {
+		const { scenes } = await captureScenes(browser, origin, '/', dir, '[data-slot="preview"] button', { states: 2, depth: 1, settle: 400, max: 5000 });
+		const send = scenes[0]!.edges.find((e) => e.control === 'button|button|Send#0')!;
+		const at = (n: SceneNode): boolean => 'kids' in n && (n.attrs.some(([k]) => k === 'data-at') || n.kids.some(at));
+		// One recording of /docs/ai-elements/radix/chat had its scroller at the end a tick before the other.
+		assert.equal(send.frames.find((f) => at(f.tree))?.t, 15);
+	} finally {
+		await browser.close();
+		server.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});

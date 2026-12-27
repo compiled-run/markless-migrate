@@ -97,6 +97,10 @@ on:
         description: Read nothing back from earlier runs (a fresh run's timing)
         type: boolean
         default: false
+      record-twice:
+        description: Record the site's record-twice routes twice from nothing and fail unless they convert the same, as a pull request's run does (a recorder's change is tried so before it lands)
+        type: boolean
+        default: false
       verify-emit:
         description: Convert again even when a converted app is kept, and fail unless the two match (scripts/convert-diff.ts)
         type: boolean
@@ -116,6 +120,8 @@ on:
       - scripts/pipeline.ts
       - scripts/pipeline-artifact.sh
       - scripts/check-select.ts
+      # A change to the routes record-twice records is checked by recording them (#1049 changed them and ran no pipeline).
+      - deploy/*/record-twice-routes.txt
 
 permissions:
   contents: read
@@ -583,7 +589,7 @@ jobs:
   # recorder's noise is caught when it is written, not at whole-site scale.
   record-twice:
     needs: [prepare, original]
-    if: github.event_name == 'pull_request' && needs.prepare.result == 'success'
+    if: (github.event_name == 'pull_request' || inputs.record-twice) && needs.prepare.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
