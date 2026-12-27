@@ -16,19 +16,19 @@ import type { WasteReport } from './waste.ts';
 /** The role every route is checked as besides the --auth roles: no one signed in. */
 export const ANONYMOUS = 'anonymous';
 
-export const DIMENSIONS = ['http', 'auth', 'rendered', 'visual', 'seo', 'assets', 'css', 'a11y', 'i18n', 'behaviour', 'network', 'data', 'weight', 'load', 'responsiveness', 'motion', 'navigation'] as const;
+export const DIMENSIONS = ['http', 'auth', 'rendered', 'visual', 'seo', 'assets', 'css', 'a11y', 'i18n', 'behaviour', 'network', 'data', 'weight', 'load', 'responsiveness', 'motion', 'navigation', 'feel'] as const;
 export type Dimension = (typeof DIMENSIONS)[number];
 /** Route coverage is measured for the whole site, not per route: a failure of it names the route the new app lacks. */
 export type FailureDimension = Dimension | 'coverage';
 
 /** Checked only on its template group's representative: the rest of the group gets every other dimension. */
-export const REPRESENTATIVE_ONLY: readonly Dimension[] = ['visual', 'responsiveness', 'motion', 'load'];
+export const REPRESENTATIVE_ONLY: readonly Dimension[] = ['visual', 'responsiveness', 'motion', 'load', 'feel'];
 
 /** A dimension was left out because a side was blocked or let this role in differently; unmeasured responsiveness or motion, or one its template's representative checks, is not that. */
 export function notCompared(route: Pick<RouteResult, 'dimensions' | 'template' | 'route' | 'only'>): boolean {
 	if (route.only) return false;
 	const byRepresentative = route.template && route.template.representative !== route.route;
-	return Object.entries(route.dimensions).some(([d, state]) => state === 'skipped' && d !== 'responsiveness' && d !== 'motion' && d !== 'navigation' && d !== 'load' && !(byRepresentative && REPRESENTATIVE_ONLY.includes(d as Dimension)));
+	return Object.entries(route.dimensions).some(([d, state]) => state === 'skipped' && d !== 'responsiveness' && d !== 'motion' && d !== 'navigation' && d !== 'load' && d !== 'feel' && !(byRepresentative && REPRESENTATIVE_ONLY.includes(d as Dimension)));
 }
 
 export interface Viewport {
@@ -286,7 +286,7 @@ export interface RouteResult {
 	/** Not checked this run: the route ships the same HTML and code as when this result was made (`check --reuse`). */
 	readonly reused?: { readonly key: string; readonly checkedAt: string };
 	/** Only this was compared (`check --only load`: page load; `--only embeds`: the embed step; `--only probes`: the widget probes and the moved clock; `--only drawing`: the drawing journey); every other dimension is skipped, not passed. */
-	readonly only?: 'load' | 'embeds' | 'probes' | 'drawing';
+	readonly only?: 'load' | 'embeds' | 'probes' | 'drawing' | 'feel';
 	/** Each control the widget probes drove, alike controls they let one of their kind stand for, and why any was not driven; how long they took. */
 	readonly probes?: { readonly controls: readonly { readonly control: string; readonly cls: string; readonly state: string; readonly ms?: number }[]; readonly ms: number; readonly stateMs?: number; readonly stateSpread?: Readonly<Record<string, number>> };
 	/** How many uses, keys and typed values control parity tried, how many its budget left out, and how long it took. */
@@ -312,6 +312,8 @@ export interface RouteResult {
 	readonly menus?: import('./menus-compare.ts').MenusSummary;
 	readonly shortcuts?: import('./shortcuts-compare.ts').ShortcutsSummary;
 	readonly longPress?: import('./long-press-compare.ts').LongPressSummary;
+	/** How each press felt beside the original: late answers, missing fades, flashes, parts built again. */
+	readonly feel?: import('./feel-compare.ts').FeelSummary;
 	readonly reentry?: import('./reentry-compare.ts').ReentrySummary;
 	readonly layerDrag?: import('./layer-drag-compare.ts').LayerDragSummary;
 	/** Each behaviour stage in each engine besides Chromium (`check --behaviour-engine`): run, or not run and why. */

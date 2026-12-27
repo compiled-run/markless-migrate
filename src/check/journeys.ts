@@ -2918,3 +2918,6 @@ export async function doorPageErrors(browser: Browser, old: SideEnv, viewport: V
 	);
 	return out;
 }
+
+// The controls a page offers, for the feel stage.
+export { candidates, type Candidate };

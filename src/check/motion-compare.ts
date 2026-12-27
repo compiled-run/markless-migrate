@@ -75,6 +75,9 @@ export interface PinnedFrame extends PinnedMoment {
 /** Frames of one interaction on both sides, at the same offsets into the old side's longest animation. */
 export interface Filmstrip {
 	readonly label: string;
+	/** What is wrong and what the offsets count from, when it is not the motion check's. */
+	readonly title?: string;
+	readonly note?: string;
 	readonly offsets: readonly number[];
 	readonly old: readonly Png[];
 	readonly new: readonly Png[];

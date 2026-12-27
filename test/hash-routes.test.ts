@@ -7,6 +7,8 @@ import { runCheck } from '../src/check/run.ts';
 import { hashRouted } from '../src/source/routes/config.ts';
 import { routeLinks, routePath } from '../src/check/hash-routes.ts';
 import { storageOwner } from '../src/check/automatic.ts';
+import { signIn } from '../src/check/auth.ts';
+import { defaultEnv } from '../src/check/browser.ts';
 import type { PageCapture } from '../src/check/types.ts';
 
 const PAGES: Record<string, string> = { '/': 'Front page', '/about': 'About us', '/item/7': 'Item seven' };
@@ -137,4 +139,31 @@ test('a run of one part names every endpoint and redirect of its targets as that
 	servers.push(old, next);
 	const report = await runCheck({ ...quick, oldOrigin: origin(old), newOrigin: origin(next), routes: ['/about', '/feed.xml', '/old'], endpoints: ['/feed.xml'], redirects: ['/old'], browser, oldRouting: 'hash', only: 'probes', probes: {} });
 	assert.deepEqual(report.routes.map((r) => [r.route, r.ok, r.only]).sort(), [['/about', true, 'probes'], ['/feed.xml', true, 'probes'], ['/old', true, 'probes']]);
+});
+
+// A hash-routed app with its sign-in page at `/#/login`: the server knows only `/`, and signing in moves the hash to `/#/`.
+const LOGIN_APP = `
+function draw() {
+	const route = location.hash.replace(/^#/, '') || '/';
+	const app = document.getElementById('app');
+	if (route === '/login') {
+		app.innerHTML = '<form><label for="e">Email</label><input id="e"><label for="p">Password</label><input id="p" type="password"><button type="button">Sign in</button></form>';
+		app.querySelector('button').onclick = () => { document.cookie = 'session=' + document.getElementById('e').value + '; path=/'; location.hash = '#/'; };
+	} else app.innerHTML = document.cookie.includes('session=') ? '<h1>Dashboard</h1>' : '<a href="#/login">Sign in</a>';
+}
+addEventListener('hashchange', draw);
+draw();`;
+
+test("a hash-routed app's login steps load the route from its shell and wait on the route its hash names", async () => {
+	const server = createServer((req, res) => {
+		const path = new URL(req.url ?? '/', 'http://x').pathname;
+		if (path === '/') res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>Desk</title><div id="app"></div><script src="/app.js"></script>');
+		else if (path === '/app.js') res.writeHead(200, { 'content-type': 'text/javascript' }).end(LOGIN_APP);
+		else res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
+	});
+	await new Promise<void>((done) => server.listen(0, '127.0.0.1', () => done()));
+	servers.push(server);
+	const login = [{ goto: '/login' }, { fill: { label: 'Email' }, value: 'ada@example.test' }, { fill: { label: 'Password' }, value: 'secret' }, { click: { role: 'button', name: 'Sign in' } }, { wait: '!/login' }];
+	const state = await signIn(browser, defaultEnv(origin(server), { routing: 'hash' }), 'old', 'member', { login } as never, process.cwd(), { stepTimeout: 3_000 });
+	assert.equal(state.cookies.find((c) => c.name === 'session')?.value, 'ada@example.test');
 });

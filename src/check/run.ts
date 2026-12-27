@@ -62,6 +62,7 @@ import { observeDrawing } from './drawing.ts';
 import { observeMenus } from './menus.ts';
 import { observeReentry } from './reentry.ts';
 import { observeShortcuts } from './shortcuts.ts';
+import { observeFeel, type FeelOptions } from './feel.ts';
 import { observeLongPress } from './long-press.ts';
 import { observeLayerDrag } from './layer-drag.ts';
 import type { DrawingRow } from './drawing-compare.ts';
@@ -75,7 +76,7 @@ import { keepJourneys, replayReusing, type JourneyReuse } from './journey-reuse.
 import { routeDir } from './ship-key.ts';
 import { fetchAnswer, reusing, routeBase, RouteStageStore, type StageReuseOptions, type StageTally } from './stage-reuse.ts';
 import { writeTally } from './stage-tally.ts';
-import { deadlineResult, destructiveCoverage, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, unreachableAlike, unreachableTried, type Deadline, type JourneysRow, type RouteContext, type RouteStages } from './route-judge.ts';
+import { deadlineResult, destructiveCoverage, drawingOnly, feelOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, unreachableAlike, unreachableTried, type Deadline, type JourneysRow, type RouteContext, type RouteStages } from './route-judge.ts';
 import { selfUrlFailures } from './self-urls.ts';
 import { CHECK_AFTER_ANSWER_MS, CHECK_RUN_TIMEOUT_MS, measureRoutesNetwork } from './slow-network.ts';
 import { DEFAULT_NAV_LAYOUTS, measureNavTiming, navTimedRoutes } from './nav-timing.ts';
@@ -85,7 +86,7 @@ import { stateNoise, type StatesRequest, type StatesRow, type StatesViewportRow 
 import { explainDefaults, observeStates, observeStatesAgainst } from './states.ts';
 import { discoverStates, parseRules } from './stylesheet.ts';
 import { groupTemplates, TEMPLATE_THRESHOLD, type TemplateGroup } from './templates.ts';
-import { blocker, type BlockList } from './trackers.ts';
+import { blockedHosts, blocker, type BlockList } from './trackers.ts';
 import { ANONYMOUS, VIEWPORTS, type Failure, type HttpCapture, type LoginResult, type PageCapture, type Report, type RouteCapture, type RouteCoverage, type RouteResult, type Viewport } from './types.ts';
 import { measureWaste, type WasteReport } from './waste.ts';
 import { observeBehaviours } from './inventory-page.ts';
@@ -154,7 +155,7 @@ export interface CheckOptions {
 	/** Lighthouse's mobile page load (FCP, LCP, Speed Index, TBT, CLS and the score), a median of several runs per side, after every other check so nothing else competes for the machine. */
 	readonly load?: LoadOptions;
 	/** `load`: only page load is measured, after nothing else; `embeds`: only the embed step runs, on each page route; `probes`: only the widget probes and the moved clock; `drawing`: only the drawing journey; every other dimension is skipped. */
-	readonly only?: 'load' | 'embeds' | 'probes' | 'drawing';
+	readonly only?: 'load' | 'embeds' | 'probes' | 'drawing' | 'feel';
 	/** The widget probes (probes.ts) and the moved-clock look (clock-shift.ts) on each page route; left out when absent. */
 	readonly probes?: Omit<ProbeOptions, 'shared'>;
 	/** Control parity (control-parity.ts) with the widget probes: controls at each width and their boxes, hit points, pop-up places (in WebKit too with `webkit`), pop-up motion, keys and field input. */
@@ -172,6 +173,8 @@ export interface CheckOptions {
 	readonly reentry?: boolean;
 	/** Each dialog, drawer or sheet the original opens, dragged with a finger at a phone width on both sides; one the original's follows and the port's does not is red. */
 	readonly layerDrag?: boolean;
+	/** Each control used on both sides at once, its answer read frame by frame and timed under added delays. */
+	readonly feel?: Omit<FeelOptions, 'blocked' | 'shared'>;
 	/** Tap every control a desktop journey clicked with a finger, on an iPhone in WebKit and an Android phone in Chromium, old and new. */
 	readonly touch?: TouchOptions;
 	/** The behaviour stages (journeys, the drawing gesture, menus, shortcuts) again in these engines, each engine's port against the same engine's original. */
@@ -276,6 +279,11 @@ interface Run {
 	readonly slicing?: Slicing;
 	/** The route's kept work from earlier parts, and where this part keeps its own (continuation.ts). */
 	readonly continuation?: Continuation;
+}
+
+/** A run that uses each control beside the original. Apart from Run, which is part of every stage's key: what the other stages stored stays good. */
+interface FeelingRun extends Run {
+	readonly feel?: FeelOptions;
 }
 
 /** The hosts the old app's API clients name in absolute URLs. */
@@ -554,6 +562,7 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		longPress: () => observeLongPress(browser, later(), route, viewports),
 		reentry: () => observeReentry(browser, later(), route, viewport),
 		layerDrag: () => observeLayerDrag(browser, later(), route, viewports.find((v) => v.isMobile) ?? VIEWPORTS.find((v) => v.isMobile)!),
+		feel: async () => observeFeel(browser, later(), route, viewports, (watched as FeelingRun).feel, watched.old.storageState ? digest(watched.old.storageState).slice(0, 12) : ''),
 		touch: ({ controls }) => {
 			const cont = watched.continuation;
 			// A route with many controls can take longer to tap than its limit: with a continuation, each control's taps are kept as they finish.
@@ -766,7 +775,7 @@ function routeContext(run: Run, route: string, role: string | undefined, options
 /** A sliced route's journeys are explored and replayed across jobs in Chromium alone, so its other engines have no journeys to judge. */
 export const SLICED_ENGINES = "this route's journeys are checked in slices across jobs, and the slices run in Chromium only";
 
-const routeStages = (run: Run): RouteContext['stages'] => ({ ...(run.engines ? { engines: { names: ENGINES.filter((e) => run.engines![e]), ...(run.slicing ? { notRun: SLICED_ENGINES } : {}) } } : {}), ...(run.enginePass ? { enginePass: run.enginePass } : {}), ...(run.original ? { original: { originalId: run.original.manifest.originalId, conditionsId: run.original.manifest.conditionsId } } : {}), probes: Boolean(run.probes), ...(run.controls ? { controls: { webkit: Boolean(run.controls.webkit) } } : {}), busyCpu: Boolean(run.busyCpu), ...(run.motion ? { motion: run.motion } : {}), responsiveness: Boolean(run.responsiveness), embeds: Boolean(run.embeds), ...(run.inventory ? { inventory: run.inventory } : {}), ...(run.behaviours ? { behaviours: true } : {}), ...(run.media ? { media: true } : {}), ...(run.shortcuts ? { shortcuts: true } : {}), ...(run.longPress ? { longPress: true } : {}), ...(run.reentry ? { reentry: true } : {}), ...(run.layerDrag ? { layerDrag: true } : {}), ...(run.touch ? { touch: true } : {}) });
+const routeStages = (run: FeelingRun): RouteContext['stages'] => ({ ...(run.engines ? { engines: { names: ENGINES.filter((e) => run.engines![e]), ...(run.slicing ? { notRun: SLICED_ENGINES } : {}) } } : {}), ...(run.enginePass ? { enginePass: run.enginePass } : {}), ...(run.original ? { original: { originalId: run.original.manifest.originalId, conditionsId: run.original.manifest.conditionsId } } : {}), probes: Boolean(run.probes), ...(run.controls ? { controls: { webkit: Boolean(run.controls.webkit) } } : {}), busyCpu: Boolean(run.busyCpu), ...(run.motion ? { motion: run.motion } : {}), responsiveness: Boolean(run.responsiveness), embeds: Boolean(run.embeds), ...(run.inventory ? { inventory: run.inventory } : {}), ...(run.behaviours ? { behaviours: true } : {}), ...(run.media ? { media: true } : {}), ...(run.shortcuts ? { shortcuts: true } : {}), ...(run.longPress ? { longPress: true } : {}), ...(run.reentry ? { reentry: true } : {}), ...(run.layerDrag ? { layerDrag: true } : {}), ...(run.feel ? { feel: true } : {}), ...(run.touch ? { touch: true } : {}) });
 
 /** The dataset holds the route, observed: a route it lacks, or could not observe when it was produced, is observed live. */
 function storedRoute(dataset: Dataset, route: string): boolean {
@@ -1165,6 +1174,8 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 		throw error;
 	}
 	const base: Run = { ...(options.slicing ? { slicing: options.slicing } : {}), ...(options.original ? { original: options.original, ...(options.originalBuild ? { originalBuild: options.originalBuild } : {}) } : {}), old: defaultEnv(options.oldOrigin, { ...shared, ...(options.oldRouting ? { routing: options.oldRouting } : {}) }), new: defaultEnv(options.newOrigin, { ...shared, liveCounts: new Map<string, string>() }), frozen: Boolean(freeze), ...(oldCache ? { oldCache } : {}), ...(engineCache ? { engineCache } : {}), ...(options.enginePass ? { enginePass: options.enginePass } : {}), ...(options.responsiveness ? { responsiveness: options.responsiveness } : {}), ...(options.motion ? { motion: options.motion } : {}), ...(options.embeds ? { embeds: { ...options.embeds, claimed: new Map<string, string>() } } : {}), ...(options.probes ? { probes: options.probes } : {}), ...(options.controls ? { controls: { ...options.controls, webkit: webkitBrowser } } : {}), ...(options.touch ? { touch: { ...options.touch, ...(touchWebkit ? { webkit: touchWebkit } : {}) } } : {}), ...(engines ? { engines: engines.browsers } : {}), ...(options.busyCpu && laneBrowsers ? { busyCpu: { ...options.busyCpu, browsers: { chromium: browser, firefox: laneBrowsers[0], webkit: laneBrowsers[1] } } } : {}), ...(options.switched ? { switched: options.switched } : {}), ...(options.inventory ? { inventory: options.inventory } : {}), ...(options.behaviours ? { behaviours: true } : {}), ...(options.media ? { media: true } : {}), ...(options.shortcuts ? { shortcuts: true } : {}), ...(options.longPress ? { longPress: true } : {}), ...(options.reentry ? { reentry: true } : {}), ...(options.layerDrag ? { layerDrag: true } : {}), ...(options.source ? { source: options.source } : {}), ...(options.sourceDirs ? { sourceDirs: options.sourceDirs } : {}) };
+	// Not in `base` itself, which is part of every stage's key.
+	if (options.feel) Object.assign(base, { feel: { ...options.feel, blocked: blockedHosts(options.block), shared: new Set<string>() } } satisfies Pick<FeelingRun, 'feel'>);
 	const auth = options.auth;
 	const roles: (string | undefined)[] = auth ? [ANONYMOUS, ...Object.keys(auth.roles)] : [undefined];
 	const logins: LoginResult[] = [];
@@ -1273,6 +1284,18 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 					routes.push(asRole(withTemplate(groupOf, { ...result, ok: result.failures.length === 0, only: 'probes' as const }), role));
 				}
 				routes.push(...outOfPart([...endpoints], [...redirects], 'probes', role));
+				continue;
+			}
+			if (options.only === 'feel') {
+				const feeling = { ...roleRun, feel: (roleRun as FeelingRun).feel ?? { blocked: blockedHosts(options.block), shared: new Set<string>() } };
+				for (const route of allPages) {
+					const log = new RouteLog(observed && ((row) => observed.row(row)));
+					const result = await feelOnly(recording(liveProducers(browser, feeling, feeling, { old: [], new: [] }, route, options.viewports ?? VIEWPORTS, loginPaths), log), routeContext(feeling, route, role, options, false));
+					await observed?.route({ route, ...(role ? { role } : {}), kind: 'feel' }, log.rows);
+					const kept = asRole(withTemplate(groupOf, { ...result, ok: result.failures.length === 0, only: 'feel' as const }), role);
+					routes.push(artifacts ? await artifacts.keep(kept) : kept);
+				}
+				routes.push(...outOfPart([...endpoints], [...redirects], 'feel', role));
 				continue;
 			}
 			if (options.only === 'drawing') {

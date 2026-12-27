@@ -10,6 +10,7 @@ import { ENGINE_NAMES, engineFailures, engineRows, type Engine, type EngineStage
 import { judgeMenus, type MenusRow } from './menus-compare.ts';
 import { judgeReentry, type ReentryRow } from './reentry-compare.ts';
 import { judgeShortcuts, type ShortcutsRow } from './shortcuts-compare.ts';
+import { judgeFeel, type FeelRow } from './feel-compare.ts';
 import { judgeLongPress, type LongPressRow } from './long-press-compare.ts';
 import { judgeLayerDrag, type LayerDragRow } from './layer-drag-compare.ts';
 import { shellRoute, type OldRouting } from './hash-routes.ts';
@@ -106,6 +107,8 @@ export interface RouteStages {
 	/** Each roving-tabindex widget the original renders: a key inside it, then Shift+Tab and Tab, focus read after each, on two old pages and the new one. */
 	readonly reentry: { readonly request: Record<string, never>; readonly value: ReentryRow };
 	/** Each dialog, drawer or sheet the old page opens, dragged with a finger at a phone width, old and new. */
+	/** Each control used on both sides at once at each width, read frame by frame under added delays. */
+	readonly feel: { readonly request: Record<string, never>; readonly value: readonly FeelRow[] };
 	readonly layerDrag: { readonly request: Record<string, never>; readonly value: LayerDragRow };
 	readonly responsiveness: { readonly request: { readonly journeys: readonly RecordedJourney[] }; readonly value: { readonly responsiveness: Responsiveness; readonly failures: readonly Failure[] } };
 	readonly embeds: { readonly request: Record<string, never>; readonly value: { readonly failures: readonly Failure[]; readonly shots: readonly Shot[] } };
@@ -146,7 +149,7 @@ export interface RouteContext {
 	/** Writes are sent on a side: forced states and journeys run one after the other. */
 	readonly writes: { readonly old: { readonly sendWrites?: boolean }; readonly new: { readonly sendWrites?: boolean } };
 	readonly oldRouting?: OldRouting;
-	readonly stages: { readonly probes: boolean; readonly controls?: { readonly webkit: boolean }; readonly busyCpu: boolean; readonly motion?: MotionOptions; readonly responsiveness: boolean; readonly embeds: boolean; readonly behaviours?: boolean; readonly media?: boolean; readonly touch?: boolean; readonly shortcuts?: boolean; readonly longPress?: boolean; readonly reentry?: boolean; readonly layerDrag?: boolean; /** The behaviour stages again in these engines; `notRun` says why none can run on this route. */ readonly engines?: { readonly names: readonly Engine[]; readonly notRun?: string }; /** This run is that engine's own pass (`check --engine-pass`): each route's behaviour stages in it alone, nothing of Chromium's. */ readonly enginePass?: Engine; /** The plan's routes: a page the original serves that it does not list is red. */ readonly inventory?: InventoryRoutes; /** The old side's loads and journeys come from this original's dataset: timing is judged from fresh paired rounds alone. */ readonly original?: { readonly originalId: string; readonly conditionsId: string } };
+	readonly stages: { readonly probes: boolean; readonly controls?: { readonly webkit: boolean }; readonly busyCpu: boolean; readonly motion?: MotionOptions; readonly responsiveness: boolean; readonly embeds: boolean; readonly behaviours?: boolean; readonly media?: boolean; readonly touch?: boolean; readonly shortcuts?: boolean; readonly longPress?: boolean; readonly feel?: boolean; readonly reentry?: boolean; readonly layerDrag?: boolean; /** The behaviour stages again in these engines; `notRun` says why none can run on this route. */ readonly engines?: { readonly names: readonly Engine[]; readonly notRun?: string }; /** This run is that engine's own pass (`check --engine-pass`): each route's behaviour stages in it alone, nothing of Chromium's. */ readonly enginePass?: Engine; /** The plan's routes: a page the original serves that it does not list is red. */ readonly inventory?: InventoryRoutes; /** The old side's loads and journeys come from this original's dataset: timing is judged from fresh paired rounds alone. */ readonly original?: { readonly originalId: string; readonly conditionsId: string } };
 	/** Live: names the part of the check running, for the report's step times and a stopped route's message. */
 	readonly span?: <T>(part: string, work: () => Promise<T>) => Promise<T>;
 	/** The result as far as the check has got: what a route stopped at its deadline still reports. */
@@ -284,7 +287,9 @@ export async function routeCheck(o: Observe, ctx: RouteContext): Promise<RouteRe
 	// The page captures already list each side's embeds: a route with none on either side has nothing for the embed step.
 	const embedded = [...olds, next].some((capture) => Object.values(capture.pages).some((page) => page.liveEmbeds?.length));
 	const checked = ctx.stages.embeds && embedded ? await span(ctx, 'embeds', () => embedsCheck(o, timed)) : timed;
-	const located = await locateCheck(o, await unlistedCheck(o, ctx, olds, await behavioursCheck(o, ctx, await mediaCheck(o, ctx, olds, checked, viewports))));
+	// Last of all: it is timed, and where writes are sent its presses on Save change what the pages show.
+	const felt = await feelCheck(o, ctx, await behavioursCheck(o, ctx, await mediaCheck(o, ctx, olds, checked, viewports)));
+	const located = await locateCheck(o, await unlistedCheck(o, ctx, olds, felt));
 	return oldA.http.status < 400 && (next.http.status === 404 || next.http.status === 410) ? { ...located, notPorted: true } : located;
 }
 
@@ -571,6 +576,25 @@ async function shortcutsCheck(o: Observe, ctx: RouteContext, result: RouteResult
 	if (!ctx.stages.shortcuts) return result;
 	const { failures, shortcuts } = judgeShortcuts(ctx.route, await span(ctx, 'shortcuts', () => o('shortcuts', {})));
 	return { ...(failures.length ? withFailures(result, [...result.failures, ...failures.map((f) => ({ ...f, viewport: ctx.viewports[0]!.name }))]) : result), shortcuts };
+}
+
+/** Each control used on both sides at once: one that answers later, waits for the network, flashes, jumps or loses its animation where the original does not is red. */
+async function feelCheck(o: Observe, ctx: RouteContext, result: RouteResult): Promise<RouteResult> {
+	if (!ctx.stages.feel) return result;
+	const rows = await span(ctx, 'feel', () => o('feel', {}));
+	const { failures, feel } = judgeFeel(ctx.route, rows);
+	const strips = rows.flatMap((row) => row.scenarios.flatMap((s) => (s.frames ?? []).map((f) => ({ label: `${s.steps[f.step]!.repeat ?? s.steps.slice(0, f.step + 1).map((x) => x.label).join(', then ')} at ${row.viewport}`, title: 'feels worse', note: `ms after the press, with ${f.delay} ms added to each request`, offsets: f.offsets, old: f.old, new: f.new }))));
+	return withFailures(result, [...result.failures, ...failures], { feel, ...(strips.length ? { filmstrips: [...(result.filmstrips ?? []), ...strips] } : {}) });
+}
+
+/** `--only feel`: how the route's presses feel, and nothing else. */
+export function feelOnly(o: Observe, ctx: RouteContext): Promise<RouteResult> {
+	const { route } = ctx;
+	const only = { ...ctx, stages: { ...ctx.stages, feel: true } };
+	return feelCheck(o, only, { ...partialResult(route, [], ['feel']), ok: true }).then((r) => ({ ...partialResult(route, r.failures, ['feel']), ok: r.ok, ...(r.feel ? { feel: r.feel } : {}), ...(r.filmstrips ? { filmstrips: r.filmstrips } : {}) })).catch((error: Error) => {
+		if (error instanceof Unobserved) throw error;
+		return partialResult(route, [{ route, dimension: 'feel', check: 'how the page feels', expected: 'the feel stage runs', actual: error.message.split('\n')[0]!, hint: 'The page could not be opened on one side.' }], []);
+	});
 }
 
 /** A finger held on each element the original opens something on with a right click: one the original answers held and the port does not is red. */

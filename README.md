@@ -73,6 +73,7 @@ markless-migrate switch /pricing                                            # on
 | `css`, `assets` | The styles on each visible element, and the exact images and font files |
 | `seo`, `i18n`, `data` | Meta tags for search engines; language, text direction and date formats; feeds and sitemaps |
 | `a11y` | Accessibility checks, focus order, and using menus, dialogs and tabs with the keyboard |
+| `feel` | How fast and how smoothly each press is answered beside the original: late or missing fades, flashes, jumps, waits |
 | `behaviour` | Using each control on the old page and doing the same on the new one: what appears, what's saved, what's requested |
 | `network` | Every request the page makes |
 | `weight`, `load` | How much JavaScript runs when the page loads, and how fast it loads |
