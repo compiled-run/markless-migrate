@@ -498,13 +498,15 @@ it is shown appear the next time it opens. A flat list of text and attributes, i
 render in the browser, updates while shown.
 
 Each page links a cut copy of the old stylesheets: a rule stays when every class and id one of its selectors needs is
-a word the page can hold. Those words come from the page's markup and code (its module, the Document, `lib/`), and
-from what the old page showed beyond that first screen, as convert recorded it: the documents captured at the other
+a word the page can hold. Those words come from the page's markup and code (its module, the Document, and every module
+those import), and from what the old page showed beyond that first screen, as convert recorded it: the documents captured at the other
 viewport and under reduced motion (a phone layout's `--mobile` class), what each control revealed, each state of its
 toggles and switches, and every class and id the document held after a control was used that it did not hold
 before (a theme class a menu item puts on the root, the panel a tool button shows elsewhere on the page). So a port
 never has to name a class in its code to keep its rules. A rule whose classes neither the page nor any of those
-captures shows is still cut. A class only the old app's code can apply, in a state no capture reaches (a context
+captures shows is still cut. A module loaded behind a test of the address (`if (isPreview(location.pathname)) import(…)`, the
+test one pattern in the condition or in a function of its own) counts only for the pages whose address passes; a test
+convert cannot read counts for every page, and so does a file in `lib/` that no page imports. A class only the old app's code can apply, in a state no capture reaches (a context
 menu on right-click, a theme no capture switched to), is not among those words, and its rules are cut too. The log
 line and `stylesheetBytes` in `.migrate/convert/report.json` say how many bytes stayed for each reason: `markup`,
 then `viewports` and `uses` for what each added beyond it.

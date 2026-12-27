@@ -3382,7 +3382,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			return [p.htmlAttrs.class, p.bodyAttrs.class, ...markup.flatMap((root) => [...walk(root)].map((el) => attr(el, 'class')))].flatMap((c) => (c ? [c.split(/\s+/).filter(Boolean)] : []));
 		};
 		// Asked route by route in page order: one page module's facts are held at a time.
-		const codeOf = codeClasses(app);
+		const codeOf = codeClasses(app, used.everywhere);
 		const pageOfRoute = new Map([...pagesOf].flatMap(([page, routes]) => routes.map((r) => [r, page] as const)));
 		let current: { page: string; oracle: Promise<Together> } | undefined;
 		const together = (route: string) => {
@@ -3391,7 +3391,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 				const routes = pagesOf.get(page)!;
 				// A class the old page showed only after a use may be on any element.
 				const reached = classTokens(routes.flatMap((r) => reachedOf(r).flatMap(([, texts]) => texts)));
-				current = { page, oracle: codeOf([page, 'document.tsui']).then((code) => togetherIn([...routes.flatMap((r) => (prepared.has(r) ? elementClasses(prepared.get(r)!) : [])), ...code.elements], { has: (t) => code.floating.has(t) || reached.has(t) })) };
+				current = { page, oracle: codeOf([page, 'document.tsui'], routes.includes(NOT_FOUND) ? undefined : routes).then((code) => togetherIn([...routes.flatMap((r) => (prepared.has(r) ? elementClasses(prepared.get(r)!) : [])), ...code.elements], { has: (t) => code.floating.has(t) || reached.has(t) })) };
 			}
 			return current.oracle;
 		};
