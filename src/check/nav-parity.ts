@@ -519,6 +519,17 @@ async function findToggle(browser: Browser, env: SideEnv, viewport: Viewport, ro
 // Markless's router asks for the next page at a router-owned path (0.6) or with this header (0.5).
 const routerFetch = (url: URL, headers: Record<string, string>) => /^\/_markless\/(fragment|values)\//.test(url.pathname) || 'x-markless-fragment' in headers;
 
+/** Runs in the page: adds a link to `target` over it and returns its place among the page's links. A page that changes in place keeps what stands beside its content, so the link goes by itself in the frame that has the new address. */
+function addOwnLink(target: string): number {
+	const link = Object.assign(document.createElement('a'), { href: target, textContent: 'markless-migrate navigation check' });
+	link.setAttribute('style', 'position:fixed;left:0;top:0;z-index:2147483647;background:#fff;padding:4px');
+	document.body.append(link);
+	const from = location.href;
+	const look = () => (location.href === from ? requestAnimationFrame(look) : link.remove());
+	requestAnimationFrame(look);
+	return document.querySelectorAll('a[href]').length - 1;
+}
+
 /** Clicks a link to `to` on the page (one the visitor can see, else one the checker adds) and reports whether the document stayed, and whether the page's own code (not the router) fetched and swapped it. It ends on `to` or where a fresh load of `to` ends (a login guard's redirect). */
 async function follow(tab: Tab, to: string, origin: string, landing: string, painted = false): Promise<{ inPlace: boolean; injected: boolean; byPage: boolean; frames?: ThemeRecording; shots: SwapShot[] }> {
 	const target = new URL(to, origin).href;
@@ -526,7 +537,7 @@ async function follow(tab: Tab, to: string, origin: string, landing: string, pai
 	const lands = new URL(landing, origin).href;
 	const ends = samePage(lands, page.url()) ? [target] : [target, lands];
 	await page.evaluate(() => ((window as unknown as { __mmNavToken?: number }).__mmNavToken = 1));
-	const found = await page.evaluate((target) => {
+	const shown = await page.evaluate((target) => {
 		const t = new URL(target);
 		const other = t.pathname.endsWith('/') ? `${t.origin}${t.pathname.slice(0, -1)}${t.search}` : `${t.origin}${t.pathname}/${t.search}`;
 		const same = (a: HTMLAnchorElement) => {
@@ -540,13 +551,10 @@ async function follow(tab: Tab, to: string, origin: string, landing: string, pai
 			const r = a.getBoundingClientRect();
 			return r.width > 0 && r.height > 0 && getComputedStyle(a).visibility !== 'hidden';
 		});
-		if (at >= 0) return at;
-		const link = Object.assign(document.createElement('a'), { href: target, textContent: 'markless-migrate navigation check' });
-		link.setAttribute('style', 'position:fixed;left:0;top:0;z-index:2147483647;background:#fff;padding:4px');
-		document.body.append(link);
-		return document.querySelectorAll('a[href]').length - 1;
+		return at;
 	}, target);
-	const injected = await page.evaluate((i) => document.querySelectorAll('a[href]')[i]?.textContent === 'markless-migrate navigation check', found);
+	const injected = shown < 0;
+	const found = injected ? await page.evaluate(addOwnLink, target) : shown;
 	const before = tab.documents;
 	let byPage = false;
 	const watch = (r: import('playwright').Request) => {
@@ -564,7 +572,7 @@ async function follow(tab: Tab, to: string, origin: string, landing: string, pai
 	try {
 		// A link the page covers (a dialog open at load over the header) is the journeys' finding on both sides; the navigation is followed through the checker's own link.
 		const covered = await page.locator('a[href]').nth(found).click({ timeout: 3000, trial: true }).then(() => false, (error: Error) => /intercepts pointer events/.test(error.message));
-		const link = covered && !injected ? await page.evaluate((target) => { const a = Object.assign(document.createElement('a'), { href: target, textContent: 'markless-migrate navigation check' }); a.setAttribute('style', 'position:fixed;left:0;top:0;z-index:2147483647;background:#fff;padding:4px'); document.body.append(a); return document.querySelectorAll('a[href]').length - 1; }, target) : found;
+		const link = covered && !injected ? await page.evaluate(addOwnLink, target) : found;
 		await page.locator('a[href]').nth(link).click({ timeout: STEP_MS });
 		await page.waitForURL((u) => ends.some((end) => samePage(u.href, end)), { timeout: STEP_MS, waitUntil: 'commit' });
 		await settled(tab);
