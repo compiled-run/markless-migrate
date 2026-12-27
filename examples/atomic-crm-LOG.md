@@ -1183,7 +1183,7 @@ Page changes, the build before and this one in turn, nine runs each, 20:59 to 21
 | Administrator, member | What | |
 | --- | --- | --- |
 | 4, 4 | "Sector": the keyboard's stops around an open list (Floating UI's guards) were not there | **mended** (`nameFor` in `lib/popups.ts`), and wider than the check saw: every menu and picker of the original has them, six each with those at its trigger, and none of the port's but the currency's had all. In a picker left open by Shift+Tab, Tab now leads back into it and Shift+Tab closes it, as in the original |
-| 0, 1 | "Clear the list", closed by Escape: part of the page was gone for 113 ms, in 5 of 5 runs, the original's in none | **mended, and a fault of nearly every popup**: the page stayed locked and hidden from a screen reader until what closed had faded (about 100 ms), because the observer did not count a popup that stands at the end of the body as closed before it was taken out |
+| 0, 1 | "Clear the list", closed by Escape: part of the page was gone for 113 ms, in 5 of 5 runs, the original's in none | **mended, and a fault of nearly every popup**: the page stayed locked and hidden from a screen reader until what closed had faded (about 100 ms), because the observer did not count a popup that stands at the end of the body as closed before it was taken out. The finding itself had another cause and came again: see the next check |
 | 4, 4 | the way from `/sign-up`: a link "markless-migrate navigation check" in the corner of the page | the checker's own, problem 28: mended |
 | 7, 7 | an account manager chosen: the original asks for the user's record, and the header's Refresh sign turns for about 25 ms | the port has the record and asks for nothing: with the Refresh sign in "Accepted differences" |
 | 1, 1 | "Cancel" after coming from `/companies`: the original keeps `RaStoreCRM.companies.list.scrollPosition` in the browser's storage | proposed for "Accepted differences" |
@@ -1199,6 +1199,45 @@ Page changes, the build before and this one in turn, nine runs each, 20:59 to 21
 Tools on this build, without a failure: `forms` 47, `popup-keys` 40, `dialog-keys` 24, `popup-places` 46, `list-options` 30, `list-presses` 30, `presses` 26, `choices` 17, `settings-form` 13, `my-profile` 12, `open-while` 10, `signed-out` 7, `reopen` 6, `quiet` 6. The specs, the scenarios and Postgres are for the next round.
 
 Page changes, the build before and this one in turn, nine runs each, 05:04 to 05:13, load average 17 falling to 3: after a pause 44 to 49 ms before, 43 to 49 now (the middle one 45 and 44); at once 44 to 49 and 43 to 48 ms (46 and 47).
+
+### Found by the check of `/contacts/create` and `/companies/52` (2026-12-27, 05:14 to 06:52, SQLite, build of daadd43b, against the copy without the storage key)
+
+98 minutes for the two, both roles. Signed out 3 each.
+
+| Page | Administrator, member |
+| --- | --- |
+| `/contacts/create` | 179, 177 |
+| `/companies/52` | 43, 43 |
+
+**`/contacts/create`: what the form did not do.** Mended, and compared in `deploy/atomic-crm/tools/form-checks.mjs` (17 forms, 93 steps, both sides after each; 16 the same, the phone's "New Contact" waits for M59):
+
+| What the original does | The port did |
+| --- | --- |
+| "Account manager" is required: without one the form is not sent | sent it. A new contact got the signed-in user, one there is lost its manager |
+| an email address and a LinkedIn address are checked, with a message under the field | saved whatever was typed. A company's links were not checked either |
+| once sent, each field is checked again with every change of it | a message stayed until the next press of Save (also in a company's form and in one's own profile) |
+| the picture shows the letters of the names as they are typed | nothing |
+| an address typed or pasted before there is a name gives both names | nothing |
+| the arrow keys go through the pronouns; a press on their words, or on "Has newsletter", gives the focus to the control | the arrows did nothing, the focus stayed where it was |
+| a name of blanks only counts as a name | refused it |
+| a type cleared is saved as none; the first change of an untouched form, if it is this, is taken back by the form library | saved as "Work"; cleared at once |
+
+**Other faults of both pages, all the port's:**
+
+| Findings, each role | What | |
+| --- | --- | --- |
+| 52 | on a phone `/contacts/create` and `/contacts/17` led to `/contacts`; the original shows the list under the address asked for, and the form again once the window is wide. So every look at a wider window compared the list with the form | mended (`middleware/request.ts`), as for `/tasks/...` |
+| 62 | "Company" was named by its content ("Search"), and every list after it counted from another number | mended: the label's id, as in the original |
+| about 10, `/companies/52` | **"Change" at a company's logo put its first letter in the logo's place**, until the page was loaded again | mended in the port (`components/image-editor.tsui` reads its own state, as it has to after a change anyway); the value lost is Markless's, M58 |
+| 5 or 6 a page | a select's button took the colour of being pointed at while the pointer was on its label | mended: the label no longer names the button as its control (the original's does not either), so a press on the label does nothing now, as there |
+| 3 | a second "Add" after a row was taken out did not give the new row the focus | mended (`lib/rows.ts`): the row was there before it was looked for |
+| 4, among the 62 | the picker's field did not name the option the keys went to (`aria-activedescendant`), and its first option was selected a moment after it was drawn | mended (`lib/command-keys.ts`, `lib/render.ts`) |
+| 3 | "Clear the list", closed by Escape: "part of the page gone" for 127 ms; the ring of "Cancel" as a dialog fades | mended: **every popup but a select keeps the focus until it is gone** in the original (100 to 120 ms), and gave it back at once in the port, which showed the tip of the button under the dialog. One row fewer in "Accepted differences" |
+| 1 | the first press on a pronoun "answered after 246 ms" (16) | the page's next change was the header's Refresh sign, which turned for the companies read ahead; it no longer turns for what is only read ahead. To be measured by the next check |
+
+Tools on this build, each on a fresh database (after `forms`, which writes, the others compare other data): `forms` 47, `dialog-keys`, `popup-keys` 40, `popup-places` 46, `list-options`, `list-presses` 30, `presses`, `choices`, `settings-form`, `my-profile`, `open-while`, `signed-out`, `reopen`, `quiet`, `widths`: nothing apart. Page changes before and after, nine runs each in turn (08:29 to 08:37, load 6 to 19): after a pause 45 and 45 ms, at once 46 and 47. The specs, the scenarios and Postgres are for the next round.
+
+**Left, or proposed before:** the requests to Supabase, `config.js`, the browser's storage, Logout, the Refresh sign (also for a user chosen in a form); an edit is written at Save, not when its message goes (iteration 5), so the check, which holds back every write, sees `/companies/52` stay where it is; "Change" pressed before the page's first idle moment; a link in the bar of a slowed phone.
 
 ### Where the next page of `/companies` spends its time (2026-12-25: first by reading, then measured)
 
@@ -1438,7 +1477,6 @@ With the owner since 2026-12-25, no answer yet: the browser storage key `selecte
 | `behaviour`: `/profile`, Save with an empty row among the secondary addresses | sends the empty address along | leaves it out | An empty address is none. |
 | `motion`: `/profile`, the picture's dialog after "Update Image" | the picture shown anew at 102 px as the dialog fades, the dialog 26 px less high | both as they were | It is seen for 130 ms, half faded. |
 | `responsiveness`: "Change" at a picture, pressed before the page has been idle once | no code fetched | the cropper's code, 41.5 kB | As with Refresh: it is fetched in the first idle time. |
-| `motion`: a dialog's Close, pressed by Enter or Space | its ring begins to show while the dialog fades: the focus stays inside until it is gone | no ring: the focus goes back to what opened the dialog at once | A key pressed within those 100 ms reaches the page again; in the original it goes to a dialog that is closing. |
 | `motion`: the header's Refresh sign | does not turn in the check, whose copy answers in no time | turns while the page is on its way | Both turn it while they wait. |
 | `behaviour`: `/contacts`, "Tag" for ticked contacts | the dialog asks for the tags as it opens; "Create new tag" is off until they are there, and the header's sign turns | the tags are in the dialog as it opens | The port has them with the page. |
 | `motion`: `/contacts`, the tags of a contact that a filter brings in | drawn first in the order the browser's cache has them, sorted as the answer comes, so that two tags change places and their colours fade across | in their right order from the start | What the original shows for 40 to 80 ms is its cache, not its data. |
@@ -1538,6 +1576,9 @@ Markless 0.25.0. Each one names the build or runtime message and what the port d
 | M54 | None. A list inside an `@if` that opens with the write that brings its first row. What the row shows is remembered from a copy of its item until the code for rows is loaded, and `rows.indexOf(row)` finds no copy: the row is remembered as standing nowhere. An attribute like `data-front={rows.indexOf(row) === 0 ? 'yes' : 'no'}` then keeps its first value when another row comes before it. | the messages: with two on screen both said to be in front | none. Still on `main` (25 December). **Fix written**: `fix/first-row-by-place`, `0fe522269`; #2037 |
 | M55 | None. A page changes in place for a new search only where its address stays out of its components: with `<DealsPage search={url.search} />` each search loads the whole page. | the board | `const search = computed(() => url.search)` in the page, and `search={search}`. By design, not a defect; written down because nothing says it |
 | M56 | None. Two instances of one component in the row of another list, each with a `computed` list whose own rows hold a component: after a change the second list's rows are drawn with the first one's props (`trees.0` becomes `fruit.0`, what its `@if`s ask for goes). In 0.28.0 and on `main` (0a4a3a42) | the settings' lists inside a `@for` over a counter | The owner of the list is looked for by the start of its host id, which in a row carries the row's key. Fixed on `fix/repeated-component-props-in-row` in compiled-run/markless, pull request #2159; test `packages/vitest-browser/browser/two-lists-in-row.test.ts`. The port's form is not in a `@for`: it fills its fields again |
+| M57 | None. A const of a component worked out from state and a constant of the file (`const errors = wrong ?? NONE`): attributes of the component's own elements follow it, an `@if` over it and what it gives to other components do not. In 0.28.0 and on `main` (d6a4543a) | the messages of a form | the state itself, `let errors = state({})`. Another session has a change for consts of a body in hand (`fix/body-const-follows-state`, not pushed) |
+| M58 | None. `<Avatar src={src \|\| null}>` in an `@else` inside an `@else`, `src` a prop made of page data: as another state of the component changed ("Change" opens its dialog), the attribute was gone | a company's logo at "Change" | the component's own state for the picture, which it had for a changed one. Not yet seen outside the port: two small pages with the same shape keep the value |
+| M59 | `Uncaught TypeError` from the row's own function. A list the browser draws (in a form an `@if` opens) whose rows hold a component and an `@if` that calls a function with a prop of the list (`@if (saidAt(wrong, row.value))`): when the prop changes the row is drawn again with that prop `undefined`, so the message never comes. In 0.28.0 the row's attributes do not follow either; on `main` (d6a4543a) they do | the email field of the phone's "New Contact" | none, not worked around: a wrong address there is refused without its words. Fix to come on a branch of its own |
 | M21 | No message. In the browser the attribute bindings (`hidden`, `aria-expanded`, `placeholder`) of every component passed as `children` to `Layout` stop updating (handlers and behaviours still run): the deal dialog's company popup never opened, so `createContactFromDeal` failed | `Layout`'s header holds `GlobalSearch`, whose `@if (icon)` arms (condition: a prop) hold `<SearchIcon>`, whose `class` is `cls ? '...' + cls : '...'` | A Markless defect, not worked around: minimal repro in `~/.mm-pg/atomic-crm/markless-repro-children-bindings/` (a layout whose header holds such an `@if`; `<Toggle>` passed as children never shows its panel); fixed on branch `fix/arm-child-class-children-bindings` (891570a4e, pushed, no PR) in compiled-run/markless: in `packages/web/src/resume-branches.ts` a branch decided at render (here by an absent prop) kept its arm-component list without an owner, so its gate matched the layout children's paths (`c0:…`) and blocked their attribute writes; test `packages/vitest-browser/browser/arm-child-class-children.test.ts`. Desktop `createContactFromDeal`, `globalSearch` and `onboarding` are red until then (all three pass with that `@if` taken out; 2026-12-21). Since the header's title moved into its own component (`components/brand.tsrx`, for the configuration), `globalSearch` passes: which children lose their updates depends on the components' numbering, so that is chance, not a fix; `createContactFromDeal` and `onboarding` stay red. It also keeps other popups in pages' content shut on the released build: the deals board's "Add filter" menu does not open (with the fix applied for one run it opens, and the Company and Categories filters narrow the board and keep `displayedFilters` in the address, 2026-12-21). |
 
 ## Open question (2026-12-21)

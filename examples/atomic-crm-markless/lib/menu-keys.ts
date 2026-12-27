@@ -1,4 +1,4 @@
-// Base UI's keyboard for menus and selects, for every one on the page (behaviour on the layouts' root). A trigger
+// Base UI's keyboard for menus, selects, ticks and radio groups, for every one on the page (behaviour on the layouts' root). A trigger
 // pressed with Enter, Space or ArrowDown opens with its first item focused (a select: its chosen one), ArrowUp with the
 // last; inside, the arrows go round (in a select they end), Home and End jump, letters find an item, Enter and Space choose it. Opening
 // and closing stay with each menu's own handlers, the focus going back to the trigger with lib/popups.ts.
@@ -53,6 +53,19 @@ export const menuKeys = (_el: HTMLElement) => {
 			// Base UI's: the space bar toggles, Enter does nothing (a form is not submitted from it).
 			event.preventDefault();
 			if (event.key === ' ') box.click();
+			return;
+		}
+		const radio = target.closest<HTMLElement>('[role="radio"]');
+		if (radio && !radio.matches('input, button') && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+			// Base UI's radio group: an arrow goes to the next one, round, and takes it.
+			const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+			if (step === undefined && event.key !== ' ' && event.key !== 'Enter') return;
+			event.preventDefault();
+			const radios = [...radio.closest('[role="radiogroup"]')!.querySelectorAll<HTMLElement>('[role="radio"]')];
+			const to = step === undefined ? radio : radios[(radios.indexOf(radio) + step + radios.length) % radios.length]!;
+			if (event.key === 'Enter') return;
+			to.focus();
+			to.click();
 			return;
 		}
 		const popup = target.closest<HTMLElement>(POPUP);

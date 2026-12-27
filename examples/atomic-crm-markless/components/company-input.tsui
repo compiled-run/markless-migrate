@@ -9,6 +9,7 @@ import { placePopup } from '../lib/behaviors.ts';
 import { drawCompanies, type Option } from '../lib/company-render.ts';
 import { create, getList } from '../lib/data.ts';
 import { firstAhead, firstRows } from '../lib/first-rows.ts';
+import { notify } from '../lib/notify.ts';
 import { button, command, formLabel } from '../lib/ui.ts';
 
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
@@ -51,8 +52,12 @@ export function CompanyInput({ id, name, text, initialId, initialName, required,
 		}
 	};
 	const createNew = async () => {
-		const company = await create('companies', { name: query });
-		choose({ id: company.id, name: company.name });
+		try {
+			const company = await create('companies', { name: query });
+			choose({ id: company.id, name: company.name });
+		} catch {
+			notify('resources.companies.autocomplete.create_error', { type: 'error' });
+		}
 	};
 
 	<div data-slot="form-item" class="grid gap-2" role="group" data-company-input={id} data-first={`companies:${perPage ?? 25}`} attach={firstAhead} onCompanyset={(event: Event) => {
@@ -60,9 +65,9 @@ export function CompanyInput({ id, name, text, initialId, initialName, required,
 		value = d ? d.id : null;
 		label = d ? d.name : '';
 	}}>
-		<label data-slot="form-label" class={formLabel()} data-error={invalid ? 'true' : 'false'} for={`${id}-trigger`}><span>{text}@if (required) { <span aria-hidden="true">{'\u2009*'}</span> }</span></label>
+		<label data-slot="form-label" class={formLabel()} data-error={invalid ? 'true' : 'false'} id={`${id}-label`} for={`${id}-trigger`}><span>{text}@if (required) { <span aria-hidden="true">{'\u2009*'}</span> }</span></label>
 		<div class="relative">
-			<button type="button" tabindex="0" data-slot="form-control" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} data-base-ui-click-trigger="" aria-haspopup="dialog" aria-invalid={invalid ? 'true' : 'false'} class={button('outline', 'default', TRIGGER)} onClick={() => {
+			<button type="button" tabindex="0" data-slot="form-control" id={`${id}-trigger`} role="combobox" aria-labelledby={`${id}-label`} aria-expanded={open ? 'true' : 'false'} data-base-ui-click-trigger="" aria-haspopup="dialog" aria-invalid={invalid ? 'true' : 'false'} class={button('outline', 'default', TRIGGER)} onClick={() => {
 				open = !open;
 				if (open) {
 					void search('');

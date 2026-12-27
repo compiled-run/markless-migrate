@@ -2,30 +2,16 @@
 // (acrm/companies/CompanyInputs.tsx: name required, website and context links URLs, LinkedIn URL from linkedin.com;
 // CompanyCreate.tsx and CompanyEdit.tsx put https:// before a website without a scheme).
 import type { Row } from './data.ts';
-import { field, rowsOf } from './forms.ts';
+import { field, linkedinError, rowChecks, rowsOf, urlError, wrongOf, type Wrong } from './forms.ts';
 
-const URL_PATTERN = /^(http:\/\/www\.|https:\/\/www\.|http:\/\/|https:\/\/)?[a-z0-9]+([-.]{1}[a-z0-9]+)*\.[a-z]{2,63}(:[0-9]{1,5})?(\/.*)?$/i;
-const isUrl = (url: string) => !url || URL_PATTERN.test(url);
-const LINKEDIN = /^http(?:s)?:\/\/(?:www\.)?linkedin.com\//;
-/** misc/isLinkedInUrl.ts: '' when fine, else the message. */
-const linkedinError = (url: string): string => {
-	if (!url) return '';
-	try {
-		return LINKEDIN.test(new URL(url).href) ? '' : 'URL must be from linkedin.com';
-	} catch {
-		return 'Must be a valid URL';
-	}
-};
-
-/** The errors to show, by field name ('' when none). */
-export function companyErrors(form: HTMLFormElement): Record<string, string> {
-	const errors: Record<string, string> = {};
-	if (!field(form, 'name').trim()) errors.name = 'Required';
-	if (!isUrl(field(form, 'website'))) errors.website = 'Must be a valid URL';
-	const linkedin = linkedinError(field(form, 'linkedin_url'));
-	if (linkedin) errors.linkedin_url = linkedin;
-	return errors;
-}
+/** What is wrong in the form, by field name. */
+export const companyErrors = (form: HTMLFormElement): Wrong =>
+	wrongOf([
+		['name', field(form, 'name') ? '' : 'Required'],
+		['website', urlError(field(form, 'website'))],
+		['linkedin_url', linkedinError(field(form, 'linkedin_url'))],
+		...rowChecks(form, 'context_links', '', urlError),
+	]);
 
 export function companyFromForm(form: HTMLFormElement): Row {
 	const text = (name: string) => field(form, name) || null;

@@ -15,6 +15,6 @@ const item = (attribute: string, on: boolean, text: string) => `<div role="optio
 export const drawCompanies = drawHtml((view: { options: Option[]; chosen: number | null; hint?: boolean; asked?: boolean }, create: string) => {
 	// Nothing is said of a list that is still on its way.
 	if (view?.asked) return '';
-	const rows = (view?.options ?? []).map((o) => item(`data-id="${o.id}"`, o.id === view.chosen, o.name)).join('') + (create ? item('data-create=""', false, `Create ${create}`) : view?.hint ? item('aria-disabled="true" data-disabled="true"', false, 'Start typing to create a new company') : '');
+	const rows = (view?.options ?? []).map((o) => item(`id="company-option-${o.id}" data-id="${o.id}"`, o.id === view.chosen, o.name)).join('') + (create ? item('data-create=""', false, `Create ${create}`) : view?.hint ? item('aria-disabled="true" data-disabled="true"', false, 'Start typing to create a new company') : '');
 	return rows ? `<div data-slot="command-group" class="${command.group}" cmdk-group="" role="presentation"><div cmdk-group-items="" role="group">${rows}</div></div>` : '<div data-slot="command-empty" class="py-6 text-center text-sm" role="presentation">No matching item found.</div>';
 });

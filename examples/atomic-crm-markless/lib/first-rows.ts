@@ -14,7 +14,7 @@ export function firstRows(resource: Resource, perPage = 25): Promise<ListResult>
 	const key = `${resource}:${perPage}`;
 	const has = kept.get(key);
 	if (has && Date.now() - has.at < KEPT) return has.rows;
-	const rows = getList(resource, { sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage } });
+	const rows = getList(resource, { sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage }, quiet: true });
 	kept.set(key, { at: Date.now(), rows });
 	// Said by the picker, when it asks again.
 	rows.catch(() => kept.delete(key));

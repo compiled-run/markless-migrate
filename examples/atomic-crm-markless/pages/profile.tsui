@@ -13,8 +13,8 @@ import { Layout } from '../components/layout.tsui';
 import { TextList } from '../components/text-list.tsui';
 import { salesUpdate, updatePassword } from '../lib/data.ts';
 import { roleOf, saveMyPicture } from '../lib/my-picture.ts';
-import { field, rowsOf } from '../lib/forms.ts';
-import { markEmails, notifySalesError } from '../lib/my-profile.ts';
+import { checkedAgain, field, rowsOf, type Wrong } from '../lib/forms.ts';
+import { notifySalesError, profileErrors } from '../lib/my-profile.ts';
 import { notify, notifyInvalid } from '../lib/notify.ts';
 import { button, card, cardContent, formLabel, input } from '../lib/ui.ts';
 import { profile } from '../server/pages.ts';
@@ -27,9 +27,14 @@ export default function Profile({ url }: PageProps) @{
 	let editing = state(false);
 	/** Save waits for something that differs from what is stored (react-hook-form's isDirty): not after a change taken back. */
 	let dirty = state(false);
+	/** What is wrong, once the form has been sent. */
+	let errors = state<Wrong>({});
+	let sent = state(false);
 	const edit = () => {
 		editing = !editing;
 		dirty = false;
+		errors = {};
+		sent = false;
 	};
 	const differs = (form: HTMLFormElement, emails: string[]) =>
 		['first_name', 'last_name', 'email'].some((name) => field(form, name) !== (page.sale[name] ?? '')) || emails.join('\n') !== page.emails.join('\n') || emails.length !== page.emails.length;
@@ -37,7 +42,10 @@ export default function Profile({ url }: PageProps) @{
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
-		if (!markEmails(form)) return void notifyInvalid();
+		const wrong = profileErrors(form);
+		errors = wrong;
+		sent = true;
+		if (Object.keys(wrong).length) return void notifyInvalid();
 		const secondary = rowsOf(form, 'secondary_emails').map((row) => row.text!.trim()).filter(Boolean);
 		try {
 			await salesUpdate(page.me.id, { ...roleOf(page.sale), first_name: field(form, 'first_name'), last_name: field(form, 'last_name'), email: field(form, 'email'), secondary_emails: secondary });
@@ -60,9 +68,9 @@ export default function Profile({ url }: PageProps) @{
 		<Layout path={url.pathname} me={page.me}>
 			<div class="max-w-lg mx-auto mt-8">
 				<form onSubmit={save} onInput={(event: InputEvent) => {
-					const { form } = event.target as HTMLInputElement;
+					const { form, name } = event.target as HTMLInputElement;
 					dirty = differs(form!, rowsOf(form!, 'secondary_emails').map((row) => row.text!));
-					markEmails(form!, true);
+					if (sent) errors = checkedAgain(errors, name, profileErrors(form!));
 				}} onPicturechange={(event: Event) => saveMyPicture(event, page.sale)}>
 					<div class="space-y-4">
 						<div data-slot="card" data-size="default" class={card()}>
@@ -90,7 +98,7 @@ export default function Profile({ url }: PageProps) @{
 												<label data-slot="form-label" class={formLabel()} data-error="false" for="profile-email"><span>Email</span></label>
 												<input id="profile-email" data-slot="form-control" aria-invalid="false" class={input()} name="email" value={page.sale.email ?? ''} />
 											</div>
-											<TextList id="profile-emails" name="secondary_emails" label="Secondary emails" placeholder="Email" items={page.emails} wrong="Must be a valid email" edited={listEdited} />
+											<TextList id="profile-emails" name="secondary_emails" label="Secondary emails" placeholder="Email" items={page.emails} wrong={errors} edited={listEdited} />
 										</>
 									} @else {
 										<>

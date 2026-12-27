@@ -7,7 +7,9 @@ import { ImageEditor } from '../image-editor.tsui';
 import { SelectField } from '../select-field.tsui';
 import { TextList } from '../text-list.tsui';
 import { SIZES, type Labeled } from '../../lib/config.ts';
+import { companyErrors } from '../../lib/company-form.ts';
 import type { Row } from '../../lib/data.ts';
+import { checkedAgain, type Wrong } from '../../lib/forms.ts';
 import { formLabel, input, separator, textarea } from '../../lib/ui.ts';
 
 const SIZE_OPTIONS = SIZES.map((s) => ({ value: String(s.value), label: s.label }));
@@ -21,9 +23,18 @@ function initialOf(company: Row): string {
 
 export function CompanyInputs({ company, sales, sectors, formId }: { company: Row; sales: { value: string; label: string }[]; sectors: Labeled[]; formId: string }) @{
 	const links = (company.context_links ?? []) as string[];
-	let errors = state<Record<string, string>>({});
+	/** What is wrong, once the form has been sent. */
+	let errors = state<Wrong>({});
+	let sent = state(false);
+	const look = (event: Event) => {
+		const field = event.target as HTMLInputElement;
+		if (sent) errors = checkedAgain(errors, field.name, companyErrors(field.form!));
+	};
 
-	<div class="flex flex-col gap-4 p-1" data-company-inputs={formId} onCompanycheck={(event: Event) => (errors = (event as CustomEvent<Record<string, string>>).detail)}>
+	<div class="flex flex-col gap-4 p-1" data-company-inputs={formId} onCompanycheck={(event: Event) => {
+		errors = (event as CustomEvent<Wrong>).detail;
+		sent = true;
+	}} onInput={look}>
 		<div class="flex gap-4 flex-1 flex-row">
 			<ImageEditor id={`${formId}-logo`} name="logo" src={logoOf(company) ?? ''} round={true} first={initialOf(company)} second="" size="width: 60px; height: 60px;" link="bottom" linkCls="text-xs underline hover:no-underline text-center" background="" />
 			<div data-slot="form-item" class="grid gap-2 w-full h-fit" role="group">
@@ -102,7 +113,7 @@ export function CompanyInputs({ company, sales, sectors, formId }: { company: Ro
 						<label data-slot="form-label" class={formLabel()} data-error="false" for={`${formId}-description`}><span>Description</span></label>
 						<textarea data-slot="form-control" class={textarea()} name="description" id={`${formId}-description`} aria-invalid="false" value={company.description ?? ''}></textarea>
 					</div>
-					<TextList id={`${formId}-links`} name="context_links" label="Context links" placeholder="" items={links} wrong="" edited={() => {}} />
+					<TextList id={`${formId}-links`} name="context_links" label="Context links" placeholder="" items={links} wrong={errors} edited={() => {}} />
 					<SelectField id={`${formId}-sales`} name="sales_id" text="Account manager" required={false} options={sales} initial={company.sales_id != null ? String(company.sales_id) : ''} cls="grid gap-2 w-full min-w-20" clearable={true} />
 				</div>
 			</div>

@@ -20,7 +20,9 @@ const dot = (options: readonly Labeled[], value: string) => {
 	return color ? `background-color: ${hexToRgb(color)};` : '';
 };
 
-export function SelectField({ id, name, text, required, options, initial, cls, clearable, swatch, bare, plain, trigger, size }: { id: string; name: string; text: string; required: boolean; options: Labeled[]; initial: string; cls?: string; clearable?: boolean; swatch?: boolean; bare?: boolean; plain?: boolean; trigger?: string; size?: string }) @{
+/** `given`: the value is the form's default; cleared while the form is `fresh` (nothing in it changed), the form library puts it back.
+ * `invalid`: nothing is chosen where something has to be. */
+export function SelectField({ id, name, text, required, options, initial, cls, clearable, swatch, bare, plain, trigger, size, given, fresh, invalid }: { id: string; name: string; text: string; required: boolean; options: Labeled[]; initial: string; cls?: string; clearable?: boolean; swatch?: boolean; bare?: boolean; plain?: boolean; trigger?: string; size?: string; given?: boolean; fresh?: boolean; invalid?: boolean }) @{
 	// State, not the prop: where the browser draws the popup, a prop made of others is not there (LOG M28).
 	let key = state(id);
 	let value = state(initial);
@@ -30,7 +32,12 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 	// handler does not get its item (LOG M28).
 	// Heard here, not on the button: in a form the browser draws, a handler inside its `@if` is not found (LOG M36).
 	const clear = (event: MouseEvent) => {
-		if ((event.target as Element).closest('[data-clear]')) value = '';
+		const cross = (event.target as Element).closest('[data-clear]');
+		if (!cross) return;
+		const field = cross.closest('[data-select-field]')!;
+		if (given && fresh) (cross as HTMLElement).blur();
+		else value = '';
+		field.dispatchEvent(new CustomEvent('selectchange', { bubbles: true, detail: value }));
 	};
 	/** A list that lies over its trigger closes as the focus comes back there (Base UI's `alignItemWithTrigger`). */
 	const focused = () => {
@@ -49,7 +56,7 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 
 	<div data-slot="form-item" class={bare ? 'contents' : (cls ?? 'grid gap-2 w-full min-w-20')} role={bare ? undefined : 'group'} data-select-field={id} onSelectset={(event: Event) => (value = String((event as CustomEvent<string>).detail ?? ''))}>
 		@if (text) {
-			<label data-slot="form-label" class={formLabel()} data-error="false" id={`${id}-label`} for={`${id}-trigger`}>
+			<label data-slot="form-label" class={formLabel()} data-error={invalid ? 'true' : 'false'} id={`${id}-label`}>
 				<span>{text}@if (required) { <span aria-hidden="true">{'\u2009*'}</span> }</span>
 			</label>
 		}

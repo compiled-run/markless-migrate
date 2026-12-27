@@ -18,6 +18,8 @@ export interface ListParams {
 	readonly pagination?: { readonly page: number; readonly perPage: number };
 	/** Only these columns; without it a row is read whole. */
 	readonly select?: readonly string[];
+	/** Read ahead of need: the header's Refresh sign does not turn for it. */
+	readonly quiet?: boolean;
 }
 export interface ListResult<T = Row> {
 	readonly data: T[];
@@ -89,9 +91,10 @@ export function listQuery(params: ListParams): string {
 	return q.toString();
 }
 
-async function request(path: string, init: RequestInit & { count?: boolean } = {}): Promise<{ body: any; total?: number }> {
+async function request(path: string, { quiet, ...init }: RequestInit & { count?: boolean; quiet?: boolean } = {}): Promise<{ body: any; total?: number }> {
 	const headers: Record<string, string> = { ...(init.body ? { 'content-type': 'application/json' } : {}), ...(init.count ? { prefer: 'count=exact' } : {}) };
-	const res = await loading(fetch(path, { ...init, headers: { ...headers, ...(init.headers as Record<string, string>) }, credentials: 'same-origin' }));
+	const asked = fetch(path, { ...init, headers: { ...headers, ...(init.headers as Record<string, string>) }, credentials: 'same-origin' });
+	const res = await (quiet ? asked : loading(asked));
 	const text = await res.text();
 	const body = text ? JSON.parse(text) : null;
 	// What was asked for ahead may be from before it (lib/deal-ahead.ts).
@@ -105,7 +108,7 @@ export async function getList<T = Row>(resource: string, params: ListParams = {}
 	const target = READ_AS[resource] ?? resource;
 	const query = listQuery({ ...params, filter: withSearch(resource, params.filter ?? {}) });
 	if (import.meta.env.SSR) return (await import('../server/client.ts')).list(target, query) as Promise<ListResult<T>>;
-	const { body, total } = await request(`/api/rest/${target}?${query}`, { count: true });
+	const { body, total } = await request(`/api/rest/${target}?${query}`, { count: true, quiet: params.quiet });
 	return { data: body, total: total ?? body.length };
 }
 

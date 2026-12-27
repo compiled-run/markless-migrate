@@ -6,6 +6,7 @@ import { CirclePlusIcon } from './icons/circle-plus.tsui';
 import { CircleXIcon } from './icons/circle-x.tsui';
 import { SelectField } from './select-field.tsui';
 import { focusRow } from '../lib/rows.ts';
+import { saidAt, type Wrong } from '../lib/forms.ts';
 import { button, input } from '../lib/ui.ts';
 
 const LABEL = 'flex items-center gap-2 font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50 text-muted-foreground text-sm';
@@ -17,15 +18,17 @@ const TYPES = [
 
 export interface Typed {
 	readonly text: string;
-	readonly type: string;
+	/** None: the form's default. */
+	readonly type: string | null;
 }
 
-const EMPTY: Typed = { text: '', type: 'Work' };
+const EMPTY: Typed = { text: '', type: null };
 /** A row, its fields named by its own key: they stay as they are when another row goes. */
-const named = (name: string, part: string, key: number, item: Typed) => ({ key, ...item, select: `${name}-${key}`, value: `${name}.${key}.${part}`, kind: `${name}.${key}.type` });
+const named = (name: string, part: string, key: number, item: Typed) => ({ key, text: item.text, type: item.type || 'Work', given: !item.type, select: `${name}-${key}`, value: `${name}.${key}.${part}`, kind: `${name}.${key}.type` });
 
-/** `name`: the record's field, `part`: the name of a row's text in it. A new contact starts with one empty row. */
-export function TypedList({ formId, name, part, label, placeholder, items }: { formId: string; name: string; part: string; label: string; placeholder: string; items: Typed[] }) @{
+/** `name`: the record's field, `part`: the name of a row's text in it, `wrong`: what is wrong in the form, by field name, `fresh`: nothing in
+ * the form has been changed. A new contact starts with one empty row. */
+export function TypedList({ formId, name, part, label, placeholder, items, wrong, fresh }: { formId: string; name: string; part: string; label: string; placeholder: string; items: Typed[]; wrong: Wrong; fresh: boolean }) @{
 	let rows = state((items.length ? items : [EMPTY]).map((item, key) => named(name, part, key, item)));
 	let made = state(Math.max(1, items.length));
 	const add = () => {
@@ -45,11 +48,14 @@ export function TypedList({ formId, name, part, label, placeholder, items }: { f
 					<li class="flex flex-row items-start justify-between gap-2">
 						<div class="flex flex-1 flex-col sm:flex-row gap-2">
 							<div data-slot="form-item" class="grid gap-2 w-full" role="group">
-								<input data-slot="form-control" placeholder={placeholder} aria-invalid="false" class={input()} value={row.text} name={row.value} />
+								<input data-slot="form-control" placeholder={placeholder} aria-invalid={saidAt(wrong, row.value) ? 'true' : 'false'} class={input()} value={row.text} name={row.value} />
+								@if (saidAt(wrong, row.value)) {
+									<p class="text-sm text-destructive">{saidAt(wrong, row.value)}</p>
+								}
 							</div>
-							<SelectField id={row.select} name={row.kind} text="" required={false} options={TYPES} initial={row.type} cls="grid gap-2 w-24 min-w-24" />
+							<SelectField id={row.select} name={row.kind} text="" required={false} options={TYPES} initial={row.type} given={row.given} fresh={fresh} cls="grid gap-2 w-24 min-w-24" />
 						</div>
-						<div class="simple-form-iterator-item-actions flex flex-row items-center">
+						<div class="simple-form-iterator-item-actions flex flex-row h-9 items-center gap-1">
 							<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Remove" data-tip-plain="" class={button('ghost', 'icon', 'button-remove')} onClick={() => remove(row.key)}>
 								<CircleXIcon cls="h-5 w-5 text-red-500" />
 							</button>

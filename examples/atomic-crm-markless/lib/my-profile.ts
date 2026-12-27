@@ -2,6 +2,7 @@
 // (acrm/settings/SettingsPageMobile.tsx: ProfileSection, SecondaryEmailRows), and what is said when the server refuses
 // a user's change (acrm/sales/salesErrorNotification.ts).
 import { getOne, identity, salesUpdate, type HttpError } from './data.ts';
+import { emailError, rowChecks, wrongOf, type Wrong } from './forms.ts';
 import { roleOf } from './my-picture.ts';
 import { notify } from './notify.ts';
 
@@ -17,22 +18,8 @@ export function notifySalesError(error: unknown, fallback = 'crm.profile.update_
 	notify((code && MESSAGE_BY_CODE[code]) || fallback, { type: 'error', messageArgs: { email: email ?? '' } });
 }
 
-// ra-core's email()
-const EMAIL = /^(([^<>()\[\]\\.,;:\s@"]+(\.[^<>()\[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/;
-
-/** Marks each address in the list that is none, and answers whether all are; `marked`: only those marked already, as the
- * form library looks again at a field once it was found wrong. Written to the rows themselves. */
-export function markEmails(form: HTMLFormElement, marked = false): boolean {
-	let first: HTMLInputElement | undefined;
-	for (const field of form.querySelectorAll<HTMLInputElement>('input[name^="secondary_emails."]')) {
-		if (marked && field.getAttribute('aria-invalid') !== 'true') continue;
-		const wrong = Boolean(field.value.trim()) && !EMAIL.test(field.value.trim());
-		field.setAttribute('aria-invalid', String(wrong));
-		field.nextElementSibling?.toggleAttribute('hidden', !wrong);
-		if (wrong) first ??= field;
-	}
-	return !first;
-}
+/** What is wrong in the profile's form: an address of the list that is none. */
+export const profileErrors = (form: HTMLFormElement): Wrong => wrongOf(rowChecks(form, 'secondary_emails', '', emailError));
 
 /** `rowsave` of a settings row: `first_name`, `last_name`, `email`, or `secondary_emails.<n>` (one past the last adds). */
 export async function saveMyField(event: Event): Promise<void> {
@@ -44,7 +31,7 @@ export async function saveMyField(event: Event): Promise<void> {
 	const [, index] = name.split('.');
 	if (index === undefined) change[name] = value;
 	else {
-		if (value && !EMAIL.test(value)) return void notify('crm.profile.secondary_email_invalid', { type: 'error', messageArgs: { email: value } });
+		if (emailError(value)) return void notify('crm.profile.secondary_email_invalid', { type: 'error', messageArgs: { email: value } });
 		const emails: string[] = [...(sale.secondary_emails ?? [])];
 		if (value) emails[Number(index)] = value;
 		else emails.splice(Number(index), 1);

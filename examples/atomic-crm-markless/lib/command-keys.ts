@@ -19,6 +19,13 @@ function select(root: Element, item: HTMLElement | undefined): void {
 	}
 }
 
+/** The field names the item the keys or the pointer went to (cmdk: not the first one of a list just drawn). */
+function tell(root: Element, item: HTMLElement): void {
+	if (!item.id) item.id = `command-item-${++ids}`;
+	root.querySelector('[cmdk-input], [data-slot="command-input"]')?.setAttribute('aria-activedescendant', item.id);
+}
+let ids = 0;
+
 export const commandKeys = (_el: HTMLElement) => {
 	const key = (event: KeyboardEvent) => {
 		if (event.isComposing || event.defaultPrevented) return;
@@ -31,6 +38,7 @@ export const commandKeys = (_el: HTMLElement) => {
 			event.preventDefault();
 			const item = items[Math.max(0, Math.min(i, items.length - 1))]!;
 			select(root, item);
+			tell(root, item);
 			item.scrollIntoView({ block: 'nearest' });
 		};
 		if (event.key === 'ArrowDown') go(at + 1);
@@ -46,7 +54,10 @@ export const commandKeys = (_el: HTMLElement) => {
 	const point = (event: PointerEvent) => {
 		const item = (event.target as Element).closest<HTMLElement>(ITEM);
 		const root = item?.closest(ROOT);
-		if (item && root && item.getAttribute('data-selected') !== 'true') select(root, item);
+		if (item && root && item.getAttribute('data-selected') !== 'true') {
+			select(root, item);
+			tell(root, item);
+		}
 	};
 	// A list just drawn: its first item, unless the selection is still there.
 	const observer = new MutationObserver((changes) => {

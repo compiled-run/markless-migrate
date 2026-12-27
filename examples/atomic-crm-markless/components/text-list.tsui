@@ -5,6 +5,7 @@ import { state } from '@markless/core';
 import { ClearRows } from './clear-rows.tsui';
 import { CirclePlusIcon } from './icons/circle-plus.tsui';
 import { CircleXIcon } from './icons/circle-x.tsui';
+import { saidAt, type Wrong } from '../lib/forms.ts';
 import { button, input } from '../lib/ui.ts';
 
 const LABEL = 'flex items-center gap-2 font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50 text-muted-foreground text-sm';
@@ -12,8 +13,8 @@ const LABEL = 'flex items-center gap-2 font-medium select-none group-data-[disab
 /** A row, its field named by its own key: it stays as it is when another row goes. */
 const named = (list: string, key: number, text: string) => ({ key, text, name: `${list}.${key}` });
 
-/** `wrong`: what a row says once the form has found it wrong. `edited`: a row was added or taken out, with the texts there are now. */
-export function TextList({ id, name, label, placeholder, items, wrong, edited }: { id: string; name: string; label: string; placeholder: string; items: string[]; wrong: string; edited: (texts: string[]) => void }) @{
+/** `wrong`: what is wrong in the form, by field name. `edited`: a row was added or taken out, with the texts there are now. */
+export function TextList({ id, name, label, placeholder, items, wrong, edited }: { id: string; name: string; label: string; placeholder: string; items: string[]; wrong: Wrong; edited: (texts: string[]) => void }) @{
 	let rows = state(items.map((text, key) => named(name, key, text)));
 	let made = state(items.length);
 	/** What stands in the fields, but for a row that goes. */
@@ -41,9 +42,9 @@ export function TextList({ id, name, label, placeholder, items, wrong, edited }:
 					<li class="flex flex-row items-start justify-between gap-2 pb-2 border-b border-border last:border-b-0 [&:has(label)>.simple-form-iterator-item-actions]:pt-10">
 						<div class="flex flex-1 gap-2 flex-col">
 							<div data-slot="form-item" class="grid gap-2" role="group">
-								<input data-slot="form-control" placeholder={placeholder || undefined} aria-invalid="false" class={input()} value={row.text} name={row.name} />
-								@if (wrong) {
-									<p class="text-sm text-destructive" data-wrong="" hidden={true}>{wrong}</p>
+								<input data-slot="form-control" placeholder={placeholder || undefined} aria-invalid={saidAt(wrong, row.name) ? 'true' : 'false'} class={input()} value={row.text} name={row.name} />
+								@if (saidAt(wrong, row.name)) {
+									<p class="text-sm text-destructive">{saidAt(wrong, row.name)}</p>
 								}
 							</div>
 						</div>

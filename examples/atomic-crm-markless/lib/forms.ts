@@ -35,3 +35,36 @@ export function rowsOf(form: HTMLFormElement, list: string): Record<string, stri
 export function setSelect(id: string, value: string): void {
 	document.querySelector(`[data-select-field="${id}"]`)?.dispatchEvent(new CustomEvent('selectset', { detail: value }));
 }
+
+/** What is wrong in a form: the message, by the field's name. */
+export type Wrong = Readonly<Record<string, string>>;
+
+/** As the form library checks: once a form has been sent, a field is looked at again with each change of it, and only that field. */
+export function checkedAgain(wrong: Wrong, name: string, now: Wrong): Wrong {
+	if (wrong[name] === now[name]) return wrong;
+	const { [name]: _, ...rest } = wrong;
+	return now[name] ? { ...rest, [name]: now[name] } : rest;
+}
+
+const URL_PATTERN = /^(http:\/\/www\.|https:\/\/www\.|http:\/\/|https:\/\/)?[a-z0-9]+([-.]{1}[a-z0-9]+)*\.[a-z]{2,63}(:[0-9]{1,5})?(\/.*)?$/i;
+const LINKEDIN = /^http(?:s)?:\/\/(?:www\.)?linkedin.com\//;
+// ra-core's `email()`.
+const EMAIL = /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/;
+export const urlError = (url: string): string => (!url || URL_PATTERN.test(url) ? '' : 'Must be a valid URL');
+export const emailError = (email: string): string => (!email || EMAIL.test(email) ? '' : 'Must be a valid email');
+/** misc/isLinkedInUrl.ts */
+export const linkedinError = (url: string): string => {
+	if (!url) return '';
+	try {
+		return LINKEDIN.test(new URL(url).href) ? '' : 'URL must be from linkedin.com';
+	} catch {
+		return 'Must be a valid URL';
+	}
+};
+/** What is said at a field whose name is only known as it is drawn: a row's. */
+export const saidAt = (wrong: Wrong, name: string): string => wrong[name] ?? '';
+/** What a check of each named field found, without those that are fine. */
+export const wrongOf = (checks: readonly (readonly [name: string, message: string])[]): Wrong => Object.fromEntries(checks.filter(([, message]) => message));
+/** The check of each row of a list, by the name of its field. */
+export const rowChecks = (form: HTMLFormElement, list: string, part: string, check: (value: string) => string) =>
+	[...form.querySelectorAll<HTMLInputElement>(`[data-list="${list}"] > li input[name^="${list}."]`)].filter((field) => field.name.split('.')[2] === (part || undefined)).map((field) => [field.name, check(field.value)] as const);

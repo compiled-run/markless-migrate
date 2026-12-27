@@ -452,8 +452,8 @@ export const popups = (_el: HTMLElement) => {
 	documentLoaded = false;
 	/** Portals on their way out, with what puts them back as they were. */
 	const closing = new Map<HTMLElement, () => void>();
-	/** The trigger no longer says it is open, and the focus goes back to it if it was in the popup. */
-	const leave = (portal: HTMLElement) => {
+	/** The trigger no longer says it is open. What it answers gives the focus back to it, if that is still in the popup. */
+	const leave = (portal: HTMLElement): (() => void) => {
 		const trigger = triggers.get(portal);
 		since?.delete(portal);
 		triggers.delete(portal);
@@ -464,16 +464,24 @@ export const popups = (_el: HTMLElement) => {
 		trigger?.removeAttribute('aria-controls');
 		for (const el of owners.get(portal) ?? []) el.remove();
 		owners.delete(portal);
-		if (plain.has(portal)) return;
 		const opener = openers.get(portal);
-		const focused = document.activeElement;
-		if (opener instanceof HTMLElement && opener.isConnected && (!focused || focused === document.body || portal.contains(focused))) opener.focus({ preventScroll: true });
+		return () => {
+			const focused = document.activeElement;
+			if (!plain.has(portal) && opener instanceof HTMLElement && opener.isConnected && (!focused || focused === document.body || portal.contains(focused))) opener.focus({ preventScroll: true });
+		};
+	};
+	/** What has the focus, or had it before the popup that is on its way out with it. */
+	const holder = () => {
+		const leaving = document.activeElement?.closest<HTMLElement>(PORTAL);
+		return leaving && leavers.has(leaving) ? (openers.get(leaving) ?? null) : document.activeElement;
 	};
 	/** A popup an `@if` took out of the page is put back at the end of the body, where the original has its popups, until its
-	 * closing animation is over. */
-	const playExit = (portal: HTMLElement) => {
+	 * closing animation is over. Until then it keeps the focus (Base UI's focus manager), but for a select. */
+	const playExit = (portal: HTMLElement, back: () => void) => {
 		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
-		if (!parts.length || plain.has(portal)) return remove(portal);
+		const goes = parts.length > 0 && !plain.has(portal);
+		if (!goes || portal.querySelector('[data-slot="select-content"]')) back();
+		if (!goes) return remove(portal);
 		letThrough(portal);
 		// Opened again while it fades, the new one is looked for by the same ids: they are not this one's any more.
 		for (const el of portal.querySelectorAll('[id]')) el.removeAttribute('id');
@@ -503,6 +511,7 @@ export const popups = (_el: HTMLElement) => {
 		}
 		const running = parts.flatMap((part) => part.getAnimations());
 		void Promise.allSettled(running.map((a) => a.finished)).then(() => {
+			back();
 			remove(portal);
 			leavers.delete(portal);
 		});
@@ -543,11 +552,14 @@ export const popups = (_el: HTMLElement) => {
 			places.delete(place);
 			any = true;
 			const control = since?.get(portal);
-			leave(portal);
+			const back = leave(portal);
 			// Gone with the part of the page it was in, not closed: still to be opened again.
 			if (control && !removed.has(place)) since?.set(portal, control);
-			if (removed.has(place)) playExit(portal);
-			else remove(portal);
+			if (removed.has(place)) playExit(portal, back);
+			else {
+				back();
+				remove(portal);
+			}
 		}
 		return any;
 	};
@@ -572,9 +584,9 @@ export const popups = (_el: HTMLElement) => {
 		for (const part of portal.querySelectorAll('[data-starting-style]')) part.removeAttribute('data-starting-style');
 	};
 	const close = (portal: HTMLElement) => {
-		leave(portal);
+		const back = leave(portal);
 		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
-		if (!parts.length || closing.has(portal)) return;
+		if (!parts.length || closing.has(portal)) return back();
 		portal.style.setProperty('display', 'block', 'important');
 		letThrough(portal);
 		for (const part of parts) {
@@ -585,6 +597,7 @@ export const popups = (_el: HTMLElement) => {
 		const done = () => {
 			if (closing.get(portal) !== done) return;
 			closing.delete(portal);
+			if (portal.hidden) back();
 			portal.style.removeProperty('display');
 			portal.style.removeProperty('pointer-events');
 			for (const part of parts) {
@@ -624,14 +637,13 @@ export const popups = (_el: HTMLElement) => {
 			if (type === 'childList') {
 				for (const node of addedNodes) if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node) && !placeOf.has(node)) {
 					entering.add(node);
-					openers.set(node, document.activeElement);
+					openers.set(node, holder());
 					start(node);
 				}
 				// Only a popup taken out by itself: one that goes with its page goes at once.
 				for (const node of removedNodes)
 					if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node) && !placeOf.has(node) && !node.isConnected && !node.hidden) {
-						leave(node);
-						playExit(node);
+						playExit(node, leave(node));
 					}
 				popupsChanged ||= [...addedNodes, ...removedNodes].some((n) => n instanceof Element && (n.matches(PORTAL) || n.querySelector(PORTAL) !== null));
 				continue;
@@ -643,7 +655,7 @@ export const popups = (_el: HTMLElement) => {
 				if (oldValue === null) close(portal);
 			} else {
 				closing.get(portal)?.();
-				if (oldValue !== null) openers.set(portal, document.activeElement);
+				if (oldValue !== null) openers.set(portal, holder());
 			}
 		}
 		if (entering.size) requestAnimationFrame(comeIn);
@@ -727,12 +739,6 @@ export const popups = (_el: HTMLElement) => {
 			const portal = popover.closest<HTMLElement>(PORTAL);
 			if (!portal || !isOpen(popover) || portal.contains(event.target as Node) || triggers.get(portal)?.contains(event.target as Node)) continue;
 			portal.querySelector<HTMLElement>(':scope > [role="presentation"]')?.click();
-			// The press itself then takes the focus off the trigger; where it gives it to nothing else, the trigger has it (Base UI).
-			const opener = openers.get(portal);
-			const back = () => {
-				if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
-			};
-			document.addEventListener('click', back, { once: true });
 		}
 	};
 	document.addEventListener('pointerdown', outside, true);
