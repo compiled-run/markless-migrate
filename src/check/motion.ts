@@ -4,7 +4,7 @@ import type { SideEnv } from './browser.ts';
 import { readPage } from './collect.ts';
 import { loopKeys, settleAndHoldLoops } from './loops.ts';
 import { HINTS } from './hints.ts';
-import { locate, openSession, pool, type RecordedJourney, type Target } from './journeys.ts';
+import { locate, openSession, pagesAtOnce, pool, type RecordedJourney, type Target } from './journeys.ts';
 import { describeTarget } from './journeys-compare.ts';
 import { checkCanvases } from './motion-canvas.ts';
 import { describe } from './match.ts';
@@ -543,7 +543,7 @@ export async function checkMotion(browser: Browser, envs: { readonly old: SideEn
 	return judgeMotion(route, viewport, journeys, options, await observeMotion(browser, envs, route, viewport, journeys, options));
 }
 
-const CONCURRENCY = 4;
+const CONCURRENCY = pagesAtOnce(4, 8);
 
 /** Records each planned interaction on both sides, a second time where the first recordings differ, then the hovers and the canvases. */
 export async function observeMotion(browser: Browser, envs: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewport: Viewport, journeys: readonly RecordedJourney[], options: MotionOptions = {}): Promise<MotionRow> {

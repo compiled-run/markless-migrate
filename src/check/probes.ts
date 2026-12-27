@@ -4,7 +4,7 @@ import { openPage, type SideEnv } from './browser.ts';
 import { pageRouting, shownUrl } from './hash-routes.ts';
 import { markHandlers } from './handlers.ts';
 import { answerDialogs, loadPage } from './infrastructure.ts';
-import { perform as performStep, quiet, type RecordedJourney, type Step } from './journeys.ts';
+import { pagesAtOnce, perform as performStep, quiet, type RecordedJourney, type Step } from './journeys.ts';
 import { installProbe, probeControls, type ProbeControl } from './probe-page.ts';
 import { matchParts, partSelectors, type PartSelectors } from './probe-parts.ts';
 import type { Failure, Viewport } from './types.ts';
@@ -476,8 +476,9 @@ export async function observeProbes(browser: Browser, sides: { readonly old: Sid
 		}
 		for (const sequence of sequencesFor(cls, control)) work.push({ control, sequence });
 	}
-	const pairs = Math.max(1, options.concurrency ?? 2);
-	const allowance = options.maxSteps ?? probeSteps(probed.size, pairs);
+	const pairs = Math.max(1, options.concurrency ?? pagesAtOnce(2, 6));
+	// What is probed does not depend on how many pages this machine keeps at work.
+	const allowance = options.maxSteps ?? probeSteps(probed.size, options.concurrency ?? 2);
 	let spent = 0;
 	const items: ProbeItem[] = [];
 	/** One sequence on both sides from fresh pages, the old side once more where they differ; with `stored`, its old half from there. */

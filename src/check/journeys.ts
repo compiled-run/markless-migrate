@@ -190,6 +190,8 @@ export const CONCURRENCY = 8;
 // Journey sessions open at once in this process, across every pool (exploring, and the old and new replays side by side):
 // on a 4-core runner 16 sessions loaded a page of chart frames past its load timeout, and what a step shows varied with the load.
 const SESSIONS = Math.max(2, Number(process.env.MARKLESS_MIGRATE_JOURNEY_SESSIONS) || availableParallelism());
+/** Pages a stage that mostly waits (each step for a still page) keeps at work at once: a share of the sessions, never fewer than `least`. */
+export const pagesAtOnce = (least: number, most: number, sessions = SESSIONS): number => Math.max(least, Math.min(most, Math.floor(sessions / 2)));
 let sessionsOpen = 0;
 const sessionWaiters: (() => void)[] = [];
 /** Runs `task` once a browser session is free: at most SESSIONS open across the process. */
