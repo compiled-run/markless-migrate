@@ -1,5 +1,5 @@
 // The pages of a visitor who is not signed in, both sides: what is said to a screen reader and shown after a wrong password, after
-// an empty form, and after an address for a new password; and a file that is not there, which only the port is asked for.
+// an empty form, and after an address for a new password; where the address of the first sign-up leads once there is a user; and a file that is not there, which only the port is asked for.
 //   node deploy/atomic-crm/tools/signed-out.mjs [http://127.0.0.1:47360]
 import { launch } from './browser.mjs';
 
@@ -42,6 +42,18 @@ for (const [what, [path, act]] of Object.entries(CASES)) {
 		await page.context().close();
 	}
 	say(got.original === got.port, what, got.original === got.port ? '' : `\n  original ${got.original}\n  port     ${got.port}`);
+}
+{
+	const got = [];
+	for (const [, at] of SIDES) {
+		const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+		await page.goto(`${at}/sign-up`);
+		await page.locator('button[type=submit]').waitFor();
+		await page.waitForTimeout(800);
+		got.push(`${new URL(page.url()).hash.replace(/^#/, '') || new URL(page.url()).pathname} ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').trim()}`);
+		await page.context().close();
+	}
+	say(got[0] === got[1], '/sign-up with a user there', got[0] === got[1] ? '' : `\n  original ${got[0]}\n  port     ${got[1]}`);
 }
 for (const path of ['/config.js', '/nothing.png']) {
 	const { status } = await fetch(origin + path, { redirect: 'manual' });

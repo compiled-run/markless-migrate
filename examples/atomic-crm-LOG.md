@@ -1169,6 +1169,37 @@ Left: the menu for the rows on a page grows from 56 to 59 px with its button as 
 
 Page changes, the build before and this one in turn, nine runs each, 20:59 to 21:07, load average 10 to 22: after a pause 43 to 54 ms before, 46 to 53 now (the middle one 51 and 49); at once 46 to 53 and 44 to 54 ms (50 and 49).
 
+### Found by the check of `/sign-up` and `/companies/create` (2026-12-27, 02:18 to 03:48, SQLite, build of 9e7a36eb, against the copy without the storage key)
+
+| Page | Signed out, administrator, member | How long |
+| --- | --- | --- |
+| `/sign-up` | 187, 188, 190 | 8 min each |
+| `/companies/create` | 3, 32, 35 (25 Dec: the administrator 55) | 41 and 37 min |
+
+**`/sign-up`: one fault, the port's.** Once there is a user the original leads this address to the sign-in page (`SignupPage.tsx`); the port showed the form for the first user. Sending it was refused all along (`server/auth.ts`), so no account could be made with it. **Mended** in `middleware/request.ts`; the comment on the page had said so before it was true.
+
+**`/companies/create`:**
+
+| Administrator, member | What | |
+| --- | --- | --- |
+| 4, 4 | "Sector": the keyboard's stops around an open list (Floating UI's guards) were not there | **mended** (`nameFor` in `lib/popups.ts`), and wider than the check saw: every menu and picker of the original has them, six each with those at its trigger, and none of the port's but the currency's had all. In a picker left open by Shift+Tab, Tab now leads back into it and Shift+Tab closes it, as in the original |
+| 0, 1 | "Clear the list", closed by Escape: part of the page was gone for 113 ms, in 5 of 5 runs, the original's in none | **mended, and a fault of nearly every popup**: the page stayed locked and hidden from a screen reader until what closed had faded (about 100 ms), because the observer did not count a popup that stands at the end of the body as closed before it was taken out |
+| 4, 4 | the way from `/sign-up`: a link "markless-migrate navigation check" in the corner of the page | the checker's own, problem 28: mended |
+| 7, 7 | an account manager chosen: the original asks for the user's record, and the header's Refresh sign turns for about 25 ms | the port has the record and asks for nothing: with the Refresh sign in "Accepted differences" |
+| 1, 1 | "Cancel" after coming from `/companies`: the original keeps `RaStoreCRM.companies.list.scrollPosition` in the browser's storage | proposed for "Accepted differences" |
+| 2, 2 | "Cancel" in the dialog of a link: the ring that begins to come as the dialog fades | not to be seen; left (25 Dec) |
+| 1, 0 | "Contacts" on a slowed phone 212 ms (173), both sides' runs far apart (156 to 273, 146 to 423) | to be timed alone |
+| 0, 3 | the colour of a select's button under the pointer, the ring of "Website" while all fields are filled | only in the member's run, on the same form; to be read again |
+| the rest | `config.js`, requests to Supabase, the browser's storage, the Refresh sign, Logout, a file button neither side lets one use | "Accepted differences" |
+
+**Found by `forms.mjs` on the way: a tag's name typed in the first frame of its dialog was lost.** Since 9e7a36eb the dialog on `/settings` opens empty and is filled a frame later, as the original's; that wrote over what had been typed, and the old name was saved. What is typed or picked by then stays now (`components/tag-dialog.tsui`).
+
+`popup-keys.mjs` compares the guards and two more ways through the keys (40 cases), `dialog-keys.mjs` the page behind what fades (six cases, 5 apart on the build before), `signed-out.mjs` the address `/sign-up`.
+
+Tools on this build, without a failure: `forms` 47, `popup-keys` 40, `dialog-keys` 24, `popup-places` 46, `list-options` 30, `list-presses` 30, `presses` 26, `choices` 17, `settings-form` 13, `my-profile` 12, `open-while` 10, `signed-out` 7, `reopen` 6, `quiet` 6. The specs, the scenarios and Postgres are for the next round.
+
+Page changes, the build before and this one in turn, nine runs each, 05:04 to 05:13, load average 17 falling to 3: after a pause 44 to 49 ms before, 43 to 49 now (the middle one 45 and 44); at once 44 to 49 and 43 to 48 ms (46 and 47).
+
 ### Where the next page of `/companies` spends its time (2026-12-25: first by reading, then measured)
 
 126 ms on the build with Markless's `main`, 94 on the one before, 33 in the original. The filter "2-9 employees" on the same page goes the same way and takes 58: it brings 10 cards with 30 avatars of people, the next page 25 with 65 (counted in the seed). So most of the time grows with the cards, on the server and in the browser together. How it is divided is not known until it is measured.
@@ -1411,6 +1442,8 @@ With the owner since 2026-12-25, no answer yet: the browser storage key `selecte
 | `motion`: the header's Refresh sign | does not turn in the check, whose copy answers in no time | turns while the page is on its way | Both turn it while they wait. |
 | `behaviour`: `/contacts`, "Tag" for ticked contacts | the dialog asks for the tags as it opens; "Create new tag" is off until they are there, and the header's sign turns | the tags are in the dialog as it opens | The port has them with the page. |
 | `motion`: `/contacts`, the tags of a contact that a filter brings in | drawn first in the order the browser's cache has them, sorted as the answer comes, so that two tags change places and their colours fade across | in their right order from the start | What the original shows for 40 to 80 ms is its cache, not its data. |
+| browser storage: `RaStoreCRM.companies.list.scrollPosition`, and the same of every list left for another page | how far the list was scrolled | absent | ra-core's note for going back to the list. The port has no such note: the router brings a list back to its place (`tools/scroll-back.mjs` compares the lists). |
+| `behaviour`: a user chosen in a form (`/companies/create`, "Account manager") | the user's record is asked for, and the header's Refresh sign turns for some 25 ms | nothing is asked for and nothing turns | The names came with the page. |
 | `behaviour`: Export (`/contacts`, `/companies`, `/deals`, `/sales`) | no request listed (it goes to the database's host, which the check does not list) | `GET /api/rest/...` | The same reading, from the port's own server. |
 | `/companies` on a slow or busy machine | at times "Something went wrong" in place of the page (React error 185, see "Found by the check of `/companies`") | the page | A fault of the original's, not a behaviour to copy. |
 | `behaviour`: "Load more activity" | no request listed (it goes to the database's host, which the check does not list) | `GET /api/activity` | The same reading, from the port's own server. |
@@ -1577,7 +1610,7 @@ opened.
 | 25 | The pass over every picture scrolled a screen each 50 ms through a list that grows as its end is reached: how many it met depended on which side answered faster. It waits at the end now, ten times at most. | `check/pictures-of-a-growing-list`, `fe9fd226` | `test/media.test.ts` "a list that grows ..." |
 | 26 | While timing, each address is answered from a store. A page that notes the phone in a cookie and loads again got the desktop's page from it. A store a viewport now, and a document is kept by its cookies too. | `check/timed-phone-page`, `2d725bbc` | `test/timing-network.test.ts` |
 | 27 | A page that asks before it is left (`beforeunload`, while a save can still be undone) could not be loaded again: eight steps dismiss every dialog of a page, and dismissing this one means staying. The probes press "Save", the page moves on with its Undo, the next load failed with `ERR_ABORTED` and the page's whole check stopped. Every edit form with an Undo is such a page. | `check/leave-a-guarded-page`, `2a7b9103` | `test/leave-guarded-page.test.ts` |
-| 28 | Where the page's own link is covered (a menu still open over it), the navigation check adds a link of its own, presses it and leaves it there: a page that changes in place keeps it, and is read as different in its elements, its picture and every frame of the change. | open; on the list, small | |
+| 28 | Where no link of the page leads on, or its own is covered (a menu still open over it), the navigation check adds a link of its own and presses it, and left it there: a page that changes in place keeps it, and was read as different in its elements, its picture and every frame of the change (four findings on `/companies/create`, six in the test). The link now goes in the frame that has the new address. | in this branch | `test/nav-own-link.test.ts` |
 | 29 | A Mac's scrollbars take no room: their thumb is drawn over the page for about 0.7 s after a scroll. Before a step the check scrolls its control into view, so the picture before it held the thumb and the one after it did not, whenever the answer took longer than that: "the view changes at (1264, 528) 16x272", mostly on the original. | in this branch | `test/reaction-scrollbar.test.ts` |
 | 30 | The check's page clock stands still between timers. A search that measures on it how long ago the last key was (lodash's `debounce`, which the original uses) then reads its own wait as a pause, and answered in the middle of the word: "in 6 changes over 3364 ms". The clock now moves on by what lies between two keys. | in this branch | `test/typing-still-clock.test.ts` |
 | 31 | The reading of what moves with the scroll went on with elements the page had taken out: they have no style, which counted as opacity 0. The end of the contacts' list on a phone, which the original draws anew as more rows come, had "faded out" there. Such an element keeps what it showed last. | in this branch | `test/scroll-motion-replaced.test.ts` |

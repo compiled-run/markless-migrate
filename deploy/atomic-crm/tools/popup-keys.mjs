@@ -1,10 +1,12 @@
-// Menus, selects and pickers by the keyboard, both sides: after each key, what is open, has the focus and is highlighted.
+// Menus, selects and pickers by the keyboard, both sides: after each key, what is open, has the focus and is highlighted, and
+// where the guards of the focus stand (Floating UI's, which a reader of the page's tab stops finds); not a
+// dialog's, which the port does without.
 //   node deploy/atomic-crm/tools/popup-keys.mjs [http://127.0.0.1:47360]
 import { launch } from './browser.mjs';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:47360';
 const SIDES = [process.env.OLD ?? 'http://localhost:47350/#', origin];
-const KEYS = [['ArrowDown', 'ArrowDown', 'l', 's', 'p', 'End', 'Home', 'ArrowUp', 'Escape'], ['Tab', 'Escape'], ['ArrowDown', 'Shift+Tab', 'Escape']];
+const KEYS = [['ArrowDown', 'ArrowDown', 'l', 's', 'p', 'End', 'Home', 'ArrowUp', 'Escape'], ['Tab', 'Escape'], ['ArrowDown', 'Shift+Tab', 'Escape'], ['Shift+Tab', 'Tab'], ['Shift+Tab', 'Shift+Tab']];
 const CASES = [
 	['theme', '/companies/52/show', (page) => page.getByRole('button', { name: 'Toggle theme' })],
 	['user menu', '/companies/52/show', (page) => page.locator('header button').last()],
@@ -34,7 +36,8 @@ const look = (page) =>
 		const has = document.activeElement;
 		// The port draws a letter where a picture is missing, and has no Import.
 		const name = words(has).length < 2 ? '' : words(has) === 'Import CSV' ? 'Export' : words(has).slice(0, 16);
-		return `${open.length} open, focus ${has.getAttribute('role') ?? has.localName} "${name}", highlighted ${[...document.querySelectorAll('[data-highlighted]')].map((el) => words(el).slice(0, 20)).join() || 'none'}`;
+		const guards = [...document.querySelectorAll('[data-base-ui-focus-guard]')].filter((el) => !el.closest('[data-base-ui-portal]')?.querySelector('[data-closed]') && ![el.previousElementSibling, el.nextElementSibling].some((next) => next?.matches('[data-slot=dialog-content]'))).map((el) => `${el.dataset.type ?? 'plain'} ${el.closest('[data-base-ui-portal]') ? 'at the popup' : 'in the page'}`);
+		return `${open.length} open, focus ${has.getAttribute('role') ?? has.localName} "${name}", highlighted ${[...document.querySelectorAll('[data-highlighted]')].map((el) => words(el).slice(0, 20)).join() || 'none'}${guards.length ? `, guards ${guards.join(', ')}` : ''}`;
 	});
 let apart = 0;
 for (const [what, route, trigger] of CASES)

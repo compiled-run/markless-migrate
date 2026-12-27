@@ -290,27 +290,35 @@ function nameFor(portal: Element, trigger: HTMLElement, popup: HTMLElement, name
 	const named = popup.matches('[data-slot="select-content"]') ? (popup.querySelector('[role="listbox"]') ?? popup) : popup;
 	named.id ||= `${name}-popup`;
 	trigger.setAttribute('aria-controls', named.id);
-	// The header's menus have theirs written out.
-	if (document.querySelector(`[aria-owns="${portal.id}"]`)) return;
-	const owner = document.createElement('span');
-	owner.setAttribute('aria-owns', portal.id);
-	owner.setAttribute('style', OWNS);
-	trigger.after(owner);
-	const own: Element[] = [owner];
-	// What turns the focus back from around a popup that holds it, on both sides of it, of its trigger and of where it was declared (Floating UI's FocusGuard).
-	if (portal.matches('[data-modal="true"]') && popup.matches('[data-slot="popover-content"]')) {
-		const guard = (type?: 'inside' | 'outside') => {
-			const el = document.createElement('span');
-			if (type) el.dataset.type = type;
-			for (const [key, value] of Object.entries({ 'aria-hidden': 'true', tabindex: '0', 'data-base-ui-focus-guard': '', style: GUARD })) el.setAttribute(key, value);
-			own.push(el);
-			return el;
-		};
+	if (owners.has(portal)) return;
+	const own: Element[] = [];
+	// What turns the focus back at the edges of a popup (Floating UI's FocusGuard): on both sides of it, of where it was declared, and of its trigger unless that is a list's.
+	const guard = (type?: 'inside' | 'outside') => {
+		const el = document.createElement('span');
+		if (type) el.dataset.type = type;
+		for (const [key, value] of Object.entries({ 'aria-hidden': 'true', tabindex: '0', 'data-base-ui-focus-guard': '', style: GUARD })) el.setAttribute(key, value);
+		own.push(el);
+		return el;
+	};
+	let last: Element = trigger;
+	if (!popup.matches('[data-slot="select-content"]')) {
+		trigger.before(guard());
+		trigger.after((last = guard()));
+	}
+	// The header's menus have their owner and the guards inside written out.
+	let owner = document.querySelector(`[aria-owns="${portal.id}"]`);
+	if (!owner) {
+		owner = document.createElement('span');
+		owner.setAttribute('aria-owns', portal.id);
+		owner.setAttribute('style', OWNS);
+		own.push(owner);
+		(popup.matches('[data-slot="popover-content"]') ? trigger.parentElement! : last).after(owner);
+	}
+	owner.before(guard('outside'));
+	owner.after(guard('outside'));
+	if (!popup.previousElementSibling?.matches('[data-base-ui-focus-guard]')) {
 		popup.before(guard('inside'));
 		popup.after(guard('inside'));
-		trigger.before(guard());
-		owner.after(guard());
-		trigger.parentElement!.after(guard('outside'), guard('outside'));
 	}
 	owners.set(portal, own);
 }
@@ -455,6 +463,7 @@ export const popups = (_el: HTMLElement) => {
 		trigger?.removeAttribute('data-popup-side');
 		trigger?.removeAttribute('aria-controls');
 		for (const el of owners.get(portal) ?? []) el.remove();
+		owners.delete(portal);
 		if (plain.has(portal)) return;
 		const opener = openers.get(portal);
 		const focused = document.activeElement;
@@ -526,11 +535,13 @@ export const popups = (_el: HTMLElement) => {
 	const tell = (event: Event) => {
 		if (event.bubbles) placeOf.get(event.currentTarget as Element)?.dispatchEvent(new CustomEvent(event.type, { bubbles: true, detail: (event as CustomEvent).detail }));
 	};
-	/** Popups whose place has gone: closed by itself, or with what it was in, and then at once. */
-	const closeCarried = (removed: Set<Node>) => {
+	/** Popups whose place has gone: closed by itself, or with what it was in, and then at once. Says whether there were any. */
+	const closeCarried = (removed: Set<Node>): boolean => {
+		let any = false;
 		for (const [place, portal] of places) {
 			if (place.isConnected) continue;
 			places.delete(place);
+			any = true;
 			const control = since?.get(portal);
 			leave(portal);
 			// Gone with the part of the page it was in, not closed: still to be opened again.
@@ -538,6 +549,7 @@ export const popups = (_el: HTMLElement) => {
 			if (removed.has(place)) playExit(portal);
 			else remove(portal);
 		}
+		return any;
 	};
 	/** A drawer or sheet slides in from its edge: put there before anything asks how it looks, or it would go there by its
 	 * transition. The phone's filter sheet, drawn again with the list behind it, was open already. */
@@ -606,9 +618,8 @@ export const popups = (_el: HTMLElement) => {
 		if (entering.size) comeIn();
 	};
 	const observer = new MutationObserver((changes) => {
-		let popupsChanged = false;
-		// All of them at once: an `@try`'s marks go one by one, the popup's place among them.
-		if (places.size) closeCarried(new Set(changes.flatMap((c) => [...c.removedNodes])));
+		// All of them at once: an `@try`'s marks go one by one, the popup's place among them. The page is in reach again while one fades.
+		let popupsChanged = places.size > 0 && closeCarried(new Set(changes.flatMap((c) => [...c.removedNodes])));
 		for (const { type, target, oldValue, addedNodes, removedNodes } of changes) {
 			if (type === 'childList') {
 				for (const node of addedNodes) if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node) && !placeOf.has(node)) {
@@ -657,6 +668,19 @@ export const popups = (_el: HTMLElement) => {
 	const tab = (event: KeyboardEvent) => {
 		if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
 		const from = event.target as HTMLElement;
+		// From the trigger of a picker left open: on into it, or back to what comes before, which closes it.
+		const left = [...document.querySelectorAll<HTMLElement>(`${PORTAL}[data-left]`)].find((portal) => triggers.get(portal) === from);
+		const beside = left?.querySelector<HTMLElement>(LIGHT);
+		if (left && beside && isOpen(beside)) {
+			event.preventDefault();
+			left.removeAttribute('data-left');
+			if (!event.shiftKey) return (tabbable(beside)[0] ?? beside).focus();
+			const around = from.closest<HTMLElement>(MODAL);
+			const all = tabbable(around ?? document.body).filter((el) => (around ? el.closest(MODAL) === around : !el.closest(PORTAL)));
+			all.at(all.indexOf(from) - 1)?.focus();
+			beside.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+			return;
+		}
 		const popup = from.closest<HTMLElement>(LIGHT);
 		const dialog = popup ? undefined : [...document.querySelectorAll<HTMLElement>(MODAL)].filter(isOpen).at(-1);
 		if (dialog) {

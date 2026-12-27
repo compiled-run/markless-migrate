@@ -27,10 +27,11 @@ export function TagDialog({ plainly = false }: { plainly?: boolean }) @{
 		color = TAG_COLORS[0]!;
 		saving = false;
 		open = true;
-		// The original's form is drawn empty and then filled: "Save" and the colour's ring come with their transitions.
+		// The original's form is drawn empty and then filled: "Save" and the colour's ring come with their transitions. What was typed or picked by then stays.
 		if (tag) requestAnimationFrame(() => setTimeout(() => {
-			name = tag.name;
-			color = tag.color;
+			if (id !== tag.id) return;
+			if (name === '') name = tag.name;
+			if (color === TAG_COLORS[0]) color = tag.color;
 		}));
 	};
 	const pick = (event: MouseEvent) => {

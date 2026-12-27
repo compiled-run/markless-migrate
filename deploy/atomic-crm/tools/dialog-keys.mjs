@@ -1,5 +1,5 @@
 // The tab key in every dialog and drawer, both sides: where it goes, round and back; and where a press on the magnifier before a
-// search field leaves the focus.
+// search field leaves the focus; and whether the page is in reach again while what Escape closed still fades.
 //   node deploy/atomic-crm/tools/dialog-keys.mjs [http://127.0.0.1:47360]
 import { devices, launch } from './browser.mjs';
 
@@ -98,6 +98,40 @@ for (const [what, route, open, phone = false] of MAGNIFIERS) {
 	}
 	if (ends[0] !== ends[1]) apart++;
 	console.log(`${ends[0] === ends[1] ? 'same ' : 'APART'} the magnifier, ${what}: ${ends[0] === ends[1] ? ends[0] : ends.join(' | ')}`);
+}
+const FADING = [
+	['a deal', '/deals', (page) => page.locator('[data-rfd-draggable-id="30"]').click()],
+	['Change picture', '/profile', button('Change')],
+	['Merge', '/contacts/17', button(/Merge/)],
+	['Search', '/', button('Search')],
+	['a list', '/contacts', (page) => page.locator('main [role=combobox]').last().click()],
+	['a menu', '/contacts', button(/Sort by/)],
+];
+for (const [what, route, open] of FADING) {
+	const ends = [];
+	for (const at of SIDES) {
+		const page = await contextOf(at, false);
+		await page.goto('about:blank');
+		await page.goto(at + route);
+		await page.waitForTimeout(2000);
+		await open(page);
+		await page.waitForTimeout(800);
+		await page.evaluate(() => {
+			globalThis.last = 'gone at once';
+			const until = performance.now() + 1500;
+			const look = () => {
+				const main = document.querySelector('main');
+				if (document.querySelector('[data-closed]')?.getClientRects().length) globalThis.last = `${main.closest('[aria-hidden=true], [inert]') ? 'page hidden' : 'page there'}, ${getComputedStyle(document.body).overflow === 'hidden' ? 'locked' : 'scrolls'}`;
+				if (performance.now() < until) requestAnimationFrame(look);
+			};
+			look();
+		});
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(1000);
+		ends.push(await page.evaluate(() => globalThis.last));
+	}
+	if (ends[0] !== ends[1]) apart++;
+	console.log(`${ends[0] === ends[1] ? 'same ' : 'APART'} behind what fades, ${what}: ${ends[0] === ends[1] ? ends[0] : ends.join(' | ')}`);
 }
 console.log(`${apart} apart`);
 await browser.close();

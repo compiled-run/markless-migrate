@@ -214,6 +214,8 @@ await check('settings: a tag is edited and deleted', /^(.+) had \1, shown 1, the
 	const name = (await row.locator('span').first().innerText()).trim();
 	await row.getByRole('button', { name: 'Edit' }).click();
 	const box = page.locator('#tag-name');
+	// Drawn empty and filled a frame later, as the original's.
+	await page.waitForFunction(() => document.querySelector('#tag-name')?.value, null, { timeout: 5000 });
 	const had = await box.inputValue();
 	await box.fill(`${name} two`);
 	await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();

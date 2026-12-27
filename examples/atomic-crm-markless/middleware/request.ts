@@ -26,6 +26,8 @@ export default async function request(http: MiddlewareHttpContext) {
 	if (ofAnotherBuild(request)) return new Response(null, { status: 409, headers: { 'cache-control': 'no-store' } });
 	const guesses = guessed(request.headers);
 	if (guesses.length) return firstVisit(request, guesses);
+	// SignupPage.tsx: only the first user signs up; from then on its address leads to the sign-in page.
+	if (/^\/sign-up\/?$/.test(path) && (await isInitialized(db()))) return goTo('/login');
 	if (OPEN.test(path)) return;
 	// Every page needs the configuration: it comes with the session, and is only shown to who has one.
 	if (db().together) configurationOf(request).catch(() => {});
