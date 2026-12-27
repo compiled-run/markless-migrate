@@ -3,10 +3,10 @@ const APP_URL: string = import.meta.env.VITE_APP_URL ?? '';
 import { mount } from '../lib/parts/registries/e3b0c44298fc.ts';
 import { behave, listen } from '../lib/parts/registries/d0cccb6f8dbd.ts';
 import type { PageProps } from '@markless/router';
-import Div04b6188b from '../components/converted/div-04b6188b.tsrx';
-import DivC05b853e from '../components/converted/div-c05b853e.tsrx';
-import BodyAfter from '../components/converted/body-after.tsrx';
-import Layer034aa533c8 from '../components/converted/layers/layer-034aa533c8.tsrx';
+import Div04b6188b from '../components/converted/div-04b6188b.tsui';
+import DivC05b853e from '../components/converted/div-c05b853e.tsui';
+import BodyAfter from '../components/converted/body-after.tsui';
+import Layer034aa533c8 from '../components/converted/layers/layer-034aa533c8.tsui';
 const PAGE_SHOWN = true;
 import { state } from '@markless/core';
 

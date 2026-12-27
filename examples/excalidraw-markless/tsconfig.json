@@ -1,7 +1,5 @@
 {
-	"tsrx": {
-		"compiler": "@markless/typescript-plugin/volar"
-	},
+	"contentMappers": [{ "package": "@markless/compiler", "extensions": [".tsui"] }],
 	"compilerOptions": {
 		"target": "ES2023",
 		"module": "ESNext",
@@ -11,19 +9,11 @@
 		"noEmit": true,
 		"allowImportingTsExtensions": true,
 		"skipLibCheck": true,
-		"types": ["vite/client"],
-		"plugins": [
-			{
-				"name": "@markless/typescript-plugin"
-			},
-			{
-				"name": "@markless/router/typescript-plugin"
-			}
-		]
+		"types": ["vite/client"]
 	},
 	"include": [
 		"markless-router-env.d.ts",
-		"document.tsrx",
+		"document.tsui",
 		"pages",
 		"components",
 		"api",

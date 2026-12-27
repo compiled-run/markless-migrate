@@ -2,7 +2,7 @@
 import type { Children } from '@markless/core';
 import { Html } from '@markless/router';
 import { headOf } from './head.ts';
-import BodyExtras from './components/converted/body-extras.tsrx';
+import BodyExtras from './components/converted/body-extras.tsui';
 import { LATE_FONTS_SCRIPT } from './lib/parts/late-fonts.ts';
 
 const BODY_VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {};
