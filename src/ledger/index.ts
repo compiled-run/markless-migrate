@@ -2,8 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { dirname, join, posix } from 'node:path';
 import { handlerSites, type Anchor, type HandlerSite } from './source.ts';
+import { DOCUMENTS } from '../markless-source.ts';
 import { pageOf, readPort, type PortElement, type PortFile } from './port.ts';
-import { DOCUMENT, enough, runJobs, type Result, type RouteJob } from './trials.ts';
+import { enough, runJobs, type Result, type RouteJob } from './trials.ts';
 import { readInventory } from '../status.ts';
 import { plannedRoutes } from '../plan/inventory.ts';
 
@@ -103,7 +104,7 @@ export function candidates(anchor: Anchor, bySlot: ReadonlyMap<string, readonly 
 const accessibleName = (anchor: Anchor | undefined, el: PortElement) => el.attrs['aria-label'] ?? anchor?.attrs['aria-label'] ?? (anchor?.text || el.attrs.placeholder || el.attrs.title || '');
 const roleOf = (el: PortElement) => el.attrs.role ?? ROLE_OF[el.tag] ?? el.tag;
 
-/** The pages (and `document.tsrx`, around every page) that render each file, through the components they import. */
+/** The pages (and `document.tsui`, around every page) that render each file, through the components they import. */
 function rootsRendering(port: ReadonlyMap<string, PortFile>): Map<string, string[]> {
 	const importers = new Map<string, Set<string>>();
 	for (const pf of port.values()) for (const from of pf.imports.values()) {
@@ -112,7 +113,7 @@ function rootsRendering(port: ReadonlyMap<string, PortFile>): Map<string, string
 	}
 	const memo = new Map<string, string[]>();
 	const up = (file: string, seen: Set<string>): string[] => {
-		if (file.startsWith('pages/') || file === DOCUMENT) return [file];
+		if (file.startsWith('pages/') || DOCUMENTS.includes(file)) return [file];
 		if (memo.has(file)) return memo.get(file)!;
 		if (seen.has(file)) return [];
 		seen.add(file);
@@ -143,7 +144,7 @@ function routesFor(el: PortElement, port: ReadonlyMap<string, PortFile>, roots: 
 	}
 	const perPage = /\bconst values = \w+\[(?:path|route)\]/.test(port.get(el.file)?.text ?? '');
 	const out: { route: string; page: string }[] = [];
-	for (const page of files.filter((f) => f !== DOCUMENT).slice(0, perPage ? SHARED_PAGES : 1)) {
+	for (const page of files.filter((f) => !DOCUMENTS.includes(f)).slice(0, perPage ? SHARED_PAGES : 1)) {
 		const routes = port.get(page)!.routes;
 		const base = routes.find((r) => !r.includes('?')) ?? routes[0];
 		if (base) out.push({ route: search ? `${base.split('?')[0]}${search}` : base, page });

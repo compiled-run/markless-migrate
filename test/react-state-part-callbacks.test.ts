@@ -74,6 +74,6 @@ test("Form.Root's onClearServerErrors runs after the app's submit handler, cance
 	assert.deepEqual(await run(), { now: [1, ''], later: [1, 'taken'] });
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
 	const source = `import { state } from '@markless/core';\nexport default function Page() @{\n\t${declarations.join('\n\t')}\n\t${out}\n}\n`;
-	const result = await compileTsrxModule({ filename: 'pages/t.tsrx', source, symbols: [] });
+	const result = await compileTsrxModule({ filename: 'pages/t.tsui', source, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), [], source);
 });

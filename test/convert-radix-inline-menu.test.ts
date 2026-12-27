@@ -84,7 +84,7 @@ test("a Radix menu mounted inside its menubar, not portaled, is a layer of its t
 		const dir = join(app, 'components', 'converted', 'layers');
 		const layers = await Promise.all((await readdir(dir).catch(() => [])).map((f) => readFile(join(dir, f), 'utf8')));
 		// A single page's body is its document's.
-		const shell = await readFile(join(app, 'document.tsrx'), 'utf8');
+		const shell = await readFile(join(app, 'document.tsui'), 'utf8');
 		const holding = (text: string) => [page, shell, ...layers].filter((source) => source.includes(text) && /data-mm-layer=/.test(source));
 		assert.equal(holding('New Tab').length, 1, "File's menu is one layer");
 		assert.equal(holding('Undo').length, 1, "Edit's menu is one layer");

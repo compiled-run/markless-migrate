@@ -37,7 +37,7 @@ function convert(list: StateComponent[], html: string, opens?: (el: Element) => 
 async function compiles(declarations: string[], out: string, computed = false): Promise<void> {
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
 	const source = `import { ${computed ? 'computed, ' : ''}state } from '@markless/core';\nexport default function Page() @{\n\t${declarations.join('\n\t')}\n\t${out}\n}\n`;
-	const result = await compileTsrxModule({ filename: 'pages/t.tsrx', source, symbols: [] });
+	const result = await compileTsrxModule({ filename: 'pages/t.tsui', source, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), [], source);
 }
 

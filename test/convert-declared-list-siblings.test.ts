@@ -60,7 +60,7 @@ before(async () => {
 	page = await readFile(join(app, report.routes.find((r) => r.route === '/')!.page), 'utf8');
 	// The page as Markless compiles it: the mmlist handler and the render of the page's markup with its rows.
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-	const compiled = await compileTsrxModule({ filename: 'pages/index.tsrx', source: page, symbols: [] });
+	const compiled = await compileTsrxModule({ filename: 'pages/index.tsui', source: page, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(compiled).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 	// What the compiled modules import from @markless/web, resolved where the compiler resolves it.
 	const fromCompiler = createRequire(createRequire(import.meta.url).resolve('@markless/compiler'));

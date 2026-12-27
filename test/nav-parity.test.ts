@@ -40,7 +40,7 @@ test('planNavigation: one destination per shape, reached from other layouts firs
 	assert.equal(planNavigation(served, { destinations: 1 }).destinations.length, 1);
 });
 
-const snap = (over: Partial<Parameters<typeof compareSnaps>[2]> = {}): Parameters<typeof compareSnaps>[2] => ({ url: '/docs/', html: ['lang=en'], body: [], head: ['title: Docs'], sheets: ['/site.css'], dom: ['body>main\t[]', 'body>main>p#clock\t"12:00:00"'], styles: { body: 'color: rgb(0, 0, 0); box: 0,0 1280x800' }, globals: ['lib'], scroll: '0,0', route: '{"file":"pages/docs.tsrx"}', ...over });
+const snap = (over: Partial<Parameters<typeof compareSnaps>[2]> = {}): Parameters<typeof compareSnaps>[2] => ({ url: '/docs/', html: ['lang=en'], body: [], head: ['title: Docs'], sheets: ['/site.css'], dom: ['body>main\t[]', 'body>main>p#clock\t"12:00:00"'], styles: { body: 'color: rgb(0, 0, 0); box: 0,0 1280x800' }, globals: ['lib'], scroll: '0,0', route: '{"file":"pages/docs.tsui"}', ...over });
 
 test('compareSnaps: names each part that differs, leaves out what changed on its own, groups computed styles', () => {
 	assert.deepEqual(compareSnaps('/docs/', 'in place from /', snap(), snap()), []);

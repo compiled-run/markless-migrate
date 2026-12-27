@@ -82,7 +82,7 @@ before(async () => {
 	page = await readFile(join(app, report.routes.find((r) => r.route === '/')!.page), 'utf8');
 	const dir = join(app, 'components', 'converted', 'layers');
 	layers = await Promise.all((await readdir(dir).catch(() => [])).map((f) => readFile(join(dir, f), 'utf8')));
-	outside = await Promise.all(['document.tsrx', join('components', 'converted', 'body-extras.tsrx')].map((f) => readFile(join(app, f), 'utf8').catch(() => '')));
+	outside = await Promise.all(['document.tsui', join('components', 'converted', 'body-extras.tsui')].map((f) => readFile(join(app, f), 'utf8').catch(() => '')));
 });
 after(async () => {
 	server.close();

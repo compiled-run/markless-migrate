@@ -13,7 +13,7 @@ components/converted/
 public/
 server/
 lib/parts/
-document.tsrx
+document.tsui
 head.ts
 heads.ts
 .migrate/

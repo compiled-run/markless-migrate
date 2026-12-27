@@ -47,7 +47,7 @@ before(async () => {
 		if (path === '/sitemap.xml') return { status: 200, type: 'application/xml', body: sitemap('https://www.example.com', SITEMAP_ROUTES) };
 		return SITEMAP_ROUTES.includes(path) ? { status: 200, body: page(`Old ${path}`) } : undefined;
 	});
-	next = await serve((path) => (['/', '/about', '/blog'].includes(path) ? { status: 200, body: ported(`Old ${path}`, `pages${path === '/' ? '/index' : path}.tsrx`) } : undefined));
+	next = await serve((path) => (['/', '/about', '/blog'].includes(path) ? { status: 200, body: ported(`Old ${path}`, `pages${path === '/' ? '/index' : path}.tsui`) } : undefined));
 	crawly = await serve((path, search) => {
 		const base = origin(crawly);
 		if (path === '/robots.txt') return { status: 200, type: 'text/plain', body: `User-agent: *\nAllow: /private/\nDisallow: /api/\nSitemap: ${base}/maps/index.xml\n` };
@@ -242,7 +242,7 @@ test('an app that answers every path with its HTML shell lists no robots.txt or 
 test('coverage per role: a signed-in route the new app lacks is missing for that role, and an old rule sending unknown paths to the dashboard is no catch-all', async () => {
 	const signedIn = (cookie: string | undefined) => /session=yes/.test(cookie ?? '');
 	const app = (pages: readonly string[], markless = false) => {
-		const mark = (html: string, path: string) => (markless ? html.replace('</body>', `<script type="@markless/core/route">{"file":"pages${path}.tsrx"}</script></body>`) : html);
+		const mark = (html: string, path: string) => (markless ? html.replace('</body>', `<script type="@markless/core/route">{"file":"pages${path}.tsui"}</script></body>`) : html);
 		const server = createServer((req, res) => {
 			const url = new URL(req.url ?? '/', 'http://x');
 			const known = ['/', '/login', ...pages];
@@ -289,7 +289,7 @@ test('a page the new app passes through from the old app, without Markless rende
 	const chat = { status: 302, location: `${origin(elsewhere)}/invite` };
 	const oldSite = await serve((path) => (path === '/chat' ? chat : path === '/feed.xml' ? { status: 200, type: 'application/rss+xml', body: '<rss version="2.0"></rss>' } : routes.includes(path) ? { status: 200, body: page(`Old ${path}`) } : undefined));
 	// `/` is ported; `/guide` is the old page byte for byte (a copied static file); the feed is a copied file, which is not a page; `/gone` is missing; `/chat` sends the visitor to another site, as both apps do.
-	const passing = await serve((path) => (path === '/chat' ? chat : path === '/' ? { status: 200, body: ported('Old /', 'pages/index.tsrx') } : path === '/guide' ? { status: 200, body: page('Old /guide') } : path === '/feed.xml' ? { status: 200, type: 'application/rss+xml', body: '<rss version="2.0"></rss>' } : undefined));
+	const passing = await serve((path) => (path === '/chat' ? chat : path === '/' ? { status: 200, body: ported('Old /', 'pages/index.tsui') } : path === '/guide' ? { status: 200, body: page('Old /guide') } : path === '/feed.xml' ? { status: 200, type: 'application/rss+xml', body: '<rss version="2.0"></rss>' } : undefined));
 	try {
 		const report = await runCheck({ oldOrigin: origin(oldSite), newOrigin: origin(passing), routes: [], coverage: routes, browser });
 		assert.equal(report.ok, false);

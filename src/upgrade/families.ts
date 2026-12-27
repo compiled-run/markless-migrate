@@ -14,7 +14,7 @@ export interface Family {
 	readonly states: ReadonlySet<string>;
 	/** Behaviours read from its code: `outside-press`, `focus-return`, `focus-containment`, `typeahead`, `anchor-positioning`. */
 	readonly behaviours: ReadonlySet<string>;
-	/** Bytes of its source (the parts' .tsrx and their helper .ts), an upper bound on what it adds to a page. */
+	/** Bytes of its source (the parts' .tsui and their helper .ts), an upper bound on what it adds to a page. */
 	readonly sourceBytes: number;
 	readonly dir: string;
 }
@@ -46,7 +46,7 @@ export async function readFamilies(uiDir: string): Promise<Map<string, Family>> 
 		let sourceBytes = 0;
 		if (dir) {
 			for (const file of await readdir(join(uiDir, 'src', dir))) {
-				if (!/\.(tsrx|ts)$/.test(file) || NOT_CODE.test(file)) continue;
+				if (!/\.(tsui|tsrx|ts)$/.test(file) || NOT_CODE.test(file)) continue;
 				const text = await readFile(join(uiDir, 'src', dir, file), 'utf8');
 				sourceBytes += Buffer.byteLength(text);
 				const code = text.replace(/^\s*\/\/.*$/gm, '');

@@ -17,7 +17,7 @@ const evidence = (route: string): RouteEvidence => {
 async function app(installed: boolean): Promise<{ dir: string; plan: CachingPlan }> {
 	const dir = await mkdtemp(join(tmpdir(), 'mm-fragment-isr-'));
 	await mkdir(join(dir, 'pages/docs'), { recursive: true });
-	await writeFile(join(dir, 'pages/docs/index.tsrx'), 'export default function Page() { return <p>docs</p>; }\n');
+	await writeFile(join(dir, 'pages/docs/index.tsui'), 'export default function Page() { return <p>docs</p>; }\n');
 	await writeFile(join(dir, 'vite.config.ts'), "export default { plugins: [] };\n");
 	await writeFile(join(dir, 'package.json'), JSON.stringify({ dependencies: { '@markless/router': '0.9.0', nitro: '3.0.260903-beta' } }));
 	if (installed) {
@@ -33,12 +33,12 @@ async function app(installed: boolean): Promise<{ dir: string; plan: CachingPlan
 
 test('cache apply refuses an app whose router is not installed, since without it no page\'s fragment URL is cached and every navigation runs a function', async () => {
 	const { dir, plan } = await app(false);
-	await assert.rejects(applyCaching(plan, dir, { '/docs': 'pages/docs/index.tsrx' }), /@markless\/router, nitro .*not installed.*install the app's dependencies/);
+	await assert.rejects(applyCaching(plan, dir, { '/docs': 'pages/docs/index.tsui' }), /@markless\/router, nitro .*not installed.*install the app's dependencies/);
 });
 
 test('cache apply with the router installed caches each page\'s fragment URL as the page is', async () => {
 	const { dir, plan } = await app(true);
-	const result = await applyCaching(plan, dir, { '/docs': 'pages/docs/index.tsrx' });
+	const result = await applyCaching(plan, dir, { '/docs': 'pages/docs/index.tsui' });
 	assert.equal(result.fragmentPath, '/_markless/fragment');
 	assert.match(await readFile(result.module, 'utf8'), /"\/_markless\/fragment\/docs": \{/);
 });

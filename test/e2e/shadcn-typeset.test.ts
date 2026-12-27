@@ -1,4 +1,4 @@
-// The shadcn-ui port's /typeset designer (examples/shadcn-ui-markless/lib/site/typeset.tsrx), built alone in
+// The shadcn-ui port's /typeset designer (examples/shadcn-ui-markless/lib/site/typeset.tsui), built alone in
 // fixtures/shadcn-typeset with the repository's parts, driven control by control. The expected values are what
 // ui.shadcn.com's /typeset at the pinned commit (mm-shadcn-ui-old.vercel.app) showed for the same steps.
 import assert from 'node:assert/strict';

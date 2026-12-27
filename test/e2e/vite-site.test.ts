@@ -778,7 +778,7 @@ describe('vite multi-page site', { concurrency: SUITE_CONCURRENCY }, () => {
 		assert.equal(converted.status, 0, `${converted.stdout}\n${converted.stderr}\n${JSON.stringify((JSON.parse(await readFile(join(cwd, '.migrate', 'inventory.json'), 'utf8')) as { allRoutes: { route: string }[] }).allRoutes.filter((r) => r.route.includes('members')))}`);
 		const report = JSON.parse(await readFile(join(cwd, '.migrate', 'convert', 'report.json'), 'utf8')) as { routes: { route: string; page: string }[] };
 		assert.deepEqual(report.routes.map((r) => r.route), ['/members/'], 'a page only a signed-in visitor reaches is converted as that role');
-		const written = async (dir: string) => (await Promise.all((await readdir(dir, { recursive: true })).filter((f) => f.endsWith('.tsrx')).map((f) => readFile(join(dir, f), 'utf8')))).join('\n');
+		const written = async (dir: string) => (await Promise.all((await readdir(dir, { recursive: true })).filter((f) => f.endsWith('.tsui')).map((f) => readFile(join(dir, f), 'utf8')))).join('\n');
 		const pages = await written(cwd);
 		assert.match(pages, /Welcome back, Sam\./, 'the page as the member sees it');
 		assert.doesNotMatch(pages, /Sign in/, 'not the login page a visitor who is not signed in is sent to');

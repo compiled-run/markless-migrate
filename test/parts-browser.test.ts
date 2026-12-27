@@ -465,7 +465,7 @@ test("another document's theme switch (the storage event next-themes' ThemeProvi
 	await page.close();
 });
 
-test("on /docs/directory the docs sidebar asks nothing of /r/registries.json: the directory's list (directory-list.tsrx) makes the page's one request, as the original's one useSearchRegistry does", async () => {
+test("on /docs/directory the docs sidebar asks nothing of /r/registries.json: the directory's list (directory-list.tsui) makes the page's one request, as the original's one useSearchRegistry does", async () => {
 	const page = await open('<aside><div data-docs-sidebar-content="">sidebar</div></aside>', ['site']);
 	const asked: string[] = [];
 	page.on('request', (request) => request.url().includes('registries.json') && asked.push(request.url()));

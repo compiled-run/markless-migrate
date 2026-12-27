@@ -44,7 +44,7 @@ test('a recorded chart its settled document does not hold is named, not dropped'
 });
 
 test('the convert report names each route with an unplaced chart, which fails the run, and each page read while still drawing, which does not', () => {
-	const base: ConvertReport = { routes: [{ route: '/a', page: 'pages/a.tsrx' } as never], dropped: {}, shared: [], assets: { copied: 0, missing: [] }, styles: 0, unconverted: [], failedCaptures: 0, endpoints: [], unported: [], unplacedCharts: [], stillCapped: [] };
+	const base: ConvertReport = { routes: [{ route: '/a', page: 'pages/a.tsui' } as never], dropped: {}, shared: [], assets: { copied: 0, missing: [] }, styles: 0, unconverted: [], failedCaptures: 0, endpoints: [], unported: [], unplacedCharts: [], stillCapped: [] };
 	assert.equal(convertFailed(base), false);
 	const drawing = { ...base, stillCapped: [{ route: '/live', viewports: ['desktop', 'mobile'] }] };
 	assert.equal(convertFailed(drawing), false);

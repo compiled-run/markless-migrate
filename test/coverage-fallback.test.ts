@@ -9,7 +9,7 @@ import { checkCoverage } from '../src/check/coverage-check.ts';
 function app(pages: readonly string[], markless = false): Promise<Server> {
 	const server = createServer((req, res) => {
 		const path = new URL(req.url ?? '/', 'http://x').pathname;
-		if (pages.includes(path)) res.writeHead(200, { 'content-type': 'text/html' }).end(`<title>${path}</title>${markless ? `<script type="@markless/core/route">{"file":"pages${path}.tsrx"}</script>` : ''}`);
+		if (pages.includes(path)) res.writeHead(200, { 'content-type': 'text/html' }).end(`<title>${path}</title>${markless ? `<script type="@markless/core/route">{"file":"pages${path}.tsui"}</script>` : ''}`);
 		else res.writeHead(302, { location: '/install' }).end();
 	});
 	return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server)));

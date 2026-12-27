@@ -90,7 +90,9 @@ export async function attributor(newSource: string, subjects: readonly Subject[]
 		const pkg = subjects.find((s) => s.package && (spec === s.package || spec.startsWith(`${s.package}/`)))?.package;
 		if (pkg) imports.set(pkg, [...(imports.get(pkg) ?? []), spec]);
 	}
-	const attribution = JSON.parse(await readFile(join(buildDir, 'public', 'build', 'byte-attribution.json'), 'utf8').catch(() => '{"chunks":{}}')) as { chunks: Attribution };
+	const facts = (dir: string) => readFile(join(buildDir, dir, 'build', 'byte-attribution.json'), 'utf8');
+	// An older Markless wrote it among the public files.
+	const attribution = JSON.parse(await facts('markless').catch(() => facts('public')).catch(() => '{"chunks":{}}')) as { chunks: Attribution };
 	const prints = new Map<string, Set<string>>();
 	const hashes = new Map<string, string>();
 	for (const s of subjects) {

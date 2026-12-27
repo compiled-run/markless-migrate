@@ -65,7 +65,7 @@ export function createServer(cwd: string): McpServer {
 				staging: z.boolean().optional().describe('Both origins are staging apps with test data, so writes may be sent to them'),
 				data: z.enum(['record', 'replay']).optional().describe('record: save what the old app fetched for this route in .migrate/data/; replay: serve that recording to both apps so both see the same data'),
 				source: z.string().optional().describe("Path to the old app's source, to find what varies between loads and which handlers write, and the old file and line behind each failing element"),
-				new_source: z.string().optional().describe("Path to the new Markless app's source, to name the .tsrx file and line behind each failing element"),
+				new_source: z.string().optional().describe("Path to the new Markless app's source, to name the .tsui file and line behind each failing element"),
 				auth: z.string().optional().describe('Auth file naming roles (login script or storage state each), as plan writes to .migrate/auth.json; the route is checked once per role and once anonymous'),
 				header: z.array(z.string()).optional().describe('name:value headers sent only to both apps, for example a bot-protection bypass token'),
 				cookie: z.array(z.string()).optional().describe('name=value cookies set on both apps, for example a bot-protection bypass cookie'),

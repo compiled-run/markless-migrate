@@ -58,7 +58,7 @@ before(async () => {
 	const report = await convert({ old: origin, app, only: ['/'], log: (line) => lines.push(line) });
 	page = await readFile(join(app, report.routes.find((r) => r.route === '/')!.page), 'utf8');
 	const components: string[] = [];
-	for (const entry of await readdir(join(app, 'components', 'converted'), { recursive: true }).catch((): string[] => [])) if (entry.endsWith('.tsrx')) components.push(await readFile(join(app, 'components', 'converted', entry), 'utf8'));
+	for (const entry of await readdir(join(app, 'components', 'converted'), { recursive: true }).catch((): string[] => [])) if (entry.endsWith('.tsui')) components.push(await readFile(join(app, 'components', 'converted', entry), 'utf8'));
 	written = [page, ...components].join('\n');
 });
 after(async () => {

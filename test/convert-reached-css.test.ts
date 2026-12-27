@@ -102,8 +102,8 @@ test('the cut keeps the rules for classes the old page showed after a use, count
 	const dir = await mkdtemp(join(tmpdir(), 'reached-capture-'));
 	const sheet = '.shell{a:1}.shell.shell--dim{a:2}.tool-panel .tool-panel__row{a:3}.never-shown{a:4}#menu{a:5}.shell--narrow{a:6}';
 	const files: Record<string, string> = {
-		'document.tsrx': '<body></body>',
-		'pages/index.tsrx': '<main id="app" class="shell"><button id="menu">Menu</button></main>',
+		'document.tsui': '<body></body>',
+		'pages/index.tsui': '<main id="app" class="shell"><button id="menu">Menu</button></main>',
 		'public/site.css': sheet,
 	};
 	try {
@@ -114,7 +114,7 @@ test('the cut keeps the rules for classes the old page showed after a use, count
 		const reveals = await captureReveals(browser, origin, '/', join(dir, 'reveals'), [VIEWPORTS[0]!]);
 		const toggles = await captureToggles(browser, origin, '/', join(dir, 'toggles'));
 		const head = [{ tag: 'link', attrs: { rel: 'stylesheet', href: '/site.css' } as Record<string, string> }];
-		const cut = (reached?: readonly Reached[]) => usedStylesheets(app, new Map([['/', { page: 'pages/index.tsrx', head, texts: [], ...(reached ? { reached } : {}) }]]));
+		const cut = (reached?: readonly Reached[]) => usedStylesheets(app, new Map([['/', { page: 'pages/index.tsui', head, texts: [], ...(reached ? { reached } : {}) }]]));
 		const firstScreen = await cut();
 		assert.equal(await readFile(join(app, 'public', firstScreen.heads.get('/')![0]!.attrs.href!), 'utf8'), '.shell{a:1}#menu{a:5}', 'the page\'s markup alone matches only its first screen');
 		assert.deepEqual(firstScreen.reachedBytes, {});

@@ -93,7 +93,7 @@ test('a router that marks fragments only by a header gets its pages kept by the 
 	assert.deepEqual(rules.routeRules['/js/app.3f2a9c01.js'], { headers: { 'cache-control': 'public, max-age=31536000, immutable' } });
 	assert.deepEqual(Object.keys(rules), ['routeRules'], 'no Vercel routes: nothing is split by the header');
 	assert.deepEqual(cacheRules(routes).routeRules['/'], { isr: { expiration: false, allowQuery: [] } }, 'no fragment navigation: ISR');
-	const prefs = classify({ evidence: evidence({}, {}, '/dash'), new: { ...NO_SIGNALS, ...fileSignals("const prefs = read(http.request.headers.get('cookie'));", 'pages/dash.tsrx') } });
+	const prefs = classify({ evidence: evidence({}, {}, '/dash'), new: { ...NO_SIGNALS, ...fileSignals("const prefs = read(http.request.headers.get('cookie'));", 'pages/dash.tsui') } });
 	assert.deepEqual(cacheRules([prefs]).routeRules['/dash'], { isr: false, headers: { 'cache-control': 'private, no-cache' } }, 'a preference cookie keeps it out of shared caches only');
 });
 
@@ -202,20 +202,21 @@ test('vite.config.ts gets migrateCache() in its plugins, once', () => {
 });
 
 test('Markless page files map to the routes the router serves them at', () => {
-	assert.equal(filePattern('pages/index.tsrx'), '/');
-	assert.equal(filePattern('pages/docs/index.tsrx'), '/docs');
-	assert.equal(filePattern('pages/blog/[slug].tsrx'), '/blog/:slug');
-	assert.equal(filePattern('pages/[...path].tsrx'), '/*path');
+	assert.equal(filePattern('pages/index.tsui'), '/');
+	assert.equal(filePattern('pages/docs/index.tsui'), '/docs');
+	assert.equal(filePattern('pages/blog/[slug].tsui'), '/blog/:slug');
+	assert.equal(filePattern('pages/blog/[slug].tsrx'), '/blog/:slug', 'an app on Markless before 0.28');
+	assert.equal(filePattern('pages/[...path].tsui'), '/*path');
 });
 
 test('a port that renders storage() or reads the request is never cached, whatever the old page was', async () => {
 	const dir = await mkdtemp(join(tmpdir(), 'mm-cache-app-'));
 	await mkdir(join(dir, 'pages'), { recursive: true });
-	await writeFile(join(dir, 'pages/index.tsrx'), "import { theme } from './theme.ts';\nexport default function Page() { return <p>{theme()}</p>; }\n");
+	await writeFile(join(dir, 'pages/index.tsui'), "import { theme } from './theme.ts';\nexport default function Page() { return <p>{theme()}</p>; }\n");
 	await writeFile(join(dir, 'pages/theme.ts'), "import { storage } from '@markless/core';\nexport const theme = storage('theme', 'light');\n");
 	const e = evidence({}, {}, '/');
 	const plan: CachingPlan = { version: 1, origin: 'http://old', generatedAt: '', routes: [classify({ evidence: e })], hashedAssets: [], evidence: [e] };
-	const [r] = await refineWithNewSource(plan, dir, { '/': 'pages/index.tsrx' });
+	const [r] = await refineWithNewSource(plan, dir, { '/': 'pages/index.tsui' });
 	assert.equal(r!.class, 'no-cache');
 	assert.match(r!.reasons[0]!, /new source reads the request: storage\(\): a cookie-backed value \(pages\/theme\.ts:2\)/);
 });
@@ -223,15 +224,15 @@ test('a port that renders storage() or reads the request is never cached, whatev
 test('a route the old app let a CDN keep is a regression when only the port reads the request on the server, and stops being one once the read moves to the browser', async () => {
 	const dir = await mkdtemp(join(tmpdir(), 'mm-cache-regress-'));
 	await mkdir(join(dir, 'pages/settings'), { recursive: true });
-	await writeFile(join(dir, 'pages/index.tsrx'), "export default function Page({ http }) { const theme = http.request.headers.get('cookie'); return <p>{theme}</p>; }\n");
-	await writeFile(join(dir, 'pages/settings/index.tsrx'), 'export default function Page() { return <p>settings</p>; }\n');
+	await writeFile(join(dir, 'pages/index.tsui'), "export default function Page({ http }) { const theme = http.request.headers.get('cookie'); return <p>{theme}</p>; }\n");
+	await writeFile(join(dir, 'pages/settings/index.tsui'), 'export default function Page() { return <p>settings</p>; }\n');
 	const routes = ['/', '/settings'].map((route) => evidence({}, {}, route));
 	const plan: CachingPlan = { version: 1, origin: 'http://old', generatedAt: '', routes: routes.map((e) => classify({ evidence: e })), hashedAssets: [], evidence: routes };
 	const found = await cachingRegressions(plan, dir, ['/', '/settings']);
 	assert.deepEqual(found.map((r) => [r.route, r.old, r.new]), [['/', 'prerender', 'no-cache']]);
-	assert.match(found[0]!.actual, /^never cached: the port's server code reads the request: .*http\.request headers \(pages\/index\.tsrx:1\)$/);
+	assert.match(found[0]!.actual, /^never cached: the port's server code reads the request: .*http\.request headers \(pages\/index\.tsui:1\)$/);
 	assert.match(formatRegression(found[0]!, ['/users']), /^FAIL  \/  \[caching\][^]*fix: +The old app reads nothing from the request on the server\. Read these values in the browser[^]*1 more route \(\/users\): one shared change covers them all\. The route stays red until it is fixed\.\n$/);
-	await writeFile(join(dir, 'pages/index.tsrx'), "export default function Page() { return <p>{document.cookie}</p>; }\n");
+	await writeFile(join(dir, 'pages/index.tsui'), "export default function Page() { return <p>{document.cookie}</p>; }\n");
 	assert.deepEqual(await cachingRegressions(plan, dir, ['/']), []);
 });
 
@@ -241,7 +242,7 @@ const vercel = (status: string) => ({ cdn: { vendor: 'vercel' as const, status: 
 test('check: a cached personal page, a shared fragment entry, stale-forever HTML and an uncached static page are each red', () => {
 	const personal = classify({ evidence: evidence({ setCookies: ['sid'] }) });
 	assert.deepEqual(judgeRoute(personal, observation([vercel('MISS'), vercel('HIT')])).map((f) => f.problem), ['cached-personal']);
-	const regressed = classify({ evidence: evidence({ cdn: { vendor: 'vercel', status: 'hit', raw: 'HIT' } }), new: { ...NO_SIGNALS, ...fileSignals("layoutPrefs(http.request.headers.get('cookie'))", 'pages/index.tsrx') } });
+	const regressed = classify({ evidence: evidence({ cdn: { vendor: 'vercel', status: 'hit', raw: 'HIT' } }), new: { ...NO_SIGNALS, ...fileSignals("layoutPrefs(http.request.headers.get('cookie'))", 'pages/index.tsui') } });
 	assert.deepEqual(judgeRoute(regressed, observation([vercel('MISS'), vercel('MISS')])).map((f) => f.problem), ['worse-than-old'], 'a port that reads cookies loses the CDN the old page had');
 	const page = classify({ evidence: evidence({ cdn: { vendor: 'netlify', status: 'hit', raw: 'hit' } }) });
 	assert.deepEqual(judgeRoute(page, observation([vercel('MISS'), vercel('HIT')])), []);
@@ -391,9 +392,9 @@ test('check asks for fragment and document in both orders on fresh entries and r
 test('a converted page that switches on its query string keeps each value apart in the cache', async () => {
 	const dir = await mkdtemp(join(tmpdir(), 'mm-cache-query-'));
 	await mkdir(join(dir, 'pages'), { recursive: true });
-	await writeFile(join(dir, 'pages/directory.tsrx'), 'export default function Page({ url }) @{\n\tconst search = url.search;\n\t<>@switch (search) {\n\t\t@case "?page=2": { <p>2</p> }\n\t\t@case "?page=3&sort=new": { <p>3</p> }\n\t\t@default: { <p>1</p> }\n\t}</>\n}\n');
+	await writeFile(join(dir, 'pages/directory.tsui'), 'export default function Page({ url }) @{\n\tconst search = url.search;\n\t<>@switch (search) {\n\t\t@case "?page=2": { <p>2</p> }\n\t\t@case "?page=3&sort=new": { <p>3</p> }\n\t\t@default: { <p>1</p> }\n\t}</>\n}\n');
 	const e = evidence({}, {}, '/directory');
 	const plan: CachingPlan = { version: 1, origin: 'http://old', generatedAt: '', routes: [classify({ evidence: e })], hashedAssets: [], evidence: [e] };
-	const [r] = await refineWithNewSource(plan, dir, { '/directory': 'pages/directory.tsrx' });
+	const [r] = await refineWithNewSource(plan, dir, { '/directory': 'pages/directory.tsui' });
 	assert.deepEqual(r!.allowQuery, ['page', 'sort']);
 });

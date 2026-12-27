@@ -62,9 +62,9 @@ async function buildPort(name: string, defect?: { find: string; replace: string 
 	const dir = join(root, 'fixtures/radix-dialog-markless');
 	await cp(source, dir, { recursive: true, filter: (path) => !/\/(node_modules|\.output|\.migrate)(\/|$)/.test(path.slice(source.length)) });
 	await symlink(join(source, 'node_modules'), join(dir, 'node_modules'));
-	await writeFile(join(dir, 'pages/plain.tsrx'), PLAIN);
+	await writeFile(join(dir, 'pages/plain.tsui'), PLAIN);
 	if (defect) {
-		const file = join(root, 'src/library/ports/radix-ui-react-dialog/dialog.tsrx');
+		const file = join(root, 'src/library/ports/radix-ui-react-dialog/dialog.tsui');
 		const text = await readFile(file, 'utf8');
 		assert.ok(text.includes(defect.find), `${defect.find} not in the dialog part`);
 		await writeFile(file, text.replace(defect.find, defect.replace));

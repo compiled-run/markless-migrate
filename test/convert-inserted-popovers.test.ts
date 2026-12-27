@@ -200,7 +200,7 @@ test("a declared state that opens the Colour popover from the tool's panel write
 
 test('the page compiles', async () => {
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-	for (const [filename, source] of [['pages/index.tsrx', page], ...layers.map((l, i) => [`components/converted/layers/layer-${i}.tsrx`, l])] as const) {
+	for (const [filename, source] of [['pages/index.tsui', page], ...layers.map((l, i) => [`components/converted/layers/layer-${i}.tsui`, l])] as const) {
 		const result = await compileTsrxModule({ filename, source, symbols: [] });
 		assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), [], filename);
 	}

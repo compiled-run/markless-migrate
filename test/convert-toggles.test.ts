@@ -520,7 +520,7 @@ test("a tab list's keys that move focus are cancelled before its handler's code 
 		assert.equal(plan.add(body(doc), (el) => attr(el, 'role') === 'tab', () => undefined), 1);
 		const markup = emitElement(list, { bind: (el) => plan.bind(el) });
 		const source = `import { state } from '@markless/core';\nimport { roving, tabValue } from './roving.ts';\nexport function Tabs() @{\n\t${plan.bind(list)!.declare!.join('\n\t')}\n\t${markup}\n}\n`;
-		const result = await compileTsrxModule({ filename: 'tabs.tsrx', source, symbols: [] });
+		const result = await compileTsrxModule({ filename: 'tabs.tsui', source, symbols: [] });
 		const events = (result.protocolView.events as readonly { eventName: string; syncPolicy?: Policy }[]).filter((e) => e.eventName === 'keydown');
 		assert.equal(events.length, 1, source);
 		return events[0]!.syncPolicy;

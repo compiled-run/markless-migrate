@@ -1,11 +1,12 @@
 import { parse } from 'yuku';
 import { parse as parseTsrx } from 'yuku-tsrx';
+import { isMarklessSource } from '../markless-source.ts';
 
 // biome-ignore lint/suspicious/noExplicitAny: ESTree from yuku and yuku-tsrx, walked generically
 type Node = any;
 
 /** The files the class facts read as code: what the app's modules can be. */
-export const MODULE = /\.(?:[mc]?[jt]sx?|tsrx)$/;
+export const MODULE = /\.(?:[mc]?[jt]sx?|tsui|tsrx)$/;
 
 // The class-like word a template's text ends with right before an interpolation: `style-${name}` builds `style-…`.
 const START = /(?:^|[\s"'`])(-?[A-Za-z_][\w-]*-)$/;
@@ -15,7 +16,7 @@ const CLASS_HELPERS = new Set(['cn', 'clsx', 'classNames', 'classnames', 'cva', 
 /** A module's syntax tree, or undefined where it does not parse. */
 export function parseModule(file: string, text: string): Node | undefined {
 	try {
-		return file.endsWith('.tsrx') ? parseTsrx(text, { lang: 'tsx' }).program : parse(text, { path: file, sourceType: 'module' }).program;
+		return isMarklessSource(file) ? parseTsrx(text, { lang: 'tsx' }).program : parse(text, { path: file, sourceType: 'module' }).program;
 	} catch {
 		return undefined;
 	}

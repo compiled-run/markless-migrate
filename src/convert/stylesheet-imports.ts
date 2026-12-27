@@ -149,8 +149,8 @@ function joinable(sheets: readonly string[], combined: string): boolean {
 	}
 }
 
-/** Imports the shared sheets into document.tsrx, so every page carries them ahead of its own and a navigation keeps them. Call after importStylesheets, which clears the copies. */
+/** Imports the shared sheets into document.tsui, so every page carries them ahead of its own and a navigation keeps them. Call after importStylesheets, which clears the copies. */
 export async function importIntoDocument(app: string, publicDir: string, sheets: readonly string[]): Promise<{ urls: string[]; dropped: DroppedRule[] } | undefined> {
-	const done = await importInto(app, 'document.tsrx', sheets, copier(publicDir));
+	const done = await importInto(app, 'document.tsui', sheets, copier(publicDir));
 	return done && { urls: done.urls, dropped: [...done.dropped.values()].flat() };
 }

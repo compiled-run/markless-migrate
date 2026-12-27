@@ -191,7 +191,7 @@ export async function usedStylesheets<T extends Tag>(app: string, heads: Readonl
 		}
 	};
 	const shared = new Set<string>(await filesUnder(join(app, 'lib')));
-	await closure('document.tsrx', shared);
+	await closure('document.tsui', shared);
 	const sharedTokens = classTokens(await Promise.all([...shared].map(read)));
 	// The classes the code builds from templates, read from each module's syntax tree once.
 	const facts = new Map<string, Promise<ClassFacts | undefined>>();

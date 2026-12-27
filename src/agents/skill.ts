@@ -48,7 +48,7 @@ and dark", "dialog: close by Escape, the backdrop and the close button, during a
 
 - Implement every behaviour of a route in Markless: a shared part where one exists (a @markless/ui family),
   otherwise the new app's own Markless code. When one is done, record where in \`.migrate/usage-map.json\`:
-  \`{ "<behaviour id>": { "by": "components/theme-toggle.tsrx" } }\` (or \`"by": "@markless/ui modal"\`).
+  \`{ "<behaviour id>": { "by": "components/theme-toggle.tsui" } }\` (or \`"by": "@markless/ui modal"\`).
   \`markless-migrate usage\` prints used / implemented / checked.
 - Never ship another framework's runtime: no React, Vue, Svelte, htmx.js, alpine.js, _hyperscript, jQuery or a
   framework's component bundle loaded or run by a page. \`markless-migrate guard build\` fails a build where a
@@ -215,7 +215,7 @@ Markless state and a handler that does what the attribute did, with the same req
   point to it in the final report.
 - Pass the old app's source (\`source\`, \`--source\`) and the Markless app's (\`new_source\`, \`--new-source\`):
   each failing element then carries a \`where\` line naming the old file and line that renders it and the
-  \`.tsrx\` file and line that renders it now, or the \`.tsrx\` page that is missing it. Start there.
+  \`.tsui\` file and line that renders it now, or the \`.tsui\` page that is missing it. Start there.
 - Convert in the order \`plan\` prints (shared layouts and components first); \`status\` shows progress
   in that order. \`check --all\` also checks routes only the source knows and the non-page endpoints
   (robots.txt, sitemaps, feeds, the manifest, \`/.well-known\`, JSON routes); a route whose dynamic

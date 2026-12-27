@@ -101,7 +101,7 @@ async function convertApp(origin: string, name: string, states: readonly Declare
 	};
 	await read(join(app, 'public'));
 	const components = new Map<string, string>();
-	for (const entry of await readdir(join(app, 'components', 'converted'), { recursive: true }).catch((): string[] => [])) if (entry.endsWith('.tsrx')) components.set(entry, await readFile(join(app, 'components', 'converted', entry), 'utf8'));
+	for (const entry of await readdir(join(app, 'components', 'converted'), { recursive: true }).catch((): string[] => [])) if (entry.endsWith('.tsui')) components.set(entry, await readFile(join(app, 'components', 'converted', entry), 'utf8'));
 	return { app, page: out, css: css.join('\n'), components, lines };
 }
 
@@ -176,7 +176,7 @@ test("a control inside what a phone state inserts is used with that state on at 
 
 test('the page with both copies compiles', async () => {
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-	const result = await compileTsrxModule({ filename: 'pages/index.tsrx', source: out, symbols: [] });
+	const result = await compileTsrxModule({ filename: 'pages/index.tsui', source: out, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 });
 
@@ -279,7 +279,7 @@ render();
 	const { server: two, origin } = await serve(html, ['/', '/two']);
 	const { app: shared, page, components } = await convertApp(origin, 'viewport-shared-', [], ['/', '/two'], []);
 	try {
-		const files = new Map([['pages/index.tsrx', page], ...[...components].map(([name, source]) => [`components/converted/${name}`, source] as const)]);
+		const files = new Map([['pages/index.tsui', page], ...[...components].map(([name, source]) => [`components/converted/${name}`, source] as const)]);
 		const all = [...files.values()].join('\n');
 		const pens = [...all.matchAll(/<button type="button" class="tool" aria-pressed=\{(\w+) \? "true" : "false"\}/g)].map(([, state]) => state);
 		assert.equal(pens.length, 2, all);
@@ -345,7 +345,7 @@ document.addEventListener('click', (event) => {
 		const report = await convert({ old: origin, app: made, only: ['/'], log: (line) => lines.push(line) });
 		const page = await readFile(join(made, report.routes.find((r) => r.route === '/')!.page), 'utf8');
 		const components: string[] = [];
-		for (const entry of await readdir(join(made, 'components', 'converted'), { recursive: true }).catch((): string[] => [])) if (entry.endsWith('.tsrx')) components.push(await readFile(join(made, 'components', 'converted', entry), 'utf8'));
+		for (const entry of await readdir(join(made, 'components', 'converted'), { recursive: true }).catch((): string[] => [])) if (entry.endsWith('.tsui')) components.push(await readFile(join(made, 'components', 'converted', entry), 'utf8'));
 		const all = [page, ...components].join('\n');
 		const trigger = /<button type="button" data-slot="sidebar-trigger"[\s\S]*?>Toggle Sidebar/.exec(page)?.[0];
 		assert.ok(trigger, page);
@@ -428,7 +428,7 @@ document.addEventListener('click', (event) => {
 		const report = await convert({ old: origin, app: made, only: ['/'], log: (line) => lines.push(line) });
 		const page = await readFile(join(made, report.routes.find((r) => r.route === '/')!.page), 'utf8');
 		const components: string[] = [];
-		for (const entry of await readdir(join(made, 'components', 'converted'), { recursive: true }).catch((): string[] => [])) if (entry.endsWith('.tsrx')) components.push(await readFile(join(made, 'components', 'converted', entry), 'utf8'));
+		for (const entry of await readdir(join(made, 'components', 'converted'), { recursive: true }).catch((): string[] => [])) if (entry.endsWith('.tsui')) components.push(await readFile(join(made, 'components', 'converted', entry), 'utf8'));
 		const all = [page, ...components].join('\n');
 		const els = [...walk(body(parseDocument(all)))];
 		const layers = els.filter((el) => attr(el, 'data-mm-layer') !== undefined && [...walk(el)].some((x) => attr(x, 'data-swipe-direction') !== undefined));

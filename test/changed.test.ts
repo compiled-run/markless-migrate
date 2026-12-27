@@ -16,21 +16,21 @@ test('--changed re-checks red, unchecked and edited routes, skips green untouche
 	git('config', 'user.email', 't@example.com');
 	git('config', 'user.name', 't');
 	await mkdir(join(dir, 'pages/about'), { recursive: true });
-	for (const f of ['pages/index.tsrx', 'pages/about/index.tsrx', 'document.tsrx', 'vite.config.ts']) await writeFile(join(dir, f), 'x\n');
+	for (const f of ['pages/index.tsui', 'pages/about/index.tsui', 'document.tsui', 'vite.config.ts']) await writeFile(join(dir, f), 'x\n');
 	git('add', '.');
 	git('commit', '-qm', 'one');
 	const commit = (await gitHead(dir))!;
 	assert.match(commit, /^[0-9a-f]{40}$/);
 	const results = {
-		'/': state('/', true, commit, ['pages/index.tsrx', 'document.tsrx']),
-		'/about/': state('/about/', true, commit, ['pages/about/index.tsrx', 'document.tsrx']),
-		'/about/ as member': state('/about/', true, commit, ['pages/about/index.tsrx', 'document.tsrx']),
+		'/': state('/', true, commit, ['pages/index.tsui', 'document.tsui']),
+		'/about/': state('/about/', true, commit, ['pages/about/index.tsui', 'document.tsui']),
+		'/about/ as member': state('/about/', true, commit, ['pages/about/index.tsui', 'document.tsui']),
 		'/red/': state('/red/', false, commit, []),
 		'/old/': state('/old/', true, undefined, []),
 	};
 	const since = (c: string) => changedSince(dir, c);
 	assert.deepEqual(await selectChanged(['/', '/about/', '/red/', '/old/', '/new/'], results, since), { check: ['/red/', '/old/', '/new/'], skipped: ['/', '/about/'] });
-	await writeFile(join(dir, 'pages/about/index.tsrx'), 'y\n');
+	await writeFile(join(dir, 'pages/about/index.tsui'), 'y\n');
 	await mkdir(join(dir, '.migrate'));
 	await writeFile(join(dir, '.migrate/results.json'), '{}');
 	assert.deepEqual((await selectChanged(['/', '/about/'], results, since)).check, ['/about/'], 'an unstaged edit to the about page; .migrate/ is ignored');

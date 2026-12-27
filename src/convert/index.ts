@@ -91,7 +91,7 @@ import { appUrlDeclaration, emitChildren, emitElement, emitHtmlChildren, withOri
 const SHARED_CSS = 'shared-css.json';
 const PHONE = VIEWPORTS.find((v) => v.isMobile)!;
 
-// Markless wires no handler written in document.tsrx, so each page's root carries the delegating handlers.
+// Markless wires no handler written in document.tsui, so each page's root carries the delegating handlers.
 const ROOT_HANDLERS = '__MM_ROOT_HANDLERS__';
 const PAGE_SHOWN = 'PAGE_SHOWN';
 const NOT_FOUND = '/_markless-migrate/not-found';
@@ -134,7 +134,7 @@ function withPartImports(source: string, dir: string, registries: Registries): s
 	if (/\bplayScene\(event/.test(out)) out = out.replace('\n', `\nimport { playScene } from '${dir}/scene.ts';\n`);
 	const dayPicker = ['dayPickerView', 'dayPickerModel', 'dayPickerEvent', 'dayPickerWake', 'dayPickerSet', 'dayPickerLabel', 'dayPickerClose', 'dayPickerField', 'dayPickerTyped', 'dayPickerRead', 'dayPickerFieldKey'].filter((name) => new RegExp(`\\b${name}\\(`).test(out));
 	const sharedPickers = [...new Set(out.match(/\bdpShared\d+(?=\(\))/g) ?? [])];
-	if (sharedPickers.length) out = out.replace('\n', `\nimport { ${sharedPickers.join(', ')} } from '${dir}/../../components/converted/day-pickers.tsrx';\n`);
+	if (sharedPickers.length) out = out.replace('\n', `\nimport { ${sharedPickers.join(', ')} } from '${dir}/../../components/converted/day-pickers.tsui';\n`);
 	if (dayPicker.length) out = out.replace('\n', `\nimport { computed } from '@markless/core';\nimport { ${dayPicker.join(', ')} } from '${dir}/day-picker.ts';\n`);
 	const chronoNames = ['chronoDate', 'loadChrono'].filter((name) => new RegExp(`\\b${name}\\(`).test(out));
 	if (chronoNames.length) out = out.replace('\n', `\nimport { ${chronoNames.join(', ')} } from '${dir}/chrono-date.ts';\n`);
@@ -314,12 +314,12 @@ export interface ConvertReport {
 /** Whether the run fails: no page written, a capture that failed loudly, or a recorded chart that is not on its page. */
 export const convertFailed = (report: ConvertReport): boolean => !report.routes.length || Boolean(report.failedCaptures) || report.unplacedCharts.length > 0;
 
-/** The page file a route is served from: `/` is `pages/index.tsrx`, a path with routes under it is its folder's index. */
+/** The page file a route is served from: `/` is `pages/index.tsui`, a path with routes under it is its folder's index. */
 export function pageFile(pathname: string, folders: ReadonlySet<string>): string {
 	const clean = pathname.replace(/\/+$/, '') || '/';
-	if (clean === '/') return 'pages/index.tsrx';
+	if (clean === '/') return 'pages/index.tsui';
 	const segments = clean.slice(1).split('/').map((s) => decodeURIComponent(s).replace(/[^\w.-]/g, '_'));
-	return folders.has(clean) ? `pages/${segments.join('/')}/index.tsrx` : `pages/${segments.join('/')}.tsrx`;
+	return folders.has(clean) ? `pages/${segments.join('/')}/index.tsui` : `pages/${segments.join('/')}.tsui`;
 }
 
 function folderSet(pathnames: readonly string[]): Set<string> {
@@ -1789,7 +1789,7 @@ export const ROUTES: Readonly<Record<string, { readonly tags: readonly number[];
 
 /**
  * Turns every HTML route of the old site into a Markless page: the document a visitor's browser ends up with (captured
- * the way `check` loads it), without the old framework's runtime, as `.tsrx`; the head per route; shared regions as
+ * the way `check` loads it), without the old framework's runtime, as `.tsui`; the head per route; shared regions as
  * components; the old browser behaviour of known parts bound to Markless handlers; and every resource copied byte for byte.
  */
 export async function convert(options: ConvertOptions): Promise<ConvertReport> {
@@ -3085,7 +3085,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	};
 	for (const [route, extras] of pagesWiring(bodyParts.extras, wired)) if (!ownExtras.has(route)) ownExtras.set(route, extras);
 	const fragmentPrefix = await fragmentPath(app);
-	const fileOf = (route: string) => (route === NOT_FOUND ? 'pages/404.tsrx' : pageFile(new URL(route, options.old).pathname, folders));
+	const fileOf = (route: string) => (route === NOT_FOUND ? 'pages/404.tsui' : pageFile(new URL(route, options.old).pathname, folders));
 	const variantPlans = new Map<string, { readonly base: string; readonly plan: QueryVariants; failed?: string; readonly used: Set<string>; readonly components: Set<SharedComponent> }>();
 	const byPage = new Map<string, string[]>();
 	for (const route of prepared.keys()) (byPage.get(fileOf(route)) ?? byPage.set(fileOf(route), []).get(fileOf(route))!).push(route);
@@ -3201,9 +3201,9 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		for (const v of variants) for (const part of v.parts) imports.add(part.import(partsDir(file)));
 		if (bodyAfter) {
 			const ranges = [...new Set(variants.flatMap((v) => [...v.markup.matchAll(/<(BodyAfter\d+) /g)].map((m) => m[1]!)))];
-			imports.add(`import BodyAfter${ranges.length ? `, { ${ranges.join(', ')} }` : ''} from '${relative(dirname(join(app, file)), join(app, 'components', 'converted', 'body-after.tsrx')).replace(/^(?!\.)/, './')}';`);
+			imports.add(`import BodyAfter${ranges.length ? `, { ${ranges.join(', ')} }` : ''} from '${relative(dirname(join(app, file)), join(app, 'components', 'converted', 'body-after.tsui')).replace(/^(?!\.)/, './')}';`);
 		}
-		for (const name of static_ ? static_.layers : variants.flatMap((v) => v.layers)) imports.add(`import ${name} from '${relative(dirname(join(app, file)), join(app, 'components', 'converted', 'layers', `${name.replace(/^Layer/, 'layer-')}.tsrx`)).replace(/^(?!\.)/, './')}';`);
+		for (const name of static_ ? static_.layers : variants.flatMap((v) => v.layers)) imports.add(`import ${name} from '${relative(dirname(join(app, file)), join(app, 'components', 'converted', 'layers', `${name.replace(/^Layer/, 'layer-')}.tsui`)).replace(/^(?!\.)/, './')}';`);
 		const pathExpr = lit(pathOf(base.route));
 		if (variant && others.length) log(static_ ? `${pathOf(base.route)}: ${others.length + 1} captured queries written as one page built ahead, ${static_.differs ? 'the query resolved in the browser' : 'all alike'}` : `${pathOf(base.route)}: rendered per query on the server: ${variant.failed ?? 'what follows the page differs by query'}`);
 		let markup: string;
@@ -3281,7 +3281,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		documentParts.push({ part: 'next-themes', import: (dir) => `import { earlyThemeScript } from '${dir}/next-themes.ts';` });
 		log(`theme toggle "${toggle.name}" answers from the first paint (next-themes ${themeOptions.attribute}, key ${themeOptions.storageKey})`);
 	}
-	await writeFile(join(app, 'document.tsrx'), appUrlDeclaration(documentModule(bodyParts, (el) => withInPlace(el, bindParts(el, usedPorts)), noteDropped, partsDir('document.tsrx'), documentParts, headScripts)));
+	await writeFile(join(app, 'document.tsui'), appUrlDeclaration(documentModule(bodyParts, (el) => withInPlace(el, bindParts(el, usedPorts)), noteDropped, partsDir('document.tsui'), documentParts, headScripts)));
 	await writeFile(join(app, 'head.ts'), HEAD_HELPER);
 	await writeParts(app, usedPorts, choices, [...(tables.used ? ['tanstack-table'] : []), ...(dayPickers.chrono ? ['chrono-date'] : []), ...(await siteImportedParts(app))], dayPickers.chrono ? { 'chrono-node': dayPickers.chrono } : {});
 	await writeRegistries(app, registrySets.values(), !options.only?.length);
@@ -3307,7 +3307,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	for (const layer of layers.files) await writeFile(join(app, 'components', 'converted', layer.file), appUrlDeclaration(withPartImports(layer.source, partsDir(join('components', 'converted', layer.file)), shared)));
 	// The calendar views date pickers share between their popover and their trigger, at page scope.
 	const sharedPickers = dayPickers.sharedModule(`../../lib/parts/${CONFIGS_MODULE}`, '../../lib/parts');
-	if (sharedPickers) await writeFile(join(app, 'components', 'converted', 'day-pickers.tsrx'), sharedPickers);
+	if (sharedPickers) await writeFile(join(app, 'components', 'converted', 'day-pickers.tsui'), sharedPickers);
 	const sharedTables = tables.sharedModule('../../lib/parts');
 	if (sharedTables) await writeFile(join(app, 'components', 'converted', TABLES_SHARED), sharedTables);
 	await rm(join(app, 'public', '_converted', 'layers'), { recursive: true, force: true });
@@ -3322,9 +3322,9 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		const standIn = pageComponentOf(el, siteComponents);
 		return standIn ? { replace: `<${componentName(standIn)} />` } : withInPlace(el, bindParts(el, usedPorts));
 	};
-	const extrasFile = join('components', 'converted', 'body-extras.tsrx');
+	const extrasFile = join('components', 'converted', 'body-extras.tsui');
 	await writeFile(join(app, extrasFile), appUrlDeclaration(withSiteImports(extrasModule(documentExtras(bodyParts, new Set(ownExtras.keys())), noteDropped, layers, extrasBind), siteComponents, appDir(extrasFile))));
-	if (bodyAfter) await writeFile(join(app, 'components', 'converted', 'body-after.tsrx'), appUrlDeclaration(bodyAfter));
+	if (bodyAfter) await writeFile(join(app, 'components', 'converted', 'body-after.tsui'), appUrlDeclaration(bodyAfter));
 	for (const line of tables.notes.slice(tableNotesPlaced)) log(`  ${line}; it renders as the old page showed it`);
 	log(`layers: ${layers.files.length} distinct, each compiled once; ${layers.everywhere.length} on every page; ${layers.served.length} served as files and mounted on use`);
 	await mkdir(join(app, 'lib', 'parts'), { recursive: true });
@@ -3391,7 +3391,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 				const routes = pagesOf.get(page)!;
 				// A class the old page showed only after a use may be on any element.
 				const reached = classTokens(routes.flatMap((r) => reachedOf(r).flatMap(([, texts]) => texts)));
-				current = { page, oracle: codeOf([page, 'document.tsrx']).then((code) => togetherIn([...routes.flatMap((r) => (prepared.has(r) ? elementClasses(prepared.get(r)!) : [])), ...code.elements], { has: (t) => code.floating.has(t) || reached.has(t) })) };
+				current = { page, oracle: codeOf([page, 'document.tsui']).then((code) => togetherIn([...routes.flatMap((r) => (prepared.has(r) ? elementClasses(prepared.get(r)!) : [])), ...code.elements], { has: (t) => code.floating.has(t) || reached.has(t) })) };
 			}
 			return current.oracle;
 		};

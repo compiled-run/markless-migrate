@@ -76,6 +76,6 @@ test('markup a phone toggle and phone states insert in one place is written once
 
 test('the page with the panel written once compiles', async () => {
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-	const result = await compileTsrxModule({ filename: 'pages/index.tsrx', source: out, symbols: [] });
+	const result = await compileTsrxModule({ filename: 'pages/index.tsui', source: out, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 });

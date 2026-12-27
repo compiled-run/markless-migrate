@@ -8,7 +8,7 @@ test('a template counts as a built class where its value reaches a class: an att
 	assert.deepEqual(
 		builtStarts(
 			facts({
-				'a.tsrx': 'export default function A() @{ <div className={`size-${n}`} class={on ? `tone-${t}` : "x"}></div> }',
+				'a.tsui': 'export default function A() @{ <div className={`size-${n}`} class={on ? `tone-${t}` : "x"}></div> }',
 				'b.ts': 'el.classList.add(`style-${s}`); el.classList.toggle(`base-color-${c}`, true); cn(`text-${c}`, x); el.className = `gap-${g}`; el.setAttribute("class", `ring-${r}`);',
 			}),
 		).sort(),
@@ -28,7 +28,7 @@ test('a template that names an id, an attribute, a selector, a key, a URL, a log
 	assert.deepEqual(
 		builtStarts(
 			facts({
-				'a.tsrx': 'export default function A() @{ <div id={`create-${p}`} aria-labelledby={`create-${p}-tab`} data-mm-layer={`create-${p}`}></div> }',
+				'a.tsui': 'export default function A() @{ <div id={`create-${p}`} aria-labelledby={`create-${p}-tab`} data-mm-layer={`create-${p}`}></div> }',
 				'b.ts': 'el.setAttribute(`data-${k}`, v); toggle(el, `data-overflow-${e}`, on); document.querySelector(`[data-slot="q-${s}"]`); const items = list.map((i) => ({ key: `ellipsis-${i}` })); console.log(`log-${x}`); fetch(`/api-${x}`); type A = { attribute: `data-${string}` };',
 			}),
 		),

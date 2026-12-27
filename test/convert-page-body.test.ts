@@ -18,6 +18,6 @@ test('a toaster between two branches of a page compiles', async () => {
 	const toaster = '<section aria-label="Notifications alt+T">@for (const list of lists; key list.position) { <ol>@for (const t of list.toasts; key t.id) { <li>{t.text}</li> }</ol> }</section>';
 	const body = pageBody('<main>Hi</main>', [{ markup: toaster, toaster: true }, { markup: '<Portal />' }], 'PAGE_SHOWN');
 	const source = `import { state } from '@markless/core';\nfunction Portal() @{ <div role="region" aria-label="Notifications"></div> }\nconst PAGE_SHOWN = true;\nexport default function Page() @{\n\tlet lists = state([{ position: 'top', toasts: [{ id: 1, text: 'a' }] }]);\n\t${body}\n}\n`;
-	const result = await compileTsrxModule({ filename: 'pages/t.tsrx', source, symbols: [] });
+	const result = await compileTsrxModule({ filename: 'pages/t.tsui', source, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 });

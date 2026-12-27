@@ -126,7 +126,7 @@ test('rows the old page shows at load are the first items, keyed by the declared
 
 test('the page with its lists compiles', async () => {
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-	const result = await compileTsrxModule({ filename: 'pages/index.tsrx', source: page, symbols: [] });
+	const result = await compileTsrxModule({ filename: 'pages/index.tsui', source: page, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 });
 
@@ -192,7 +192,7 @@ test('a list inside markup a declared state inserted is written there, beside a 
 		assert.ok(v, out);
 		assert.match(out, new RegExp(`@if \\(ds\\d+\\) \\{ <><aside class="find"><input aria-label="Find text" class="find-q" /><div class="hits" onClick=[^]*?\\}\\}>@for \\(const item of ${v}; key item\\.key\\) \\{ <div class="hit" data-mm-item=\\{item\\.key\\} data-mm-of="hits">\\{item\\.f0\\}</div> \\}</div></aside></> \\}`), out);
 		const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-		const result = await compileTsrxModule({ filename: 'pages/index.tsrx', source: out, symbols: [] });
+		const result = await compileTsrxModule({ filename: 'pages/index.tsui', source: out, symbols: [] });
 		assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 	} finally {
 		server2.close();

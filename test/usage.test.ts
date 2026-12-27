@@ -120,14 +120,14 @@ test('theme features are recognised only on a page that theme drew, and the conf
 test('implemented means declared in usage-map.json and found in the new app; checked means every obligation is one this checker performs', async () => {
 	const app = await mkdtemp(join(tmpdir(), 'mm-new-'));
 	await mkdir(join(app, 'components'));
-	await writeFile(join(app, 'components', 'nav.tsrx'), `import { modal } from '@markless/ui';\nexport default function Nav() @{ <nav /> }\n`);
+	await writeFile(join(app, 'components', 'nav.tsui'), `import { modal } from '@markless/ui';\nexport default function Nav() @{ <nav /> }\n`);
 	const into = new Behaviours();
 	pageBehaviours(parseHtml(HTMX_PAGE), '/', into);
 	const behaviours = into.list();
 	const toggle = behaviours.find((b) => b.library === 'hyperscript')!;
 	const star = behaviours.find((b) => b.kind === 'embed-frame')!;
 	const boost = behaviours.find((b) => b.kind === 'boost')!;
-	const map = { [toggle.id]: { by: 'components/nav.tsrx' }, [star.id]: { by: 'components/missing.tsrx' }, 'htmx:extension*': { by: '@markless/ui modal' }, [boost.id]: { by: '@markless/ui tabs' } };
+	const map = { [toggle.id]: { by: 'components/nav.tsui' }, [star.id]: { by: 'components/missing.tsui' }, 'htmx:extension*': { by: '@markless/ui modal' }, [boost.id]: { by: '@markless/ui tabs' } };
 	const impl = await implementations(behaviours, map, app);
 	const status = (id: string) => impl.find((i) => i.behaviour === id)!;
 	assert.equal(status(toggle.id).status, 'implemented');
@@ -145,7 +145,7 @@ test('implemented means declared in usage-map.json and found in the new app; che
 	assert.match(text, /used 7 \/ implemented in Markless 3 \(43%\) \/ checked \d+/);
 	assert.match(text, /Runtimes the old pages load, none of which the port may ship .*: htmx/);
 	const brief = routeBrief({ version: 1, generatedAt: '', pages: 1, behaviours, obligations, scripts: [], limits: [] }, impl, '/')!;
-	assert.match(brief, /\[implemented by components\/nav\.tsrx\] hyperscript:on click:/);
+	assert.match(brief, /\[implemented by components\/nav\.tsui\] hyperscript:on click:/);
 	assert.match(brief, /check: .*use it twice and three times/);
 	assert.match(brief, /record where in \.migrate\/usage-map\.json/);
 });

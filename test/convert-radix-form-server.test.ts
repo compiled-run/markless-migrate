@@ -88,6 +88,6 @@ test("the state's server errors reach each field's element, and its messages sta
 	assert.match(out, /onClick=\{\(\) => \(serverErrors_0 = \{ email: true, pin: true \}\)\}/);
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
 	const source = `import { state } from '@markless/core';\nconst mount = (_: string) => {};\nexport default function Page() @{\n\t${declarations.join('\n\t')}\n\t${out}\n}\n`;
-	const result = await compileTsrxModule({ filename: 'pages/t.tsrx', source, symbols: [] });
+	const result = await compileTsrxModule({ filename: 'pages/t.tsui', source, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), [], source);
 });

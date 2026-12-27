@@ -85,10 +85,10 @@ test('React: Radix Dialog maps to the certified Markless port markless-migrate s
 	assert.equal(radix.class, 'ported');
 	assert.deepEqual(radix.port, { dir: 'radix-ui-react-dialog', version: '1.1.15', certifiedBy: 'test/e2e/radix-dialog-port.test.ts' });
 	assert.deepEqual(radix.exports.map((e) => [e.name, e.maps?.target]).sort(), [['Close', 'DialogClose'], ['Content', 'DialogContent'], ['Root', 'DialogRoot'], ['Title', 'DialogTitle'], ['Trigger', 'DialogTrigger']]);
-	assert.deepEqual(exp(file, '@radix-ui/react-dialog', 'Trigger').maps, { target: 'DialogTrigger', available: true, from: 'lib/ports/radix-ui-react-dialog/dialog.tsrx' });
+	assert.deepEqual(exp(file, '@radix-ui/react-dialog', 'Trigger').maps, { target: 'DialogTrigger', available: true, from: 'lib/ports/radix-ui-react-dialog/dialog.tsui' });
 	const content = exp(file, 'shadcn/ui', 'DialogContent');
-	assert.deepEqual(content.maps, { target: 'DialogContent', available: false, from: 'lib/ports/radix-ui-react-dialog/dialog.tsrx', note: 'the port does not cover onOpenAutoFocus (src/features/delete-user.tsx:12): a blocked question, not a hand-written workaround' });
-	assert.deepEqual(exp(file, 'shadcn/ui', 'Dialog').maps, { target: 'DialogRoot', available: true, from: 'lib/ports/radix-ui-react-dialog/dialog.tsrx' });
+	assert.deepEqual(content.maps, { target: 'DialogContent', available: false, from: 'lib/ports/radix-ui-react-dialog/dialog.tsui', note: 'the port does not cover onOpenAutoFocus (src/features/delete-user.tsx:12): a blocked question, not a hand-written workaround' });
+	assert.deepEqual(exp(file, 'shadcn/ui', 'Dialog').maps, { target: 'DialogRoot', available: true, from: 'lib/ports/radix-ui-react-dialog/dialog.tsui' });
 	assert.match(summarizeLibraries(file), /Use the certified Markless port markless-migrate ships \(markless-migrate parity <library> copies it\): 1\n {4}@radix-ui\/react-dialog/);
 });
 
@@ -96,7 +96,7 @@ test('parity copies a certified port into lib/ports/ instead of writing a skelet
 	const app = await newApp();
 	const file = await scanLibraries(react, { newApp: app });
 	const result = await writeParity(file, '@radix-ui/react-dialog', { newApp: app });
-	assert.deepEqual(result.written.sort(), ['lib/ports/radix-ui-react-dialog/alert-dialog.tsrx', 'lib/ports/radix-ui-react-dialog/dialog.behaviour.md', 'lib/ports/radix-ui-react-dialog/dialog.tsrx', 'lib/ports/radix-ui-react-dialog/engine.ts']);
+	assert.deepEqual(result.written.sort(), ['lib/ports/radix-ui-react-dialog/alert-dialog.tsui', 'lib/ports/radix-ui-react-dialog/dialog.behaviour.md', 'lib/ports/radix-ui-react-dialog/dialog.tsui', 'lib/ports/radix-ui-react-dialog/engine.ts']);
 	assert.equal(result.exports, 0);
 	const copied = await readFile(join(app, 'lib/ports/radix-ui-react-dialog/engine.ts'), 'utf8');
 	assert.match(copied, /^\/\/ markless-migrate certified port radix-ui-react-dialog\/engine\.ts, copied by markless-migrate parity; do not edit\. sha256:[0-9a-f]{64}\n/);
@@ -107,11 +107,11 @@ test('parity copies a certified port into lib/ports/ instead of writing a skelet
 	assert.match(spec, /onOpenAutoFocus at src\/features\/delete-user\.tsx:12/);
 	const upgraded = join(app, 'lib/ports/radix-ui-react-dialog/engine.ts');
 	await writeFile(upgraded, '// markless-migrate certified port radix-ui-react-dialog/engine.ts, copied by markless-migrate parity; do not edit. sha256:' + createHash('sha256').update('old\n').digest('hex') + '\nold\n');
-	await writeFile(join(app, 'lib/ports/radix-ui-react-dialog/dialog.tsrx'), '// edited by hand\n');
+	await writeFile(join(app, 'lib/ports/radix-ui-react-dialog/dialog.tsui'), '// edited by hand\n');
 	const again = await writeParity(file, '@radix-ui/react-dialog', { newApp: app });
 	assert.ok(again.written.includes('lib/ports/radix-ui-react-dialog/engine.ts'), 'a copy nobody edited is replaced by the shipped port');
 	assert.equal(await readFile(upgraded, 'utf8'), copied);
-	assert.ok(again.notes.some((n) => /lib\/ports\/radix-ui-react-dialog\/dialog\.tsrx differs from the certified port/.test(n)), again.notes.join('\n'));
+	assert.ok(again.notes.some((n) => /lib\/ports\/radix-ui-react-dialog\/dialog\.tsui differs from the certified port/.test(n)), again.notes.join('\n'));
 });
 
 test('React: react-hook-form, TanStack Table and recharts list the options passed, fields read and members used', async () => {
@@ -174,8 +174,8 @@ test('parity writes a skeleton of exactly the used surface and a behaviour spec 
 	const app = await newApp();
 	const file = await scanLibraries(react, { newApp: app });
 	const charts = await writeParity(file, 'recharts', { newApp: app });
-	assert.deepEqual(charts.written.sort(), ['lib/parity/recharts/behaviour.json', 'lib/parity/recharts/behaviour.md', 'lib/parity/recharts/components.tsrx', 'lib/parity/recharts/index.ts']);
-	const tsrx = await readFile(join(app, 'lib/parity/recharts/components.tsrx'), 'utf8');
+	assert.deepEqual(charts.written.sort(), ['lib/parity/recharts/behaviour.json', 'lib/parity/recharts/behaviour.md', 'lib/parity/recharts/components.tsui', 'lib/parity/recharts/index.ts']);
+	const tsrx = await readFile(join(app, 'lib/parity/recharts/components.tsui'), 'utf8');
 	assert.match(tsrx, /export type BarProps = \{\n\t\/\*\* Written: "total"\. \*\/\n\treadonly dataKey: "total";/);
 	assert.match(tsrx, /readonly class: "fill-primary";/);
 	assert.match(tsrx, /export function Bar\(_props: BarProps\) @\{/);
@@ -199,11 +199,11 @@ test('parity writes a skeleton of exactly the used surface and a behaviour spec 
 
 	await rm(join(app, 'lib/parity/recharts'), { recursive: true });
 	await mkdir(join(app, 'lib/parity/recharts'), { recursive: true });
-	await writeFile(join(app, 'lib/parity/recharts/charts.tsrx'), 'export function OverviewChart() @{ <svg /> }\n');
+	await writeFile(join(app, 'lib/parity/recharts/charts.tsui'), 'export function OverviewChart() @{ <svg /> }\n');
 	const ported = await writeParity(file, 'recharts', { newApp: app });
-	assert.deepEqual(ported.kept, ['lib/parity/recharts/charts.tsrx'], 'a port under its own file names owns the code');
+	assert.deepEqual(ported.kept, ['lib/parity/recharts/charts.tsui'], 'a port under its own file names owns the code');
 	assert.deepEqual(ported.written.sort(), ['lib/parity/recharts/behaviour.json', 'lib/parity/recharts/behaviour.md']);
-	assert.deepEqual((await readdir(join(app, 'lib/parity/recharts'))).sort(), ['behaviour.json', 'behaviour.md', 'charts.tsrx']);
+	assert.deepEqual((await readdir(join(app, 'lib/parity/recharts'))).sort(), ['behaviour.json', 'behaviour.md', 'charts.tsui']);
 
 	const zod = await writeParity(file, 'zod', { newApp: app });
 	assert.match(zod.notes[0]!, /framework-agnostic: import it from the Markless app unchanged/);
@@ -224,7 +224,7 @@ test('parity types the members read on library values and names the journeys tha
 	await mkdir(journeys, { recursive: true });
 	await writeFile(join(journeys, 'root.json'), JSON.stringify({ route: '/', origin: 'http://old', viewport: 'desktop', journeys: [{ name: 'click tab "Analytics"', steps: [{ action: 'click', target: { role: 'tab', name: 'Analytics', nth: 0 } }], expected: [{ url: '/', navigated: false, added: ['- tabpanel "Analytics"'], removed: ['- tabpanel "Overview"'], requests: [], errors: [], announcements: [], focus: 'tab "Analytics"' }] }] }));
 	const kit = await writeParity(file, 'shadcn/ui', { newApp: app, routes: ['/'], journeysDir: journeys });
-	assert.ok(!kit.written.some((f) => f.endsWith('.tsrx')), 'every used part maps to an installed family, so nothing to port');
+	assert.ok(!kit.written.some((f) => f.endsWith('.tsui')), 'every used part maps to an installed family, so nothing to port');
 	const spec = await readFile(join(app, 'lib/parity/shadcn-ui/behaviour.md'), 'utf8');
 	assert.match(spec, /## TabsTrigger \(component, -> tabs\.trigger\)/);
 	assert.match(spec, /journey "click tab "Analytics"" on \/: click -> shows tabpanel "Analytics", hides tabpanel "Overview", focus on tab "Analytics"/);
@@ -274,12 +274,12 @@ test('parity skeletons for default exports declare a named binding and export it
 	const { parse } = await import('yuku-tsrx');
 	const yuku = await import('yuku');
 	for (const name of ['@microlink/react-json-view', 'pretty-bytes', 'kit-lib']) await writeParity(file, name, { newApp: app });
-	const json = await readFile(join(app, 'lib/parity/microlink-react-json-view/components.tsrx'), 'utf8');
+	const json = await readFile(join(app, 'lib/parity/microlink-react-json-view/components.tsui'), 'utf8');
 	assert.match(json, /^function ReactJsonView\(_props: ReactJsonViewProps\) @\{/m);
 	assert.match(json, /^export default ReactJsonView;$/m);
-	assert.match(await readFile(join(app, 'lib/parity/microlink-react-json-view/index.ts'), 'utf8'), /export \{ default \} from '\.\/components\.tsrx';/);
-	assert.match(await readFile(join(app, 'lib/parity/kit-lib/components.tsrx'), 'utf8'), /const KitLib = \{ Item: default_Item \};\nexport default KitLib;/);
-	for (const path of ['microlink-react-json-view/components.tsrx', 'kit-lib/components.tsrx']) assert.deepEqual(parse(await readFile(join(app, 'lib/parity', path), 'utf8'), { lang: 'tsx' }).diagnostics.filter((d) => d.severity === 'error'), [], path);
+	assert.match(await readFile(join(app, 'lib/parity/microlink-react-json-view/index.ts'), 'utf8'), /export \{ default \} from '\.\/components\.tsui';/);
+	assert.match(await readFile(join(app, 'lib/parity/kit-lib/components.tsui'), 'utf8'), /const KitLib = \{ Item: default_Item \};\nexport default KitLib;/);
+	for (const path of ['microlink-react-json-view/components.tsui', 'kit-lib/components.tsui']) assert.deepEqual(parse(await readFile(join(app, 'lib/parity', path), 'utf8'), { lang: 'tsx' }).diagnostics.filter((d) => d.severity === 'error'), [], path);
 	const bytes = await readFile(join(app, 'lib/parity/pretty-bytes/index.ts'), 'utf8');
 	assert.match(bytes, /^function prettyBytes\(/m);
 	assert.match(bytes, /^export default prettyBytes;$/m);
@@ -370,7 +370,7 @@ test('library decisions follow measured rules: pixels, gestures and a large surf
 	const app = await newApp();
 	const chart = await writeParity(file, 'react-chartjs-2', { newApp: app });
 	assert.match(chart.notes.join('\n'), /The skeleton below replaces react-chartjs-2; inside it, create chart\.js from an `onVisible` handler.*Never render react in the Markless app/);
-	assert.ok(chart.written.some((f) => f.endsWith('components.tsrx')), 'the wrapper is always ported');
+	assert.ok(chart.written.some((f) => f.endsWith('components.tsui')), 'the wrapper is always ported');
 
 	const overridden = decideLibraries(file, { libraries: { 'chart.js': 'port', 'huge-grid': 'port', leaflet: 'direct' } });
 	const o = (name: string) => overridden.libraries.find((l) => l.name === name)!.decision!;
@@ -444,7 +444,7 @@ export function Grid({ rows, id }) {
 	assert.deepEqual(chart.data?.['data.datasets[].label']?.values, ['n']);
 	const app = await newApp();
 	await writeParity(file, 'ag-grid-react', { newApp: app });
-	const tsrx = await readFile(join(app, 'lib/parity/ag-grid-react/components.tsrx'), 'utf8');
+	const tsrx = await readFile(join(app, 'lib/parity/ag-grid-react/components.tsui'), 'utf8');
 	assert.match(tsrx, /readonly ref: \{ current: \{\n\t\tapi: \{\n\t\t\tensureIndexVisible\(\.\.\.args: unknown\[\]\): unknown;/);
 	assert.match(tsrx, /readonly columnDefs: readonly \(\{\n\t\treadonly headerName\?: string;\n\t\treadonly field\?: string;/);
 	assert.match(tsrx, /readonly filter\?: string \| \{\n\t\t\treadonly component\?: \(\(value: \{/);

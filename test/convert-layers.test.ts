@@ -48,21 +48,21 @@ test('a layer from SERVED_LAYER_BYTES up is its shell in the page and its conten
 test('a layer a site component stands in for is served whatever its size: the page renders its shell with the component, the file holds the rest', () => {
 	const shell = `<div data-mm-layer="search" hidden data-mm-served="${LAYER_FILL}"><CommandMenu fill="${LAYER_FILL}" /></div>`;
 	const fill = '<div cmdk-group="">Pages</div>';
-	const table = layerTable(new Map([['/', [{ key: 'search', markup: '<div data-mm-layer="search" hidden>small</div>', shell, fill, imports: ["import CommandMenu from '../../../lib/site/command-menu.tsrx';"] }]]]));
+	const table = layerTable(new Map([['/', [{ key: 'search', markup: '<div data-mm-layer="search" hidden>small</div>', shell, fill, imports: ["import CommandMenu from '../../../lib/site/command-menu.tsui';"] }]]]));
 	assert.deepEqual(table.served.map((s) => s.html), [fill]);
 	const path = table.served[0]!.path;
 	const source = table.files[0]!.source;
-	assert.match(source, /^\/\/ Generated[^\n]*\nimport CommandMenu from '\.\.\/\.\.\/\.\.\/lib\/site\/command-menu\.tsrx';\n/);
+	assert.match(source, /^\/\/ Generated[^\n]*\nimport CommandMenu from '\.\.\/\.\.\/\.\.\/lib\/site\/command-menu\.tsui';\n/);
 	assert.ok(source.includes(`<template data-mm-layer-src="${path}" data-mm-layer-keys="search"></template><div data-mm-layer="search" hidden data-mm-served="${path}"><CommandMenu fill="${path}" /></div>`), source);
 });
 
 test('a site component stands in for the element its selector picks, inside a tag and attribute compound with :has()', () => {
 	const doc = parseDocument('<body><div cmdk-root=""><input cmdk-input="" placeholder="Search documentation..."></div><div cmdk-root=""><input cmdk-input="" placeholder="Type a command"></div></body>');
-	const site = [{ selector: 'div[cmdk-root]:has([cmdk-input][placeholder="Search documentation..."])', component: 'command-menu.tsrx' }];
+	const site = [{ selector: 'div[cmdk-root]:has([cmdk-input][placeholder="Search documentation..."])', component: 'command-menu.tsui' }];
 	const roots = [...walk(body(doc))].filter((el) => el.attrs.some((a) => a.name === 'cmdk-root'));
-	assert.deepEqual(roots.map((el) => siteComponentOf(el, site)?.component), ['command-menu.tsrx', undefined]);
+	assert.deepEqual(roots.map((el) => siteComponentOf(el, site)?.component), ['command-menu.tsui', undefined]);
 	assert.equal(componentName(site[0]!), 'CommandMenu');
-	assert.equal(componentImport(site[0]!, '../../..'), "import CommandMenu from '../../../lib/site/command-menu.tsrx';");
+	assert.equal(componentImport(site[0]!, '../../..'), "import CommandMenu from '../../../lib/site/command-menu.tsui';");
 });
 
 test('a used layer shows its shell at once and its content when the file lands, once, after the page, with the new origin', async () => {
@@ -193,21 +193,21 @@ test('a layer captured open loses the interaction state the server never renders
 test('a site component listed "in": "page" stands in for a page element; a module that renders it imports it', () => {
 	const doc = parseDocument('<body><dialog id="s-root"><div data-combobox-root=""><input data-id="search"></div></dialog><div data-combobox-root=""><input data-id="other"></div></body>');
 	const site = [
-		{ selector: 'div[data-combobox-root]:has(input[data-id="search"])', component: 'search-box.tsrx', in: 'page' as const },
-		{ selector: 'div[cmdk-root]', component: 'command-menu.tsrx' },
+		{ selector: 'div[data-combobox-root]:has(input[data-id="search"])', component: 'search-box.tsui', in: 'page' as const },
+		{ selector: 'div[cmdk-root]', component: 'command-menu.tsui' },
 	];
 	const roots = [...walk(body(doc))].filter((el) => el.attrs.some((a) => a.name === 'data-combobox-root'));
-	assert.deepEqual(roots.map((el) => pageComponentOf(el, site)?.component), ['search-box.tsrx', undefined]);
+	assert.deepEqual(roots.map((el) => pageComponentOf(el, site)?.component), ['search-box.tsui', undefined]);
 	assert.equal(pageComponentOf(parseDocument('<div cmdk-root=""></div>').childNodes[0] as never, site), undefined, 'a layer component is not a page one');
 	const source = "// Generated\nexport default function Header() @{\n\t<header><SearchBox /></header>\n}\n";
-	assert.equal(withSiteImports(source, site, '../..'), "// Generated\nimport SearchBox from '../../lib/site/search-box.tsrx';\nexport default function Header() @{\n\t<header><SearchBox /></header>\n}\n");
+	assert.equal(withSiteImports(source, site, '../..'), "// Generated\nimport SearchBox from '../../lib/site/search-box.tsui';\nexport default function Header() @{\n\t<header><SearchBox /></header>\n}\n");
 	assert.equal(withSiteImports(source.replace('<SearchBox />', ''), site, '../..'), source.replace('<SearchBox />', ''));
 });
 
 test("a page's extras outside its root are bound as its root is: a site component stands in, the parts are recorded", () => {
 	const doc = parseDocument('<body><div id="bar"><div data-combobox-root=""><input data-id="search"></div><div data-qui-tabs-root=""></div></div></body>');
 	const bar = [...walk(body(doc))].find((el) => el.attrs.some((a) => a.name === 'id' && a.value === 'bar'))!;
-	const site = [{ selector: 'div[data-combobox-root]:has(input[data-id="search"])', component: 'search-box.tsrx', in: 'page' as const }];
+	const site = [{ selector: 'div[data-combobox-root]:has(input[data-id="search"])', component: 'search-box.tsui', in: 'page' as const }];
 	const seen: string[] = [];
 	const source = extrasModule({ pages: [], before: [], after: [], extras: new Map([['/a/', [bar]]]) }, () => {}, { files: [], served: [], everywhere: [] } as never, (el) => {
 		const own = pageComponentOf(el, site);
@@ -223,37 +223,37 @@ test("a page's extras outside its root are bound as its root is: a site componen
 test("a page renders its own body children outside its root when they hold something to wire (a site component, a handler); the Document renders the rest", () => {
 	const doc = parseDocument('<body><header id="a"><div data-combobox-root=""><input data-id="search"></div></header><header id="b"><a href="/">Home</a></header></body>');
 	const [a, b] = [...walk(body(doc))].filter((el) => el.tagName === 'header');
-	const site = [{ selector: 'div[data-combobox-root]:has(input[data-id="search"])', component: 'search-box.tsrx', in: 'page' as const }];
+	const site = [{ selector: 'div[data-combobox-root]:has(input[data-id="search"])', component: 'search-box.tsui', in: 'page' as const }];
 	const owned = pagesWiring(new Map([['/one/', [a!]], ['/two/', [b!]]]), (el) => pageComponentOf(el, site) !== undefined);
 	assert.deepEqual([...owned.keys()], ['/one/']);
 });
 
 test('what a control inside a page site component opens is that component\'s; one with "layers" renders it through its Layers export', () => {
 	const doc = parseDocument('<body><main><div data-slot="designer"><iframe title="typeset preview"></iframe><button id="t" aria-haspopup="menu"><span>Body</span></button></div><button id="u" aria-haspopup="menu">Theme</button></main></body>');
-	const site = [{ selector: 'div[data-slot="designer"]:has(iframe[title="typeset preview"])', component: 'typeset.tsrx', in: 'page' as const, layers: true }];
+	const site = [{ selector: 'div[data-slot="designer"]:has(iframe[title="typeset preview"])', component: 'typeset.tsui', in: 'page' as const, layers: true }];
 	const byId = (id: string) => [...walk(body(doc))].find((el) => el.attrs.some((a) => a.name === 'id' && a.value === id))!;
-	assert.equal(inPageComponent(byId('t'), site)?.component, 'typeset.tsrx');
-	assert.equal(inPageComponent(byId('t').childNodes[0] as never, site)?.component, 'typeset.tsrx');
+	assert.equal(inPageComponent(byId('t'), site)?.component, 'typeset.tsui');
+	assert.equal(inPageComponent(byId('t').childNodes[0] as never, site)?.component, 'typeset.tsui');
 	assert.equal(inPageComponent(byId('u'), site), undefined);
-	assert.equal(componentImport(site[0]!, '..'), "import Typeset, { Layers as TypesetLayers } from '../lib/site/typeset.tsrx';");
+	assert.equal(componentImport(site[0]!, '..'), "import Typeset, { Layers as TypesetLayers } from '../lib/site/typeset.tsui';");
 	const tail = "// Generated\nexport default function Page() @{\n\t<><div><Typeset /></div><TypesetLayers /></>\n}\n";
-	assert.equal(withSiteImports(tail, site, '..').split('\n')[1], "import Typeset, { Layers as TypesetLayers } from '../lib/site/typeset.tsrx';");
+	assert.equal(withSiteImports(tail, site, '..').split('\n')[1], "import Typeset, { Layers as TypesetLayers } from '../lib/site/typeset.tsui';");
 	assert.equal(withSiteImports(tail, site, '..').split('\n').filter((l) => l.startsWith('import')).length, 1);
 });
 
 test('the shadcn registry directory\'s Add dialog renders at the end of the body through its Layers export, as Base UI portals it, so its modal hides main', async () => {
 	const site = await readSiteComponents(join(import.meta.dirname, '..', 'examples', 'shadcn-ui-markless'));
-	const directory = site.find((c) => c.component === 'directory-list.tsrx')!;
+	const directory = site.find((c) => c.component === 'directory-list.tsui')!;
 	assert.equal(directory.layers, true);
-	assert.equal(componentImport(directory, '..'), "import DirectoryList, { Layers as DirectoryListLayers } from '../lib/site/directory-list.tsrx';");
+	assert.equal(componentImport(directory, '..'), "import DirectoryList, { Layers as DirectoryListLayers } from '../lib/site/directory-list.tsui';");
 });
 
 test("the parts the site's own code imports are found, so the app gets their files", async () => {
 	const app = await mkdtemp(join(tmpdir(), 'site-parts-'));
 	try {
 		await mkdir(join(app, 'lib', 'site'), { recursive: true });
-		await writeFile(join(app, 'lib', 'site', 'a.tsrx'), "import { roving } from '../parts/radix/roving.ts';\nimport { show } from '../parts/base-ui/dialog.ts';\n");
-		await writeFile(join(app, 'lib', 'site', 'b.ts'), "import { configure } from '../parts/cmdk.ts';\nimport { x } from './a.tsrx';\n");
+		await writeFile(join(app, 'lib', 'site', 'a.tsui'), "import { roving } from '../parts/radix/roving.ts';\nimport { show } from '../parts/base-ui/dialog.ts';\n");
+		await writeFile(join(app, 'lib', 'site', 'b.ts'), "import { configure } from '../parts/cmdk.ts';\nimport { x } from './a.tsui';\n");
 		assert.deepEqual(await siteImportedParts(app), ['base-ui/dialog', 'cmdk', 'radix/roving']);
 	} finally {
 		await rm(app, { recursive: true, force: true });
@@ -264,11 +264,11 @@ test('a page site component names the library ports its own markup uses; a name 
 	const app = await mkdtemp(join(tmpdir(), 'site-ports-'));
 	try {
 		await mkdir(join(app, 'lib', 'site'), { recursive: true });
-		const listed = (ports: string[]) => writeFile(join(app, 'lib', 'site', 'components.json'), JSON.stringify([{ selector: 'div[data-slot="designer"]', component: 'create.tsrx', in: 'page', layers: true, ports }]));
+		const listed = (ports: string[]) => writeFile(join(app, 'lib', 'site', 'components.json'), JSON.stringify([{ selector: 'div[data-slot="designer"]', component: 'create.tsui', in: 'page', layers: true, ports }]));
 		await listed(['cmdk']);
 		assert.deepEqual((await readSiteComponents(app))[0]?.ports, ['cmdk']);
 		await listed(['cmdkk']);
-		await assert.rejects(readSiteComponents(app), /create\.tsrx names "cmdkk", which is not a library port/);
+		await assert.rejects(readSiteComponents(app), /create\.tsui names "cmdkk", which is not a library port/);
 	} finally {
 		await rm(app, { recursive: true, force: true });
 	}
@@ -293,11 +293,11 @@ test("a toast region only some pages have after their root is the page's, before
 test('a layer every page portals goes in the Document only when it is plain markup: one with a site component or state stays in each page', () => {
 	const plain = '<div data-mm-layer="tip" hidden>tip</div>';
 	const shell = `<div data-mm-layer="search" hidden data-mm-served="${LAYER_FILL}"><CommandMenu fill="${LAYER_FILL}" /></div>`;
-	const search = { key: 'search', markup: '<div data-mm-layer="search" hidden>palette</div>', shell, fill: '<div cmdk-group="">Pages</div>', imports: ["import CommandMenu from '../../../lib/site/command-menu.tsrx';"] };
+	const search = { key: 'search', markup: '<div data-mm-layer="search" hidden>palette</div>', shell, fill: '<div cmdk-group="">Pages</div>', imports: ["import CommandMenu from '../../../lib/site/command-menu.tsui';"] };
 	const calendar = { key: 'cal', markup: '<div data-mm-layer="cal" hidden>{String(month)}</div>', shell: '', fill: '', declare: ['let month = state(0);'] };
 	const tip = { key: 'tip', markup: plain, shell: plain, fill: '' };
 	const table = layerTable(new Map([['/a', [search, calendar, tip]], ['/b', [search, calendar, tip]]]));
-	const name = (markup: string) => table.files.find((f) => f.source.includes(markup))!.file.replace(/^layers\/layer-([0-9a-f]+)\.tsrx$/, 'Layer$1');
+	const name = (markup: string) => table.files.find((f) => f.source.includes(markup))!.file.replace(/^layers\/layer-([0-9a-f]+)\.tsui$/, 'Layer$1');
 	assert.deepEqual(table.everywhere, [name(plain)]);
 	for (const route of ['/a', '/b']) assert.deepEqual([...table.own(route)].sort(), [name('CommandMenu'), name('String(month)')].sort());
 });

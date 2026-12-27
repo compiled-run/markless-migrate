@@ -14,9 +14,9 @@ export const YOUTUBE: EmbedAdapter = {
 	id: 'youtube',
 	provider: 'youtube',
 	dir: 'youtube',
-	module: 'youtube.tsrx',
+	module: 'youtube.tsui',
 	component: 'YouTube',
-	files: ['youtube.tsrx'],
+	files: ['youtube.tsui'],
 	publicFiles: ['roboto-latin.woff2', 'ROBOTO-LICENSE.txt'],
 	certifiedBy: 'markless-migrate run on vite.dev /blog/announcing-vite6 (the component its agent wrote, promoted here): the embed step at desktop and mobile, light and dark, at rest, hovered and focused, and activation by click and by Enter',
 	notes: [

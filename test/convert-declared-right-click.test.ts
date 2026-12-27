@@ -89,7 +89,7 @@ test('a right click on a control captures the menu it portals to the end of the 
 
 test('the page with its right-click states compiles', async () => {
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-	const result = await compileTsrxModule({ filename: 'pages/index.tsrx', source: page, symbols: [] });
+	const result = await compileTsrxModule({ filename: 'pages/index.tsui', source: page, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 });
 

@@ -29,7 +29,7 @@ const checks = async (reached: Awaited<ReturnType<typeof at>>) => compareSnaps('
 
 test('the names are the ones the published packages write', () => {
 	assert.equal(MARKLESS_MARKUP.paths, PROTOCOL_LOCATOR_PATHS_ATTRIBUTE);
-	const dist = dirname(fileURLToPath(import.meta.resolve('@markless/router-latest')));
+	const dist = dirname(fileURLToPath(import.meta.resolve('@markless/router')));
 	const shipped = readdirSync(dist, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(dist, f), 'utf8')).join('\n');
 	assert.match(shipped, new RegExp(`createElement\\(["'\`]${MARKLESS_MARKUP.announcer}["'\`]\\)`));
 	assert.ok(shipped.includes(MARKLESS_MARKUP.container));

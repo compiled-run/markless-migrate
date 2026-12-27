@@ -416,6 +416,6 @@ test('a page that saves what it holds as it unloads is left before a load with o
 
 test('the page compiles under the installed Markless compiler', async () => {
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-	const compiled = await compileTsrxModule({ filename: 'pages/index.tsrx', source: page, symbols: [] });
+	const compiled = await compileTsrxModule({ filename: 'pages/index.tsui', source: page, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(compiled).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 });

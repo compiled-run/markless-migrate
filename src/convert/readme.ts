@@ -31,17 +31,17 @@ export interface ReadmeInputs {
 	original?: string;
 	oldManifest?: Manifest;
 	newManifest: Manifest;
-	/** The new app's tsconfig.json already loads @markless/typescript-plugin. */
-	pluginConfigured: boolean;
+	/** The new app's tsconfig.json already names the Markless compiler for .tsui files. */
+	mapperConfigured: boolean;
 	packageManager?: 'npm' | 'pnpm' | 'yarn' | 'bun';
 }
 
-const MARKLESS = '[Markless](https://markless.dev) (TSRX)';
+const MARKLESS = '[Markless](https://markless.dev) (TSUI)';
 const CREATE_MARKLESS = 'create-markless';
 const CREATE_MARKLESS_URL = 'https://markless.dev/start/new-app';
-const EXTENSION = 'TSRX.tsrx-vscode-plugin';
-const MARKETPLACE = `https://marketplace.visualstudio.com/items?itemName=${EXTENSION}`;
-const OPEN_VSX = 'https://open-vsx.org/extension/TSRX/tsrx-vscode-plugin';
+const EXTENSION = 'compiled.tsui';
+const NATIVE_TYPESCRIPT = 'TypeScriptTeam.native-preview';
+const marketplace = (extension: string) => `https://marketplace.visualstudio.com/items?itemName=${extension}`;
 const EDITOR_DOCS = 'https://markless.dev/tooling/editor-setup';
 
 const FRAMEWORKS: readonly (readonly [dependency: string, label: string])[] = [
@@ -240,17 +240,16 @@ function editorSection(inputs: ReadmeInputs, eol: string, depth: number): string
 	const lines = [
 		`${'#'.repeat(depth)} Editor setup`,
 		'',
-		`Install [TSRX Syntax for VS Code](${MARKETPLACE}) (\`${EXTENSION}\`) to read and edit \`.tsrx\` files. Cursor, Windsurf and other VS Code forks get it from [Open VSX](${OPEN_VSX}).`,
+		`In VS Code, install [TSUI](${marketplace(EXTENSION)}) and [TypeScript (Native Preview)](${marketplace(NATIVE_TYPESCRIPT)}): the first colours \`.tsui\` files, the second runs the TypeScript that reads them.`,
 	];
-	if (!inputs.pluginConfigured) {
+	if (!inputs.mapperConfigured) {
 		lines.push(
 			'',
-			'Install `@markless/typescript-plugin` as a dev dependency and load it in `tsconfig.json`, for types, hints and errors in `.tsrx` files:',
+			'Install `typescript` 7.1 as a dev dependency and name the Markless compiler in `tsconfig.json`, for types, hints and errors in `.tsui` files:',
 			'',
 			'```json',
 			'{',
-			'\t"tsrx": { "compiler": "@markless/typescript-plugin/volar" },',
-			'\t"compilerOptions": { "plugins": [{ "name": "@markless/typescript-plugin" }] }',
+			'\t"contentMappers": [{ "package": "@markless/compiler", "extensions": [".tsui"] }]',
 			'}',
 			'```',
 		);
@@ -373,13 +372,13 @@ async function firstFile(dir: string, names: readonly string[]): Promise<string 
 	return undefined;
 }
 
-async function pluginConfigured(app: string): Promise<boolean> {
+async function mapperConfigured(app: string): Promise<boolean> {
 	const raw = await readFile(join(app, 'tsconfig.json'), 'utf8').catch(() => '');
 	try {
-		const config = JSON.parse(raw) as { compilerOptions?: { plugins?: { name?: string }[] } };
-		return (config.compilerOptions?.plugins ?? []).some((p) => p.name === '@markless/typescript-plugin');
+		const config = JSON.parse(raw) as { contentMappers?: { package?: string }[] };
+		return (config.contentMappers ?? []).some((m) => m.package === '@markless/compiler');
 	} catch {
-		return raw.includes('"@markless/typescript-plugin"');
+		return raw.includes('"@markless/compiler"');
 	}
 }
 
@@ -404,7 +403,7 @@ export async function writeMigratedReadme(options: { app: string; source?: strin
 	const readme = migratedReadme({
 		...(options.source ? { original: await firstFile(options.source, README_NAMES), oldManifest: await readJson<Manifest>(join(options.source, 'package.json')) } : {}),
 		newManifest: (await readJson<Manifest>(join(options.app, 'package.json'))) ?? {},
-		pluginConfigured: await pluginConfigured(options.app),
+		mapperConfigured: await mapperConfigured(options.app),
 		packageManager: await packageManager(options.app),
 	});
 	await mkdir(join(options.state, 'convert'), { recursive: true });

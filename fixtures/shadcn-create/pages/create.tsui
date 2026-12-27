@@ -1,6 +1,6 @@
 // Two arms, as the converter writes a page's query variants.
 import type { PageProps } from '@markless/router';
-import Create, { Layers as CreateLayers } from '../../../examples/shadcn-ui-markless/lib/site/create.tsrx';
+import Create, { Layers as CreateLayers } from '../../../examples/shadcn-ui-markless/lib/site/create.tsui';
 import { behave, listen } from '../registry.ts';
 
 export default function Page({ url }: PageProps) @{

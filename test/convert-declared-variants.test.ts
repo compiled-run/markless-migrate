@@ -40,7 +40,7 @@ const STATES: DeclaredState[] = [
 	},
 ];
 
-type Graph = { read: (id: string) => unknown; write: (w: { graphNodeId: string; value: unknown }) => void };
+type Graph = { read: (id: string) => unknown; write: (w: { graphNodeId: string; value: unknown }) => void; update: (u: { graphNodeId: string; update: (value: unknown) => unknown }) => void };
 type Symbol = (context: { event?: unknown; graph: Graph; arm?: number }) => { arm: number; html: string } | undefined;
 
 let server: Server;
@@ -66,7 +66,7 @@ before(async () => {
 	page = await readFile(join(app, report.routes.find((r) => r.route === '/')!.page), 'utf8');
 	// The page as Markless compiles it: the mmstate handler and each branch's update, run as the browser runs them.
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
-	const compiled = await compileTsrxModule({ filename: 'pages/index.tsrx', source: page, symbols: [] });
+	const compiled = await compileTsrxModule({ filename: 'pages/index.tsui', source: page, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(compiled).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
 	// Each module is written into the app, which links the runtime the compiler emits imports of, so the helpers a branch imports resolve.
 	let web = dirname(createRequire(import.meta.resolve('@markless/compiler')).resolve('@markless/web/fns/attribute-html'));
@@ -97,7 +97,11 @@ after(async () => {
 /** The menu items each open menu shows once the part dispatches these mmstate events, in order, on a page loaded with every state off. */
 function shown(...events: { name: string; on: boolean; variant?: string }[]): string[][] {
 	const values = new Map<string, unknown>();
-	const graph: Graph = { read: (id) => values.get(id) ?? false, write: (w) => void values.set(w.graphNodeId, w.value) };
+	const graph: Graph = {
+		read: (id) => values.get(id) ?? false,
+		write: (w) => void values.set(w.graphNodeId, w.value),
+		update: (u) => void values.set(u.graphNodeId, u.update(values.get(u.graphNodeId) ?? false)),
+	};
 	for (const detail of events) onMmstate({ event: { detail }, graph });
 	const html = branches.map((b) => b({ graph })?.html ?? '').join('');
 	const menus = [...walk(body(parseDocument(html)))].filter((el) => attr(el, 'role') === 'menu');
