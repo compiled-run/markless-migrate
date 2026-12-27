@@ -7,7 +7,7 @@ const POPUP = '[data-slot="dropdown-menu-content"], [data-slot="select-content"]
 const ITEM = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]';
 
 const shown = (el: HTMLElement) => el.getClientRects().length > 0;
-const itemsOf = (popup: HTMLElement) => [...popup.querySelectorAll<HTMLElement>(ITEM)].filter((i) => shown(i) && i.getAttribute('aria-disabled') !== 'true');
+const itemsOf = (popup: HTMLElement) => [...popup.querySelectorAll<HTMLElement>(ITEM)].filter((i) => shown(i) && i.hasAttribute('tabindex') && i.getAttribute('aria-disabled') !== 'true');
 
 export const menuKeys = (_el: HTMLElement) => {
 	let typed = '';
@@ -50,9 +50,9 @@ export const menuKeys = (_el: HTMLElement) => {
 		}
 		const box = target.closest<HTMLElement>('[role="checkbox"], [role="switch"]');
 		if (box && !box.matches('input, button') && (event.key === ' ' || event.key === 'Enter')) {
-			// Base UI's: the space bar toggles, Enter does nothing (a form is not submitted from it).
+			// Base UI's: the space bar toggles; Enter does a switch only, and sends no form.
 			event.preventDefault();
-			if (event.key === ' ') box.click();
+			if (event.key === ' ' || box.getAttribute('role') === 'switch') box.click();
 			return;
 		}
 		const radio = target.closest<HTMLElement>('[role="radio"]');

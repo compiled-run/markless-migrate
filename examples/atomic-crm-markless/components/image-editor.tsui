@@ -83,7 +83,7 @@ export function ImageEditor({ id, name, src, round, first, second, size, link, l
 				<span class={linkCls}>Change</span>
 			}
 		</button>
-		<input type="hidden" name={name} data-picture="" />
+		<input type="hidden" data-name={name} data-picture="" />
 		@if (open) {
 			<ImageEditorDialog id={id} src={editing} round={circle} />
 		}

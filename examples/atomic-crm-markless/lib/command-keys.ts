@@ -73,11 +73,27 @@ export const commandKeys = (_el: HTMLElement) => {
 			if (items.length && !items.some((i) => i.getAttribute('data-selected') === 'true')) select(root, items[0]);
 		}
 	});
+	// A field that takes several (the kit's AutocompleteArrayInput): in an empty one Backspace takes the last back, Escape leaves it; a
+	// press on a badge's cross takes no focus.
+	const several = (event: KeyboardEvent) => {
+		const root = (event.target as Element).closest<HTMLElement>('[data-array-input]');
+		const input = root?.querySelector<HTMLInputElement>('input[cmdk-input]');
+		if (!root || !input) return;
+		if ((event.key === 'Delete' || event.key === 'Backspace') && input.value === '') root.querySelector<HTMLElement>(`[data-remove="${CSS.escape(root.dataset.arrayInput!)}"]`)?.click();
+		else if (event.key === 'Escape') input.blur();
+	};
+	const held = (event: MouseEvent) => {
+		if ((event.target as Element).closest('[data-array-input] [data-remove]')) event.preventDefault();
+	};
 	document.addEventListener('keydown', key);
+	document.addEventListener('keydown', several);
+	document.addEventListener('mousedown', held);
 	document.addEventListener('pointermove', point);
 	observer.observe(document.body, { subtree: true, childList: true });
 	return () => {
 		document.removeEventListener('keydown', key);
+		document.removeEventListener('keydown', several);
+		document.removeEventListener('mousedown', held);
 		document.removeEventListener('pointermove', point);
 		observer.disconnect();
 	};

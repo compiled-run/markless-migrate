@@ -27,7 +27,7 @@ export function FilterManager({ sales, chosen, label }: { sales: { value: string
 			<button type="button" tabindex="0" data-slot="form-control" id="deals-manager" role="combobox" aria-expanded={open ? 'true' : 'false'} aria-label="Account manager" data-base-ui-click-trigger="" aria-haspopup="dialog" aria-invalid="false" class={button('outline', 'default', chosen ? `${TRIGGER} pr-9` : TRIGGER)} onClick={() => {
 				open = !open;
 				if (open) {
-					placePopup('deals-manager', 'deals-manager-pos', 'bottom', 'start');
+					placePopup('deals-manager', 'deals-manager-pos', 'bottom', 'center');
 					focusSoon('#deals-manager-search');
 				}
 			}}>

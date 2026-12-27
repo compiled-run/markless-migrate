@@ -1,7 +1,7 @@
 // What a submitted contact form (components/contact-form.tsui, contact-sheet.tsui, mobile/contact-edit-sheet.tsui) describes, and its
 // checks (acrm/contacts/ContactInputs.tsx: both names and the account manager required, email addresses, a LinkedIn URL).
 import type { Row } from './data.ts';
-import { emailError, field, linkedinError, rowChecks, rowsOf, wrongOf, type Wrong } from './forms.ts';
+import { emailError, field, keptIn, linkedinError, rowChecks, rowsOf, wrongOf, type Wrong } from './forms.ts';
 
 /** The record a submitted contact form describes, as contactModel.ts cleans it: rows without a text are dropped, a list
  * without rows is null. */
@@ -21,7 +21,7 @@ function contactFromForm(form: HTMLFormElement): Row {
 		phone_jsonb: list('phone_jsonb', 'number'),
 		linkedin_url: field(form, 'linkedin_url') || null,
 		background: field(form, 'background') || null,
-		has_newsletter: (form.elements.namedItem('has_newsletter') as HTMLInputElement).checked,
+		has_newsletter: keptIn(form, 'has_newsletter')!.checked,
 		sales_id: Number(field(form, 'sales_id')),
 	};
 }

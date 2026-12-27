@@ -52,7 +52,7 @@ export function ContactPicker({ id, name, text }: { id: string; name: string; te
 				<div class="min-w-0 flex flex-1 items-center gap-2 overflow-hidden text-left" attach={drawChosen(chosen, 0)}></div>
 				<ChevronsUpDownIcon cls="ml-2 h-4 w-4 shrink-0 opacity-50" />
 			</button>
-			<input type="hidden" name={name} value={chosen === null ? '' : String(chosen.id)} />
+			<input type="hidden" data-name={name} value={chosen === null ? '' : String(chosen.id)} />
 		</div>
 		@if (error) {
 			<p class="text-sm text-destructive">Required</p>

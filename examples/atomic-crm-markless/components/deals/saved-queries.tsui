@@ -1,0 +1,68 @@
+// admin/saved-queries.tsx: "Save current query as" (AddSavedQueryDialog) and "Remove saved query?" (RemoveSavedQueryDialog), opened by
+// `openquery` ('save' or 'remove') on [data-query-dialogs], for the board as its address says.
+import { state } from '@markless/core';
+import { XIcon } from '../icons/x.tsui';
+import { DEAL_DEFAULTS } from '../../lib/deals.ts';
+import { t } from '../../lib/i18n.ts';
+import { readParams, searchNow } from '../../lib/list-params.ts';
+import { removeQuery, saveQuery } from '../../lib/saved-queries.ts';
+import { button, dialog, input } from '../../lib/ui.ts';
+
+const LABEL = 'flex items-center gap-2 text-sm leading-none font-medium text-muted-foreground select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50';
+
+export function SavedQueryDialogs() @{
+	let open = state('');
+	/** Kept while the dialog is closed, as the original's. */
+	let name = state('');
+	const now = () => readParams(searchNow(), DEAL_DEFAULTS);
+	const save = () => {
+		saveQuery(name, now());
+		name = '';
+		open = '';
+	};
+	const remove = () => {
+		removeQuery(now());
+		open = '';
+	};
+
+	<span style="display: contents;" data-query-dialogs="" onOpenquery={(event: Event) => (open = (event as CustomEvent<string>).detail)}>
+		@if (open !== '') {
+			<div data-base-ui-portal="" data-slot="dialog-portal">
+				<div role="presentation" data-base-ui-inert="" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
+				<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={() => (open = '')}></div>
+				<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content(open === 'save' ? 'sm:max-w-[425px]' : '')} aria-labelledby="query-dialog-title" aria-describedby={open === 'save' ? undefined : 'query-dialog-description'} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = '')}>
+					<div data-slot="dialog-header" class={dialog.header}>
+						<h2 id="query-dialog-title" data-slot="dialog-title" class={dialog.title}>{open === 'save' ? t('ra.saved_queries.new_dialog_title') : t('ra.saved_queries.remove_dialog_title')}</h2>
+						@if (open !== 'save') {
+							<p id="query-dialog-description" data-slot="dialog-description" class={dialog.description}>{t('ra.saved_queries.remove_message')}</p>
+						}
+					</div>
+					@if (open === 'save') {
+						<form class="space-y-4" onSubmit={(event: SubmitEvent) => {
+							event.preventDefault();
+							save();
+						}}>
+							<div class="space-y-2">
+								<label data-slot="label" class={LABEL} for="name">{t('ra.saved_queries.query_name')}</label>
+								<input id="name" data-slot="input" data-autofocus="true" class={input()} value={name} onInput={(event: InputEvent) => (name = (event.target as HTMLInputElement).value)} />
+							</div>
+						</form>
+					}
+					<div data-slot="dialog-footer" class={dialog.footer}>
+						<button type="button" tabindex="0" data-slot="button" class={button('outline')} onClick={() => (open = '')}>{t('ra.action.cancel')}</button>
+						@if (open === 'save') {
+							<button type="button" tabindex="0" data-slot="button" class={button()} onClick={save}>{t('ra.action.save')}</button>
+						}
+						@if (open !== 'save') {
+							<button type="button" tabindex="0" data-slot="button" data-autofocus="true" class={button()} onClick={remove}>{t('ra.action.confirm')}</button>
+						}
+					</div>
+					<button type="button" tabindex="0" data-slot="dialog-close" class={button('ghost', 'icon-sm', 'absolute top-4 right-4')} onClick={() => (open = '')}>
+						<XIcon />
+						<span class="sr-only">Close</span>
+					</button>
+				</div>
+			</div>
+		}
+	</span>
+}

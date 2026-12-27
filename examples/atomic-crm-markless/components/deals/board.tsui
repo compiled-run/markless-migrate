@@ -23,6 +23,12 @@ import { listAddress } from '../../lib/list-memory.ts';
 import { ListSearch } from '../list-search.tsui';
 import { exportList } from '../../lib/export.ts';
 import { FilterManager } from './filter-manager.tsui';
+import { SavedQueryDialogs } from './saved-queries.tsui';
+import { BookmarkIcon } from '../icons/bookmark.tsui';
+import { BookmarkMinusIcon } from '../icons/bookmark-minus.tsui';
+import { BookmarkPlusIcon } from '../icons/bookmark-plus.tsui';
+import { t } from '../../lib/i18n.ts';
+import { filterChoices, savedQuery } from '../../lib/saved-queries.ts';
 import { OnlyMine } from './only-mine.tsui';
 import { goTo, readParams, searchNow } from '../../lib/list-params.ts';
 import { button, dialog, menu } from '../../lib/ui.ts';
@@ -60,6 +66,8 @@ export function DealsBoard({ search, path }: { search: string; path: string }) @
 	};
 	let archivedOpen = state(false);
 	let filterMenu = state(false);
+	/** What the menu offers below the filters, as it opens. */
+	let more = state<ReturnType<typeof filterChoices>>({ filtered: false, known: false, queries: [] });
 	// FilterButton: showing a filter adds it to `displayedFilters`; hiding it also drops its value
 	/** Filters shown or hidden here, and not in the page that was loaded yet. */
 	let asked = state<Record<string, boolean>>({});
@@ -82,6 +90,14 @@ export function DealsBoard({ search, path }: { search: string; path: string }) @
 			asked = rest;
 		}
 	};
+	/** One of the menu's items below the filters. */
+	const choose = (event: MouseEvent) => {
+		const choice = (event.target as Element).closest<HTMLElement>('[data-choice]')?.dataset.choice;
+		if (!choice) return;
+		filterMenu = false;
+		if (choice === 'save' || choice === 'remove') document.querySelector('[data-query-dialogs]')?.dispatchEvent(new CustomEvent('openquery', { detail: choice }));
+		else void goTo('/deals', choice === 'clear' ? { ...current(), filter: {}, displayedFilters: {}, page: 1 } : savedQuery(Number(choice), current()));
+	};
 	/** The board's own parameters, under a dialog too, whose address does not say them. */
 	const current = () => readParams(location.pathname === '/deals' ? searchNow() : new URL(listAddress('/deals'), location.href).search, DEAL_DEFAULTS);
 	const setFilter = (key: string, value: unknown, more: { displayedFilters?: Record<string, boolean> } = {}) => {
@@ -100,6 +116,7 @@ export function DealsBoard({ search, path }: { search: string; path: string }) @
 					<div class="inline-block">
 						<button type="button" tabindex="0" data-slot="dropdown-menu-trigger" aria-haspopup="true" aria-expanded={filterMenu ? 'true' : 'false'} id="deals-add-filter" class={button('outline', 'default', 'add-filter')} onClick={() => {
 							filterMenu = !filterMenu;
+							if (filterMenu) more = filterChoices(current());
 							if (filterMenu) placePopup('deals-add-filter', 'deals-add-filter-pos', 'bottom', 'start');
 						}}>
 							<FunnelIcon cls="h-4 w-4" />
@@ -164,10 +181,39 @@ export function DealsBoard({ search, path }: { search: string; path: string }) @
 								<div class="flex items-center justify-center w-4 h-4 mr-2">@if (filters.categories) { <span><CheckIcon cls="h-4 w-4" /></span> }</div>
 								<div><span>Categories</span></div>
 							</div>
+							@if (more.filtered || more.queries.length > 0) {
+								<div data-orientation="horizontal" role="separator" aria-orientation="horizontal" data-slot="dropdown-menu-separator" class={menu.separator}></div>
+							}
+							<div style="display: contents;" onClick={choose}>
+								@for (const query of more.queries; key query.at) {
+									<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} data-choice={query.mine ? 'remove' : String(query.at)}>
+										@if (query.mine) {
+											<BookmarkMinusIcon cls="h-4 w-4 mr-2" />
+										}
+										@if (!query.mine) {
+											<BookmarkIcon cls="h-4 w-4 mr-2" />
+										}
+										{query.mine ? t('ra.saved_queries.remove_label_with_name', { name: query.label }) : query.label}
+									</div>
+								}
+								@if (more.filtered && !more.known) {
+									<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} data-choice="save">
+										<BookmarkPlusIcon cls="h-4 w-4 mr-2" />
+										{t('ra.saved_queries.new_label')}
+									</div>
+								}
+								@if (more.filtered) {
+									<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} data-choice="clear">
+										<XIcon cls="h-4 w-4 mr-2" />
+										{t('ra.action.remove_all_filters')}
+									</div>
+								}
+							</div>
 						</div>
 					</div>
 				</div>
 			}
+			<SavedQueryDialogs />
 			<div class="my-2">
 				@if (page.board.empty) {
 					<div class="flex flex-col justify-center items-center gap-12" style={EMPTY_STYLE}>

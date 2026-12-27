@@ -18,16 +18,21 @@ export function fromLocalInput(value: string): string | null {
 	return Number.isNaN(d.valueOf()) ? null : d.toISOString();
 }
 
+/** What a control that is no field of its own keeps its value in (a select, a picker, a switch): under `data-name`, as Base UI's have no
+ * name either, so a form sent by the browser is without it. */
+export const keptIn = (form: ParentNode, name: string): HTMLInputElement | null => form.querySelector(`[data-name="${name}"]:is(:not([type="radio"]), :checked)`);
+
 export function field(form: HTMLFormElement, name: string): string {
-	const el = form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null;
+	const el = (form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null) ?? keptIn(form, name);
 	return el?.value ?? '';
 }
+const nameOf = (field: HTMLInputElement) => field.name || (field.dataset.name ?? '');
 
 /** What each row of a list holds, in order: its fields by the last part of their names (`email` of `email_jsonb.0.email`; the
  * whole row's text is `text`). */
 export function rowsOf(form: HTMLFormElement, list: string): Record<string, string>[] {
 	return [...form.querySelectorAll(`[data-list="${list}"] > li`)].map((row) =>
-		Object.fromEntries([...row.querySelectorAll<HTMLInputElement>(`input[name^="${list}."]`)].map((el) => [el.name.split('.')[2] ?? 'text', el.value])),
+		Object.fromEntries([...row.querySelectorAll<HTMLInputElement>(`input:is([name^="${list}."], [data-name^="${list}."])`)].map((el) => [nameOf(el).split('.')[2] ?? 'text', el.value])),
 	);
 }
 

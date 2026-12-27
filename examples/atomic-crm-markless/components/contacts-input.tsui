@@ -4,6 +4,7 @@
 // `name`, comma separated. Options and badges are drawn by behaviours (lib/contacts-input-render.ts, LOG M11).
 import { state } from '@markless/core';
 import { closestHome } from '../lib/popups.ts';
+import { field } from '../lib/forms.ts';
 import { getList, type Row } from '../lib/data.ts';
 import { firstAhead, firstRows } from '../lib/first-rows.ts';
 import { contactPosition } from '../lib/deals.ts';
@@ -21,6 +22,8 @@ const choice = (c: Row): ContactChoice => ({
 	position: contactPosition(c),
 });
 
+/** The one Backspace takes back. */
+const lastOf = (list: ContactChoice[]) => String(list.at(-1)?.id ?? '');
 function idsOf(list: ContactChoice[]): string {
 	return list.map((c) => c.id).join(',');
 }
@@ -55,7 +58,7 @@ export function ContactsInput({ id, name, text, initial }: { id: string; name: s
 		cancelDebounce(`${id}-contacts`);
 		if (item.dataset.create !== undefined) {
 			const form = closestHome(item, 'form') as HTMLFormElement | null;
-			const company = (form?.elements.namedItem('company_id') as HTMLInputElement | null)?.value ?? '';
+			const company = (form && field(form, 'company_id')) || '';
 			const sheet = document.querySelector('[data-contact-sheet]');
 			view = { ...view, open: false };
 			sheet?.dispatchEvent(new CustomEvent('opencontactsheet', { detail: { name: view.query, companyId: company ? Number(company) : null, target: id } }));
@@ -69,16 +72,18 @@ export function ContactsInput({ id, name, text, initial }: { id: string; name: s
 		if (!button) return;
 		event.preventDefault();
 		chosen = chosen.filter((c) => String(c.id) !== button.dataset.remove);
+		// It is offered again.
+		if (view.open) void load(view.query, true);
 	};
 
 	<div data-slot="form-item" class="grid gap-2" role="group" data-contacts-input={id} data-first="contacts_summary:25" attach={firstAhead} onContactadd={(event: Event) => add((event as CustomEvent<ContactChoice>).detail)}>
 		<label data-slot="form-label" class={formLabel()} data-error="false" for={`${id}-root`}><span>{text}</span></label>
-		<div tabindex="-1" data-slot="form-control" class="flex size-full flex-col rounded-xl! p-1 text-popover-foreground overflow-visible bg-transparent" id={`${id}-root`} aria-invalid="false" cmdk-root="">
+		<div tabindex="-1" data-slot="form-control" data-array-input={lastOf(chosen)} class="flex size-full flex-col rounded-xl! p-1 text-popover-foreground overflow-visible bg-transparent" id={`${id}-root`} aria-invalid="false" cmdk-root="">
 			<label cmdk-label="" for={`${id}-input`} style={HIDDEN_LABEL}></label>
 			<div class="group rounded-md bg-transparent dark:bg-input/30 border border-input px-3 py-1.75 text-sm transition-all ring-offset-background focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px]">
 				<div class="flex flex-wrap gap-1">
 					<span style="display: contents;" attach={drawChips(chosen, 0)} onClick={unpick}></span>
-					<input id={`${id}-input`} placeholder="Search" class="ml-2 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" cmdk-input="" autocomplete="off" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" onInput={typed} onFocus={() => void load(view.query, true)} onBlur={() => setTimeout(() => (view = { ...view, open: false }), 200)} />
+					<input id={`${id}-input`} placeholder="Search" class="ml-2 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" cmdk-input="" autocomplete="off" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" onInput={typed} onFocus={() => void load(view.query, true)} onBlur={() => (view = { ...view, open: false })} />
 				</div>
 			</div>
 			<div class="relative">
@@ -86,7 +91,7 @@ export function ContactsInput({ id, name, text, initial }: { id: string; name: s
 					<div cmdk-list-sizer="" attach={drawOptions(view, 0)} onMouseDown={(event: MouseEvent) => event.preventDefault()} onClick={pick}></div>
 				</div>
 			</div>
-			<input type="hidden" name={name} value={idsOf(chosen)} />
+			<input type="hidden" data-name={name} value={idsOf(chosen)} />
 		</div>
 	</div>
 }

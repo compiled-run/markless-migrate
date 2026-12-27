@@ -85,7 +85,7 @@ export function CompanyInput({ id, name, text, initialId, initialName, required,
 				</div>
 				<ChevronsUpDownIcon cls="ml-2 h-4 w-4 shrink-0 opacity-50" />
 			</button>
-			<input type="hidden" name={name} value={value === null ? '' : String(value)} />
+			<input type="hidden" data-name={name} value={value === null ? '' : String(value)} />
 		</div>
 		@if (invalid) {
 			<p class="text-sm text-destructive">Required</p>

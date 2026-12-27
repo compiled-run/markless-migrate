@@ -113,13 +113,14 @@ export const toasts = (el: HTMLElement) => {
 		for (const { addedNodes } of changes) for (const node of addedNodes) {
 			const toast = node instanceof Element ? (node.matches(TOAST) ? node : node.querySelector(TOAST)) : null;
 			if (!(toast instanceof HTMLElement) || heights.has(toast)) continue;
+			// A new message slides in (sonner's `data-mounted`), from where it stands before it is first looked at; those of the page before are there already.
+			const comes = performance.now() - since >= 150;
+			if (comes) toast.dataset.mounted = 'false';
 			const { height } = toast.style;
 			toast.style.height = 'auto';
 			heights.set(toast, toast.getBoundingClientRect().height);
 			toast.style.height = height;
-			// A new message slides in (sonner's `data-mounted`); those of the page before are there already.
-			if (performance.now() - since < 150) continue;
-			toast.dataset.mounted = 'false';
+			if (!comes) continue;
 			void toast.offsetWidth;
 			toast.dataset.mounted = 'true';
 		}

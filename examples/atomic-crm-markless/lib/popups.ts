@@ -243,16 +243,18 @@ export function placePopup(anchor: string, positioner: string, asked: 'bottom' |
 		if (asked !== 'over' || !alignOver(target, el, popup)) {
 			const put = () => beside(target, el, popup, asked === 'over' ? 'bottom' : asked, asked === 'over' ? 'center' : align, offset);
 			put();
-			// Results that come later make it taller: it is placed again (Floating UI's autoUpdate).
-			let size = `${popup.offsetWidth} ${popup.offsetHeight}`;
+			// Results that come later make it taller, what is chosen its trigger wider, also as it fades: it is placed again (Floating UI's autoUpdate).
+			const sizes = () => `${popup.offsetWidth} ${popup.offsetHeight} ${target.offsetWidth} ${target.offsetHeight}`;
+			let size = sizes();
 			const grown = new ResizeObserver(() => {
 				if (!popup.isConnected) return grown.disconnect();
-				const now = `${popup.offsetWidth} ${popup.offsetHeight}`;
+				const now = sizes();
 				if (now === size || !popup.getClientRects().length) return;
 				put();
-				size = `${popup.offsetWidth} ${popup.offsetHeight}`;
+				size = sizes();
 			});
 			grown.observe(popup);
+			grown.observe(target);
 		}
 		const portal = el.closest(PORTAL);
 		if (portal) {
@@ -636,7 +638,7 @@ export const popups = (_el: HTMLElement) => {
 		if (went.length) for (const { type, target, attributeName, oldValue, addedNodes, removedNodes } of changes) {
 			if (!went.some((portal) => portal.contains(target))) continue;
 			if (type === 'attributes') {
-				if (attributeName !== 'hidden' && oldValue !== null) (target as Element).setAttribute(attributeName!, oldValue);
+				if (!went.includes(target as HTMLElement) && oldValue !== null) (target as Element).setAttribute(attributeName!, oldValue);
 			} else if (!addedNodes.length && !target.hasChildNodes() && [...removedNodes].every((n) => n.nodeType === Node.TEXT_NODE)) target.appendChild(removedNodes[0]!);
 		}
 	};

@@ -1,5 +1,5 @@
 // What the tools that go through both sides share: signs in on each, holds back every write as a check does (answered with nothing),
-// plays the cases, and says where the port's steps differ. Used by contact-show.mjs and notices.mjs.
+// plays the cases, and says where the port's steps differ. Used by contact-show.mjs, notices.mjs and board-menu.mjs, board-menu.mjs.
 import { launch } from './browser.mjs';
 
 const SIDES = [process.env.OLD ?? 'http://localhost:47350/#', process.argv[2] ?? 'http://127.0.0.1:47360'];

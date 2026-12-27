@@ -26,6 +26,7 @@ declare global {
 		opencontactedit: CustomEvent;
 		opencontactsheet: CustomEvent;
 		opennotesheet: CustomEvent;
+		openquery: CustomEvent;
 		opensearch: CustomEvent;
 		opensheet: CustomEvent;
 		opentag: CustomEvent;

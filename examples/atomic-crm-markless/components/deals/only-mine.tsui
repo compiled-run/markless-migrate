@@ -5,6 +5,7 @@ import { label, switchRoot, switchThumb } from '../../lib/ui.ts';
 export function OnlyMine({ on, me }: { on: boolean; me: number }) @{
 	const toggle = (event: Event) => {
 		const field = (event.target as HTMLElement).closest('[data-me]') as HTMLElement;
+		if ((event.target as Element).localName === 'label') field.querySelector<HTMLElement>('[role="switch"]')!.focus();
 		const checked = field.querySelector('[role="switch"]')!.getAttribute('aria-checked') === 'true';
 		// Turned at once; the server's page draws it so too.
 		for (const part of field.querySelectorAll('[role="switch"], [data-slot="switch-thumb"]')) {

@@ -47,7 +47,7 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 		fresh = false;
 		if (!sent) return;
 		const chosen = (event.target as Element).closest('[data-select-field]')!.querySelector('input')!;
-		requestAnimationFrame(() => (errors = checkedAgain(errors, chosen.name, contactErrors(chosen.form!))));
+		requestAnimationFrame(() => (errors = checkedAgain(errors, chosen.dataset.name!, contactErrors(chosen.form!))));
 	};
 	const named = (event: Event, email: string) => {
 		const names = nameFrom(event.target as HTMLInputElement, email);
@@ -90,7 +90,7 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 											</span>
 										}
 									</span>
-									<input tabindex="-1" aria-hidden="true" type="radio" name="gender" value={g.value} checked={gender === g.value} style={HIDDEN} />
+									<input tabindex="-1" aria-hidden="true" type="radio" data-name="gender" value={g.value} checked={gender === g.value} style={HIDDEN} />
 									<label data-slot="label" class={RADIO_LABEL} id={`${formId}-gender-${g.value}-label`} onClick={press}>{g.label}</label>
 								</div>
 							}
@@ -148,7 +148,7 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 							}}>
 								<span data-checked={newsletter ? '' : undefined} data-unchecked={newsletter ? undefined : ''} data-slot="switch-thumb" class={switchThumb}></span>
 							</span>
-							<input tabindex="-1" aria-hidden="true" type="checkbox" name="has_newsletter" checked={newsletter} style={HIDDEN} />
+							<input tabindex="-1" aria-hidden="true" type="checkbox" data-name="has_newsletter" checked={newsletter} style={HIDDEN} />
 							<label data-slot="form-label" class={formLabel()} data-error="false" id={`${formId}-newsletter-label`} onClick={press}><span>Has newsletter</span></label>
 						</div>
 					</div>
