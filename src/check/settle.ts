@@ -1,11 +1,7 @@
 // When a page has settled after a load or a use: from what the page itself reports (DOM changes, scrolls, the animations
 // and short timers it started, the requests it sent), with the fixed wait it replaces as the cap.
+import { requestsInFlight } from './requests-in-flight.ts';
 import type { Page } from 'playwright';
-
-interface RequestEvents {
-	on(event: 'request' | 'requestfinished' | 'requestfailed', listener: (request: unknown) => void): unknown;
-	off(event: 'request' | 'requestfinished' | 'requestfailed', listener: (request: unknown) => void): unknown;
-}
 
 export interface Requests {
 	/** Resolves true once nothing has been in flight for `windowMs`, or false at `capMs`. */
@@ -17,19 +13,9 @@ export interface Requests {
 }
 
 /** Tracks the page's requests in flight from now on: attach before the navigation or use it waits on. */
-export function trackRequests(page: RequestEvents): Requests {
-	const open = new Set<unknown>();
+export function trackRequests(page: Page): Requests {
 	let lastChange = Date.now();
-	const start = (r: unknown) => {
-		open.add(r);
-		lastChange = Date.now();
-	};
-	const end = (r: unknown) => {
-		if (open.delete(r)) lastChange = Date.now();
-	};
-	page.on('request', start);
-	page.on('requestfinished', end);
-	page.on('requestfailed', end);
+	const open = requestsInFlight(page, () => (lastChange = Date.now()));
 	return {
 		inflight: () => open.size,
 		idleFor: () => (open.size ? -1 : Date.now() - lastChange),
@@ -44,11 +30,7 @@ export function trackRequests(page: RequestEvents): Requests {
 				};
 				tick();
 			}),
-		dispose: () => {
-			page.off('request', start);
-			page.off('requestfinished', end);
-			page.off('requestfailed', end);
-		},
+		dispose: () => open.stop(),
 	};
 }
 

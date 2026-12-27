@@ -1,3 +1,4 @@
+import { requestsInFlight } from './requests-in-flight.ts';
 import type { Browser, Page, Request, Response } from 'playwright';
 import { pageFunctions } from 'lighthouse/core/lib/page-functions.js';
 import { appHeaders, openPage, type SideEnv } from './browser.ts';
@@ -332,16 +333,13 @@ export async function measureOnce(browser: Browser, env: SideEnv, route: string,
 		if (speed.cpu > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: speed.cpu });
 		answerDialogs(page);
 		context.on('page', (popup) => (popup !== page ? popup.close().catch(() => {}) : undefined));
-		const pending = new Set<Request>();
+		const pending = requestsInFlight(page);
 		let documents = 0;
 		let documentResponse: Response | undefined;
 		page.on('request', (r) => {
-			pending.add(r);
 			watched?.push(r);
 			if (r.isNavigationRequest() && r.frame() === page.mainFrame()) documents++;
 		});
-		page.on('requestfinished', (r) => pending.delete(r));
-		page.on('requestfailed', (r) => pending.delete(r));
 		page.on('response', (r) => {
 			if (watched && r.request().isNavigationRequest() && r.frame() === page.mainFrame()) documentResponse = r;
 		});

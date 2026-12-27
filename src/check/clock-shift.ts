@@ -1,3 +1,4 @@
+import { requestsInFlight } from './requests-in-flight.ts';
 import type { Browser } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
 import type { FreezeOptions } from './freeze.ts';
@@ -27,10 +28,7 @@ function visibleText(): string[] {
 async function readText(browser: Browser, env: SideEnv, route: string, viewport: Viewport): Promise<string[]> {
 	const { context, page } = await openPage(browser, env, viewport, { sameOriginOnly: true });
 	try {
-		const pending = new Set<unknown>();
-		page.on('request', (r) => pending.add(r));
-		page.on('requestfinished', (r) => pending.delete(r));
-		page.on('requestfailed', (r) => pending.delete(r));
+		const pending = requestsInFlight(page);
 		await loadPage(page, new URL(route, env.origin).href);
 		await quiet(page, () => pending.size);
 		return await page.evaluate(visibleText);

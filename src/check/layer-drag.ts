@@ -1,4 +1,5 @@
 // A finger's drag on an open dialog, drawer or sheet: each layer the original opens (found as the menus stage finds openers) is opened on a fresh page and dragged from inside its popup, at a phone width with touch input; a drag the original's layer follows is run again on the original and on the port.
+import { requestsInFlight } from './requests-in-flight.ts';
 import type { Browser, CDPSession, Page } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
 import { answerDialogs, loadPage } from './infrastructure.ts';
@@ -19,10 +20,7 @@ type Session = { page: Page; cdp: CDPSession; inflight: () => number; close: () 
 async function session(browser: Browser, env: SideEnv, viewport: Viewport): Promise<Session> {
 	// Motion allowed and the clock ticking: a drawer follows the finger and measures its speed as on a phone.
 	const { context, page } = await openPage(browser, motionEnv(env, false), viewport, { sameOriginOnly: true });
-	const pending = new Set<unknown>();
-	page.on('request', (r) => pending.add(r));
-	page.on('requestfinished', (r) => pending.delete(r));
-	page.on('requestfailed', (r) => pending.delete(r));
+	const pending = requestsInFlight(page);
 	answerDialogs(page);
 	const cdp = await context.newCDPSession(page);
 	return { page, cdp, inflight: () => pending.size, close: () => context.close().catch(() => {}) };

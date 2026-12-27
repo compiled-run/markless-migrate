@@ -1,3 +1,4 @@
+import { requestsInFlight } from './requests-in-flight.ts';
 import type { Browser, Page } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
 import { DESTRUCTIVE } from './destructive.ts';
@@ -66,10 +67,7 @@ async function fresh(page: Page, url: string, inflight: () => number): Promise<v
 
 async function session(browser: Browser, env: SideEnv, viewport: Viewport) {
 	const { context, page } = await openPage(browser, env, viewport, { sameOriginOnly: true });
-	const pending = new Set<unknown>();
-	page.on('request', (r) => pending.add(r));
-	page.on('requestfinished', (r) => pending.delete(r));
-	page.on('requestfailed', (r) => pending.delete(r));
+	const pending = requestsInFlight(page);
 	answerDialogs(page);
 	return { page, inflight: () => pending.size, close: () => context.close().catch(() => {}) };
 }

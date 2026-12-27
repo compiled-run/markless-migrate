@@ -1,3 +1,4 @@
+import { requestsInFlight } from './requests-in-flight.ts';
 import { createHash } from 'node:crypto';
 import type { Browser, Page } from 'playwright';
 import { openPage, tagHeaders, type SideEnv, type StorageState } from './browser.ts';
@@ -378,10 +379,7 @@ interface Tab {
 async function openTab(browser: Browser, env: SideEnv, viewport: Viewport, route: string): Promise<Tab> {
 	const { context, page } = await openPage(browser, env, viewport, { shareThirdParty: true });
 	const host = new URL(env.origin).origin;
-	const inflight = new Set<unknown>();
-	page.on('request', (r) => inflight.add(r));
-	page.on('requestfinished', (r) => inflight.delete(r));
-	page.on('requestfailed', (r) => inflight.delete(r));
+	const inflight = requestsInFlight(page);
 	const tab: Tab = {
 		page,
 		scripts: [],

@@ -1,3 +1,4 @@
+import { requestsInFlight } from './requests-in-flight.ts';
 import type { Browser, BrowserContext, CDPSession, Page } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
 import { settle } from './capture.ts';
@@ -39,10 +40,7 @@ async function open(browser: Browser, env: SideEnv, route: string, viewport: Vie
 const collect = async (side: Side, origin: string) => (await readPage(side.page, { origin, full: true })).elements;
 /** Counts the page's requests in flight, so a state is sampled after the work it started has landed. */
 export function trackRequests(page: Page): () => number {
-	const pending = new Set<unknown>();
-	page.on('request', (request) => pending.add(request));
-	page.on('requestfinished', (request) => pending.delete(request));
-	page.on('requestfailed', (request) => pending.delete(request));
+	const pending = requestsInFlight(page);
 	return () => pending.size;
 }
 

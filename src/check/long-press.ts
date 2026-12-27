@@ -1,5 +1,6 @@
 // A finger held on a phone: each element the original opens something on with a right click at a desktop width is held (touch down, still, up) at a phone width with touch input, old and new, in Chromium.
 // iOS fires no contextmenu for a held touch, so a page that opens its context menu for a finger times the pointerdown itself; the held finger here fires no contextmenu either.
+import { requestsInFlight } from './requests-in-flight.ts';
 import { devices, type Browser, type Page } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
 import { DESTRUCTIVE } from './destructive.ts';
@@ -44,10 +45,7 @@ function takesRightClick(arg: { mark: string; max: number }): { name: string }[]
 
 async function session(browser: Browser, env: SideEnv, viewport: Viewport) {
 	const { context, page } = await openPage(browser, env, viewport, { sameOriginOnly: true });
-	const pending = new Set<unknown>();
-	page.on('request', (r) => pending.add(r));
-	page.on('requestfinished', (r) => pending.delete(r));
-	page.on('requestfailed', (r) => pending.delete(r));
+	const pending = requestsInFlight(page);
 	answerDialogs(page);
 	const inflight = () => pending.size;
 	return { page, inflight, fresh: async (url: string) => (await loadPage(page, url), await quiet(page, inflight)), close: () => context.close().catch(() => {}) };

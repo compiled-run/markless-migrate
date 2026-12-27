@@ -1,3 +1,4 @@
+import { requestsInFlight } from './requests-in-flight.ts';
 import type { Browser, Locator, Page } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
 import { DESTRUCTIVE } from './destructive.ts';
@@ -87,10 +88,7 @@ async function press(page: Page, target: Locator, touch: boolean): Promise<void>
 
 async function side(browser: Browser, env: SideEnv, route: string, viewport: Viewport, openers: readonly Target[]): Promise<MenusSide> {
 	const { context, page } = await openPage(browser, env, viewport, { sameOriginOnly: true });
-	const pending = new Set<unknown>();
-	page.on('request', (r) => pending.add(r));
-	page.on('requestfinished', (r) => pending.delete(r));
-	page.on('requestfailed', (r) => pending.delete(r));
+	const pending = requestsInFlight(page);
 	answerDialogs(page);
 	const inflight = () => pending.size;
 	const touch = Boolean(viewport.isMobile);

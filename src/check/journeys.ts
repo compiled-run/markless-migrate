@@ -1,3 +1,4 @@
+import { requestsInFlight } from './requests-in-flight.ts';
 import { stat } from 'node:fs/promises';
 import { sessionDatabases, updateCount } from './live-data.ts';
 import { linkUrl, pageRouting, routeLinks, routePath, shownUrl } from './hash-routes.ts';
@@ -1908,17 +1909,14 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 	page.on('download', (download) => downloads.push(download.path().then((path) => (path ? stat(path).then((s) => `${download.suggestedFilename()} (${s.size} bytes)`) : download.suggestedFilename()), () => download.suggestedFilename())));
 	let requests: Request[] = [];
 	let errors: string[] = [];
-	const pending = new Set<Request>();
+	const pending = requestsInFlight(page);
 	// Pages the framework fetched from the server (a router fragment, an RSC payload), prefetched ahead of a click included.
 	const fetchedPages = new Set<string>();
 	page.on('request', (request) => {
-		pending.add(request);
 		requests.push(request);
 		const url = new URL(request.url());
 		if (request.method() === 'GET' && hosts.some((o) => url.origin === o) && frameworkTransport(request, url)) fetchedPages.add(pagePath(url));
 	});
-	page.on('requestfinished', (request) => pending.delete(request));
-	page.on('requestfailed', (request) => pending.delete(request));
 	const inflight = () => pending.size;
 	let documentLoaded = false;
 	let documents = 0;

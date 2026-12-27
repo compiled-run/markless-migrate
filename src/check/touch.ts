@@ -1,7 +1,9 @@
 // A finger's tap on a phone: every control the journeys clicked on the desktop is tapped at phone width with touch input, old and new, in WebKit as an iPhone and in Chromium as an Android phone.
+import { requestsInFlight } from './requests-in-flight.ts';
 import { devices, type Browser } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
 import { withDrawnSeed } from './freeze.ts';
+import { routePath } from './hash-routes.ts';
 import { loadPage } from './infrastructure.ts';
 import { domQuiet, localUrl, locate, pool, quiet, snapshot, stepDiff, type Target } from './journeys.ts';
 import { alike, TOUCH_PROFILES, type Tap, type TouchOptions, type TouchProfileName, type TouchRow } from './touch-compare.ts';
@@ -22,10 +24,7 @@ export const touchViewport = (name: string): Viewport => {
 async function tapJourney(browser: Browser, env: SideEnv, route: string, viewport: Viewport, targets: readonly Target[]): Promise<Tap[]> {
 	const { context, page } = await openPage(browser, env, viewport, { sameOriginOnly: true });
 	const origins = [new URL(env.origin).origin];
-	const pending = new Set<unknown>();
-	page.on('request', (r) => pending.add(r));
-	page.on('requestfinished', (r) => pending.delete(r));
-	page.on('requestfailed', (r) => pending.delete(r));
+	const pending = requestsInFlight(page);
 	const inflight = () => pending.size;
 	// Read as a journey's step is: no request in flight and no timer or animation of up to a second still due (quiet), then
 	// the DOM still. Network idle and a still DOM alone let a tap be read before an answer the page set on a timer: the
@@ -41,7 +40,9 @@ async function tapJourney(browser: Browser, env: SideEnv, route: string, viewpor
 		await page.addInitScript(watchTaps);
 		await loadPage(page, new URL(route, env.origin).href);
 		await settled();
-		const start = new URL(page.url()).pathname;
+		// The route the page is at, as the journeys read it: a hash-routed page keeps it after the `#`.
+		const here = () => routePath(page.url(), env.routing);
+		const start = new URL(here()).pathname;
 		for (const target of targets) {
 			const before = await snapshot(page, origins);
 			let armed: ReturnType<typeof armTap> | undefined;
@@ -53,18 +54,22 @@ async function tapJourney(browser: Browser, env: SideEnv, route: string, viewpor
 			};
 			try {
 				const control = locate(page, target);
+				// The page is settled: one wait says that it does not show this control at a phone's width.
+				await control.waitFor({ state: 'attached', timeout: TAP_MS }).catch(() => {
+					throw new Error('the control is not on the page');
+				});
 				await control.scrollIntoViewIfNeeded({ timeout: TAP_MS }).catch(() => {});
 				// The point Playwright's tap lands on: the middle of the control's box.
 				const box = await control.boundingBox({ timeout: TAP_MS }).catch(() => null);
 				if (box) armed = await control.evaluate(armTap, [box.x + box.width / 2, box.y + box.height / 2] as const, { timeout: TAP_MS }).catch(() => undefined);
 				await control.tap({ timeout: TAP_MS });
 			} catch (error) {
-				taps.push({ url: localUrl(page.url(), env.origin), navigated: false, added: [], removed: [], failed: (error as Error).message.split('\n')[0]!, ...(await evidence()) });
+				taps.push({ url: localUrl(here(), env.origin), navigated: false, added: [], removed: [], failed: (error as Error).message.split('\n')[0]!, ...(await evidence()) });
 				break;
 			}
 			await settled();
 			const { added, removed } = stepDiff(before, await snapshot(page, origins));
-			taps.push({ url: localUrl(page.url(), env.origin), navigated: new URL(page.url()).pathname !== start, added: added.sort(), removed: removed.sort(), ...(await evidence()) });
+			taps.push({ url: localUrl(here(), env.origin), navigated: new URL(here()).pathname !== start, added: added.sort(), removed: removed.sort(), ...(await evidence()) });
 		}
 		return taps;
 	} catch (error) {

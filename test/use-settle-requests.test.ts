@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { Page } from 'playwright';
 import { trackRequests } from '../src/check/settle.ts';
 
 test('the network is at rest once no request has been in flight for the window', async () => {
-	const page = new EventEmitter();
+	const page = new EventEmitter() as EventEmitter & Page;
 	const net = trackRequests(page);
 	const t0 = Date.now();
 	assert.equal(await net.quiet(60, 2000), true);
@@ -14,7 +15,7 @@ test('the network is at rest once no request has been in flight for the window',
 });
 
 test('a request in flight holds the window open until it finishes, and one started inside the window starts it again', async () => {
-	const page = new EventEmitter();
+	const page = new EventEmitter() as EventEmitter & Page;
 	const net = trackRequests(page);
 	const a = {}, b = {};
 	page.emit('request', a);
@@ -33,7 +34,7 @@ test('a request in flight holds the window open until it finishes, and one start
 });
 
 test('a request that never finishes leaves the wait at its cap, as networkidle did', async () => {
-	const page = new EventEmitter();
+	const page = new EventEmitter() as EventEmitter & Page;
 	const net = trackRequests(page);
 	page.emit('request', {});
 	const t0 = Date.now();
