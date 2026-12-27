@@ -1,6 +1,6 @@
 // What a board can show, as its designer offers it (the original's boardComponentRegistry.tsx).
 import { isBoardComponentSupported, type BoardEntityType } from '../src/lib/boards.ts';
-import type { Choice } from '../components/choice.tsrx';
+import type { Choice } from '../components/choice.tsui';
 
 export type PartField = 'reportId' | 'eventName' | 'propertyName' | 'param' | 'type' | 'limit' | 'currency' | 'text';
 export type Props = Readonly<Partial<Record<PartField | 'dataType', string | number>>>;

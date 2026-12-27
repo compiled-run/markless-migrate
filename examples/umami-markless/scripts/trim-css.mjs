@@ -5,15 +5,15 @@ import postcss from 'postcss';
 
 const used = new Set();
 for (const file of globSync([
-	'components/**/*.tsrx',
-	'pages/**/*.tsrx',
-	'lib/**/*.{ts,tsrx}',
+	'components/**/*.tsui',
+	'pages/**/*.tsui',
+	'lib/**/*.{ts,tsui}',
 	'server/**/*.ts',
-	'document.tsrx',
+	'document.tsui',
 ]))
 	for (const word of readFileSync(file, 'utf8').split(/[\s"'`<>{}]+/)) used.add(word);
 // A class may hold quotes itself ([&_svg:not([class*='size-'])]:size-4): those are looked for as a whole
-const text = globSync(['components/**/*.tsrx', 'lib/**/*.{ts,tsrx}'])
+const text = globSync(['components/**/*.tsui', 'lib/**/*.{ts,tsui}'])
 	.map((file) => readFileSync(file, 'utf8'))
 	.join('\n');
 const isUsed = (name) => used.has(name) || (/['"<>{}]/.test(name) && text.includes(name));

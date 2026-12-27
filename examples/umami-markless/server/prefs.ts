@@ -1,5 +1,5 @@
 // What a visitor chose in the browser and the server needs to draw their page: language, time zone, clock, default range.
-// The original keeps these in localStorage; the document's first script copies them into one cookie (document.tsrx).
+// The original keeps these in localStorage; the document's first script copies them into one cookie (document.tsui).
 import { DEFAULT_CURRENCY, DEFAULT_DATE_RANGE_VALUE, DEFAULT_LOCALE, TIMEZONE_LEGACY } from '@/lib/constants';
 import { isValidTimezone } from '@/lib/date';
 import { getTextDirection, languages, setHour12 } from '@/lib/lang';

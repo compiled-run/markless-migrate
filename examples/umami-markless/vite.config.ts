@@ -55,15 +55,6 @@ export default defineConfig({
 		tabWidth: 4,
 		printWidth: 120,
 		singleQuote: true,
-		ignorePatterns: [
-			'styles/zen.css',
-			'**/*.tsrx',
-			'src',
-			'tests',
-			'public',
-			'api',
-			'prisma',
-			'pnpm-workspace.yaml',
-		],
+		ignorePatterns: ['styles/zen.css', 'src', 'tests', 'public', 'api', 'prisma', 'pnpm-workspace.yaml'],
 	},
 });
