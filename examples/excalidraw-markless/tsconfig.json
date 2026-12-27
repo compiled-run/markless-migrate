@@ -1,0 +1,23 @@
+{
+	"contentMappers": [{ "package": "@markless/compiler", "extensions": [".tsui"] }],
+	"compilerOptions": {
+		"target": "ES2023",
+		"module": "ESNext",
+		"moduleResolution": "Bundler",
+		"jsx": "preserve",
+		"strict": true,
+		"noEmit": true,
+		"allowImportingTsExtensions": true,
+		"skipLibCheck": true,
+		"types": ["vite/client"]
+	},
+	"include": [
+		"markless-router-env.d.ts",
+		"document.tsui",
+		"pages",
+		"components",
+		"api",
+		"middleware",
+		"vite.config.ts"
+	]
+}
