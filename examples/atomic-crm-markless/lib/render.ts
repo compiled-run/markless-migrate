@@ -14,7 +14,12 @@ const selectFirst = (el: HTMLElement) => {
 export const drawHtml = <A, B>(html: (a: A, b: B) => string) => (a: A, b: B) => (el: HTMLElement) => {
 	let last: [A, B] = [a, b];
 	const draw = () => {
-		el.innerHTML = last[0] === undefined ? '' : html(last[0], last[1]);
+		const drawn = document.createElement('template');
+		drawn.innerHTML = last[0] === undefined ? '' : html(last[0], last[1]);
+		// A list that is open stays, with other rows: drawn anew it would come in once more.
+		const [rows, next] = [el, drawn.content].map(({ firstElementChild: list }) => (list?.matches('.animate-in') ? list.querySelector('[cmdk-group-items]') : null));
+		if (rows && next) rows.replaceChildren(...next.childNodes);
+		else el.replaceChildren(drawn.content);
 		selectFirst(el);
 	};
 	draw();

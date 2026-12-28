@@ -57,7 +57,8 @@ export const notifyInvalid = (): void => {
 	// The form library puts the focus into the first field that is wrong. One marked before the press has it in the next frame (a
 	// note's field shrinks without it), one marked by it once that is drawn.
 	const focus = () => {
-		const wrong = [...document.querySelectorAll<HTMLElement>('[aria-invalid="true"]')].find((field) => field.getClientRects().length);
+		// (A picker that opens a list is none it could give the focus to.)
+		const wrong = [...document.querySelectorAll<HTMLElement>('[aria-invalid="true"]:not([role="combobox"][aria-haspopup="dialog"])')].find((field) => field.getClientRects().length);
 		if (wrong !== document.activeElement) wrong?.focus();
 	};
 	requestAnimationFrame(focus);

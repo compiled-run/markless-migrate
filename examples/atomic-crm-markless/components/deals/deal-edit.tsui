@@ -15,7 +15,7 @@ import { button, dialog } from '../../lib/ui.ts';
 import { FORM_CONTENT, showChanged } from '../../lib/deal-dialogs.ts';
 import { categoryLabels, compactMoney } from '../../lib/deals.ts';
 import { listAddress } from '../../lib/list-memory.ts';
-import { update } from '../../lib/data.ts';
+import { changesOf, update, written } from '../../lib/data.ts';
 import { dealForm } from '../../server/pages.ts';
 
 const TOOLBAR = 'sticky flex pt-4 pb-4 md:pb-0 bottom-0 bg-linear-to-b from-transparent to-card to-10% flex-row justify-end gap-2';
@@ -44,7 +44,8 @@ export function DealEdit({ dealId }: { dealId: string }) @{
 		// The board behind shows it with the press, and as it was if the server refuses.
 		showChanged(id, { title: deal.name as string, value: Number(deal.amount ?? 0), amount: compactMoney(Number(deal.amount ?? 0), currency), categories: categoryLabels(deal.categories as string[], categories) });
 		try {
-			await update('deals', id, deal);
+			const changes = changesOf(page.view.deal, deal);
+			if (Object.keys(changes).length) written(await update('deals', id, changes));
 			notify('resources.deals.updated');
 			if (open) await navigate(`/deals/${id}/show`, { scroll: false });
 		} catch (error) {
@@ -89,7 +90,7 @@ export function DealEdit({ dealId }: { dealId: string }) @{
 				<form onSubmit={save}>
 					<DealInputs deal={page.view.deal} companyName={page.view.companyName} contacts={page.view.contacts} stages={page.view.stages} categories={page.view.categories} />
 					<div role="toolbar" class={TOOLBAR}>
-						<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'cursor-pointer')} onClick={close}>
+						<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'cursor-pointer')} onClick={() => history.back()}>
 							<CircleXIcon />
 							Cancel
 						</button>

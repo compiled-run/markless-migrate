@@ -9,7 +9,7 @@ import { SaveIcon } from './icons/save.tsui';
 import { SelectField } from './select-field.tsui';
 import { notifyInvalid } from '../lib/notify.ts';
 import type { Labeled } from '../lib/config.ts';
-import { update } from '../lib/data.ts';
+import { changesOf, update, written } from '../lib/data.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
 import { DATE, MARKDOWN, leftNote, NOTE_TEXTAREA, noteCut } from '../lib/notes-ui.ts';
 import { button, input, textarea } from '../lib/ui.ts';
@@ -55,11 +55,13 @@ function NoteEditForm({ note, resource }: { note: NoteView; resource: string }) 
 			return;
 		}
 		const at = field(form, 'date');
+		// The field holds minutes: a date not touched keeps its seconds.
+		const date = at === toLocalInput(note.dateValue) ? note.dateValue : (fromLocalInput(at) ?? note.dateValue);
+		const changes = changesOf({ text: note.text, date: note.dateValue, status: note.statusValue }, { text, date, ...(note.statuses.length ? { status: field(form, 'status') || null } : {}) });
+		if (!Object.keys(changes).length) return close(form);
 		saving = true;
 		try {
-			// The field holds minutes: a date not touched keeps its seconds.
-			const date = at === toLocalInput(note.dateValue) ? note.dateValue : (fromLocalInput(at) ?? note.dateValue);
-			await update(resource, note.id, { text, date, ...(note.statuses.length ? { status: field(form, 'status') || null } : {}) });
+			written(await update(resource, note.id, changes));
 			close(form);
 		} finally {
 			saving = false;

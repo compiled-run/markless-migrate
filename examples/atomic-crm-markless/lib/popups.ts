@@ -325,6 +325,20 @@ function nameFor(portal: Element, trigger: HTMLElement, popup: HTMLElement, name
 	}
 	owners.set(portal, own);
 }
+/** What stands around a dialog: one more layer under the dimmed page, and what turns the focus back at its edges. */
+function frame(portal: HTMLElement): void {
+	const dialog = portal.querySelector<HTMLElement>(':scope > [data-slot="dialog-content"]');
+	if (!dialog || portal.querySelector(':scope > [data-base-ui-focus-guard]')) return;
+	const part = (name: string, attributes: Record<string, string>) => {
+		const el = document.createElement(name);
+		for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+		return el;
+	};
+	const guard = () => part('span', { 'data-type': 'inside', 'aria-hidden': 'true', tabindex: '0', 'data-base-ui-focus-guard': '', style: GUARD });
+	portal.prepend(part('div', { role: 'presentation', 'aria-hidden': 'true', style: 'position: fixed; inset: 0px; user-select: none;' }));
+	dialog.before(guard());
+	dialog.after(guard());
+}
 const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
 const owners = new WeakMap<Element, Element[]>();
 
@@ -574,6 +588,7 @@ export const popups = (_el: HTMLElement) => {
 	};
 	/** A popup an `@if` put into the page. */
 	const enter = (portal: HTMLElement) => {
+		frame(portal);
 		if (placeOf.has(portal)) return;
 		if (portal.hasAttribute('data-plainly')) plain.add(portal);
 		if (portal.querySelector(HOLDS) && waits(portal)) {
@@ -614,13 +629,18 @@ export const popups = (_el: HTMLElement) => {
 		void Promise.allSettled(running.map((a) => a.finished)).then(done);
 	};
 	// The dialog the focus is in has it itself when the control that had it goes (Floating UI's focus manager).
-	let inside: HTMLElement | null = null;
+	// (Drawn again with the focus in it, nothing says so.)
+	let holding = document.activeElement as HTMLElement | null;
+	let inside = holding?.closest<HTMLElement>(MODAL) ?? null;
 	const follow = (event: FocusEvent) => {
+		// (A link asked for ahead is told of a focus it does not have.)
+		if (event.target !== document.activeElement) return;
 		// The kit's guards stand before and after a dialog and hand the focus on: from before it to its end, from after it to its start.
 		const guard = event.target as HTMLElement;
 		const guarded = guard.matches('span[data-type="inside"]') && guard.closest(PORTAL)?.querySelector<HTMLElement>(MODAL);
 		if (guarded && isOpen(guarded)) return tabbable(guarded).at(guard.compareDocumentPosition(guarded) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 0)?.focus();
-		inside = (event.target as Element).closest<HTMLElement>(MODAL);
+		holding = event.target as HTMLElement;
+		inside = holding.closest<HTMLElement>(MODAL);
 	};
 	document.addEventListener('focusin', follow);
 	const comeIn = () => {
@@ -678,7 +698,9 @@ export const popups = (_el: HTMLElement) => {
 		if (popupsChanged && !entering.size) settlePage();
 		// Hidden, it keeps the focus until the page is next drawn.
 		setTimeout(() => {
-			if (inside && document.activeElement === document.body && inside.isConnected && isOpen(inside)) inside.focus({ preventScroll: true });
+			// (Not one that only let go of it, or was switched off: the browser goes on from there.)
+			const gone = holding && (!holding.isConnected || !holding.checkVisibility({ visibilityProperty: true }));
+			if (gone && inside && document.activeElement === document.body && inside.isConnected && isOpen(inside)) inside.focus({ preventScroll: true });
 		}, 40);
 	});
 	// Escape closes what is open with the focus elsewhere, too: back on its trigger, or not yet in it.
@@ -710,6 +732,8 @@ export const popups = (_el: HTMLElement) => {
 		const popup = from.closest<HTMLElement>(LIGHT);
 		const dialog = popup ? undefined : [...document.querySelectorAll<HTMLElement>(MODAL)].filter(isOpen).at(-1);
 		if (dialog) {
+			// What had the focus in it let go of it: the browser goes on from there.
+			if (from === document.body && holding?.isConnected && dialog.contains(holding)) return;
 			// It goes round in a dialog, the page behind is out of reach.
 			const own = tabbable(dialog);
 			const inside = dialog.contains(from);
@@ -742,12 +766,13 @@ export const popups = (_el: HTMLElement) => {
 		else popup.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
 	};
 	document.addEventListener('keydown', tab);
-	// Left so inside a dialog, Escape is for the picker alone.
+	// With the focus on the trigger of what is open inside a dialog, Escape is for that alone.
 	const between = (event: KeyboardEvent) => {
-		const left = event.key === 'Escape' && [...document.querySelectorAll<HTMLElement>(`${PORTAL}[data-left]`)].find((portal) => triggers.get(portal) === event.target);
-		if (!left || !(event.target as Element).closest(MODAL)) return;
+		if (event.key !== 'Escape' || !(event.target as Element).closest?.(MODAL)) return;
+		const light = [...document.querySelectorAll<HTMLElement>(LIGHT)].find((popup) => isOpen(popup) && triggers.get(popup.closest<HTMLElement>(PORTAL)!) === event.target);
+		if (!light) return;
 		event.stopPropagation();
-		left.querySelector(LIGHT)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+		light.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
 	};
 	addEventListener('keydown', between, true);
 	const outside = (event: PointerEvent) => {
@@ -777,6 +802,7 @@ export const popups = (_el: HTMLElement) => {
 	if (open) {
 		// Come by a press on a link (New Deal), which gets the focus back.
 		if (!firstPage && !openers.has(open)) openers.set(open, document.activeElement);
+		frame(open);
 		carry(open);
 		settlePage();
 		// The original's deal dialogs, loaded by their address, come before their company's link, and focus the button after it.

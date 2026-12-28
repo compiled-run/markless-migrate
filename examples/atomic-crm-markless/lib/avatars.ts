@@ -11,7 +11,10 @@ export function avatars(): void {
 	};
 	const show = (image: HTMLImageElement, picture: boolean) => {
 		hide(image, !picture);
-		hide(image.parentElement?.querySelector<HTMLElement>('[data-slot="avatar-fallback"]'), picture);
+		const initials = image.parentElement?.querySelector<HTMLElement>('[data-slot="avatar-fallback"]');
+		// A picker's options are drawn anew each time: nothing puts another picture there.
+		if (picture && image.closest('[cmdk-item]')) initials?.remove();
+		else hide(initials, picture);
 	};
 	const look = (image: HTMLImageElement) => {
 		const ready = image.src !== '' && image.complete && image.naturalWidth > 0;

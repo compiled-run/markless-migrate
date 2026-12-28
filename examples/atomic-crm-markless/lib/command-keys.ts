@@ -36,9 +36,13 @@ export const commandKeys = (_el: HTMLElement) => {
 		const at = items.findIndex((i) => i.getAttribute('data-selected') === 'true');
 		const go = (i: number) => {
 			event.preventDefault();
-			const item = items[Math.max(0, Math.min(i, items.length - 1))]!;
-			select(root, item);
-			tell(root, item);
+			const to = Math.max(0, Math.min(i, items.length - 1));
+			const item = items[to]!;
+			// At either end of the list the keys go nowhere, and nothing is told.
+			if (to !== at) {
+				select(root, item);
+				tell(root, item);
+			}
 			item.scrollIntoView({ block: 'nearest' });
 		};
 		if (event.key === 'ArrowDown') go(at + 1);
@@ -70,6 +74,8 @@ export const commandKeys = (_el: HTMLElement) => {
 		}
 		for (const root of roots) {
 			const items = itemsOf(root);
+			const field = root.querySelector('[aria-activedescendant]');
+			if (field && !document.getElementById(field.getAttribute('aria-activedescendant')!)) field.removeAttribute('aria-activedescendant');
 			if (items.length && !items.some((i) => i.getAttribute('data-selected') === 'true')) select(root, items[0]);
 		}
 	});

@@ -95,7 +95,8 @@ for (const [route, name] of [['/login', 'Sign in'], ['/forgot-password', 'Reset 
 	const page = await open('/settings');
 	await page.locator('main input').first().fill('Another name');
 	const seen = await looks(page, () => `${document.querySelector('header h1')?.textContent} ${document.querySelectorAll('[data-sonner-toast]').length > 0}`, () => page.getByRole('button', { name: 'Save' }).last().click());
-	say(seen.length === 2 && seen[1][1] === 'Another name true' && seen[1][0] < 700, 'settings saved: the name and the message, once', told(seen));
+	// (The original's message comes a frame after the name, too.)
+	say(seen.length <= 3 && seen[1]?.[1].startsWith('Another name') && seen.at(-1)[1] === 'Another name true' && seen.at(-1)[0] < 700 && seen.at(-1)[0] - seen[1][0] < 50, 'settings saved: the name, and the message with it', told(seen));
 	await page.context().close();
 }
 {

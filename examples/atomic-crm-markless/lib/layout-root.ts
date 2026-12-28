@@ -50,6 +50,8 @@ const keepFocus = (root: HTMLElement) => {
 	if (focused && document.activeElement === document.body) [...root.querySelectorAll<HTMLElement>(`:is(${bars}) :is(a[href], button)`)].find((el) => name(el) === focused)?.focus({ preventScroll: true });
 	const focus = (event: Event) => {
 		const el = event.target as Element;
+		// (A page asked for ahead is asked for by a focus nothing has.)
+		if (el !== document.activeElement) return;
 		focused = el.closest(bars) && !el.closest('main') ? name(el) : '';
 	};
 	addEventListener('focusin', focus, true);

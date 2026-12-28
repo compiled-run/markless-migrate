@@ -169,9 +169,23 @@ export async function activity<Page>(at: number, count: number, companyId?: numb
 	return (await request(`/api/activity?at=${at}&count=${count}${companyId ? `&company=${companyId}` : ''}${phone ? '&phone=1' : ''}`)).body;
 }
 
+/** What was written, as the server gives it back; an answer without it is a failure. */
+export function written<T>(row: T | null | undefined): T {
+	if (!row) throw new HttpError('ra.notification.http_error', 204);
+	return row;
+}
+
+/** The fields of `data` that are not as they were `before`: only these are sent, so what another has changed meanwhile stays. */
+export function changesOf(before: Row, data: Row): Row {
+	// (A field gives every line's end back as one sign; a row of a list may have its parts in another order.)
+	const sorted = (_: string, value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : value);
+	const plain = (value: unknown) => (value === undefined || value === '' || (Array.isArray(value) && !value.length) ? 'null' : JSON.stringify(value, sorted));
+	return Object.fromEntries(Object.entries(data).filter(([name, value]) => plain(value) !== plain(before[name])));
+}
+
 /** A note, with what adding it changes in its contact or deal. */
 export async function addNote(resource: 'contact_notes' | 'deal_notes', note: Row): Promise<Row> {
-	return (await request('/api/functions/v1/add_note', { method: 'POST', body: JSON.stringify({ resource, note }) })).body;
+	return written((await request('/api/functions/v1/add_note', { method: 'POST', body: JSON.stringify({ resource, note }) })).body);
 }
 
 /** A deal put in `stage`, in the place of the deal `at` (none: after the last). */

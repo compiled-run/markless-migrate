@@ -13,7 +13,7 @@ import { SaveButton } from '../save-button.tsui';
 import { TrashIcon } from '../icons/trash.tsui';
 import { XIcon } from '../icons/x.tsui';
 import { askedAhead } from '../../lib/at-once.ts';
-import { addNote, getList, update } from '../../lib/data.ts';
+import { addNote, getList, update, written } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
 import { notify, notifyInvalid } from '../../lib/notify.ts';
@@ -65,7 +65,7 @@ export function DealShow({ dealId }: { dealId: string }) @{
 	};
 	const archive = async () => {
 		try {
-			await update('deals', id, { archived_at: new Date().toISOString() });
+			written(await update('deals', id, { archived_at: new Date().toISOString() }));
 			notify('resources.deals.archived.success', { type: 'info' });
 			close();
 		} catch {
@@ -75,7 +75,7 @@ export function DealShow({ dealId }: { dealId: string }) @{
 	const unarchive = async () => {
 		try {
 			const column = await getList('deals', { filter: { stage: page.view.deal.stage }, sort: { field: 'index', order: 'ASC' }, pagination: { page: 1, perPage: 1000 } });
-			await Promise.all(column.data.map((d, i) => update('deals', d.id, { index: d.id === id ? 0 : i + 1, archived_at: d.id === id ? null : d.archived_at })));
+			await Promise.all(column.data.map(async (d, i) => written(await update('deals', d.id, { index: d.id === id ? 0 : i + 1, archived_at: d.id === id ? null : d.archived_at }))));
 			notify('resources.deals.unarchived.success', { type: 'info' });
 			close();
 		} catch {
