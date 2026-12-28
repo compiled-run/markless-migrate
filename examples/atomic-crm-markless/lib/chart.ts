@@ -99,6 +99,8 @@ export function chartShape(months: readonly ChartMonth[], width: number) {
 	const step = Math.floor(innerWidth / Math.max(1, n - padding + padding * 2));
 	const start = Math.round((innerWidth - step * (n - padding)) * 0.5);
 	const bandwidth = Math.round(step * (1 - padding));
+	// nivo's centre of a rounded band.
+	const half = Math.round(bandwidth / 2);
 	const x = (i: number) => start + step * i;
 	const range = months.reduce((acc, m) => ({ min: Math.min(acc.min, m.lost), max: Math.max(acc.max, m.won + m.pending) }), { min: 0, max: 0 });
 	const [d0, d1] = nice(range.min * 1.2, range.max * 1.2);
@@ -112,7 +114,7 @@ export function chartShape(months: readonly ChartMonth[], width: number) {
 		toBottom: `translate(0,${innerHeight})`,
 		toZero: `translate(0, ${y(0)})`,
 		bandwidth: String(bandwidth),
-		months: shown.map((m, i) => ({ key: i, at: `translate(${x(i) + bandwidth / 2},0)`, middle: String(x(i) + bandwidth / 2), name: m.date })),
+		months: shown.map((m, i) => ({ key: i, at: `translate(${x(i) + half},0)`, middle: String(x(i) + half), name: m.date })),
 		values: ticks(d0, d1, 8).map((v) => ({ key: v, at: `translate(0,${y(v)})`, text: `${Math.abs(v / 1000)}k` })),
 		// Stacked: won from 0 up, pending on top of won, lost from 0 down.
 		bars: [

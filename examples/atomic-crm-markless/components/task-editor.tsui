@@ -20,7 +20,7 @@ import { button, dialog, formLabel, input, textarea } from '../lib/ui.ts';
 const DATE = 'ra-input ra-input-due_date scheme-light dark:scheme-dark relative [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:opacity-100 appearance-none';
 const DELETE = 'h-9 cursor-pointer hover:bg-destructive/10! text-destructive! border-destructive! focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40';
 
-/** The dialog itself, mounted while open (the original mounts it only then). */
+/** The dialog itself, mounted while open; the original's goes at once as it closes (`data-plainly`, lib/popups.ts). */
 function TaskEditorDialog({ task, taskTypes }: { task: Row; taskTypes: Labeled[] }) @{
 	let textError = state(false);
 	let dueError = state(false);
@@ -54,7 +54,7 @@ function TaskEditorDialog({ task, taskTypes }: { task: Row; taskTypes: Labeled[]
 		close();
 	};
 
-		<div data-base-ui-portal="" data-slot="dialog-portal">
+		<div data-base-ui-portal="" data-slot="dialog-portal" data-plainly="back">
 			<div role="presentation" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
 			<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={close}></div>
 			<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content('lg:max-w-xl overflow-y-auto max-h-9/10 top-1/20 translate-y-0')} aria-labelledby="edit-task-title" style="--nested-dialogs: 0;" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>

@@ -14,7 +14,8 @@ const PORTAL = '[data-base-ui-portal]';
 /** Popups on their way out, at the end of the body. A dialog is kept through a page change: closed, a deal's is still fading as
  * the board's page is put in place. A drawer or sheet goes with its page. */
 const leavers = new Set<HTMLElement>();
-/** Those the original takes out of the page with what holds them: they do not fade, and give the focus to nothing (`data-plainly`). */
+/** Those the original takes out of the page with what holds them: they do not fade, and give the focus to nothing (`data-plainly`), but
+ * for a task's (`data-plainly="back"`). */
 const plain = new WeakSet<Element>();
 /** What stands in the place of each popup carried to the end of the body. */
 const placeOf = new WeakMap<Element, Comment>();
@@ -469,7 +470,7 @@ export const popups = (_el: HTMLElement) => {
 		const opener = openers.get(portal);
 		return () => {
 			const focused = document.activeElement;
-			if (!plain.has(portal) && opener instanceof HTMLElement && opener.isConnected && (!focused || focused === document.body || portal.contains(focused))) opener.focus({ preventScroll: true });
+			if ((!plain.has(portal) || portal.dataset.plainly === 'back') && opener instanceof HTMLElement && opener.isConnected && (!focused || focused === document.body || portal.contains(focused))) opener.focus({ preventScroll: true });
 		};
 	};
 	/** What has the focus, or had it before the popup that is on its way out with it. */

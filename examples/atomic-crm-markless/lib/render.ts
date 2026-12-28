@@ -23,8 +23,7 @@ export const drawHtml = <A, B>(html: (a: A, b: B) => string) => (a: A, b: B) => 
 			last = [nextA, nextB];
 			draw();
 		},
-		cleanup: () => {
-			el.innerHTML = '';
-		},
+		// What it drew stays: a popup is still seen while it fades.
+		cleanup: () => {},
 	};
 };

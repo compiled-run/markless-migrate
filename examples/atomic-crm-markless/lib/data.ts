@@ -179,12 +179,18 @@ export async function moveDeal(dealId: number, stage: string, at: number | null)
 	await request('/api/functions/v1/move_deal', { method: 'POST', body: JSON.stringify({ dealId, stage, at }) });
 }
 
+/** An answer without the user is a failure (dataProvider.ts's salesCreate, salesUpdate). */
+function saleOf({ body }: { body: any }, failed: string): Row {
+	if (!body?.data) throw new Error(failed);
+	return body.data;
+}
+
 export async function salesCreate(data: Row): Promise<Row> {
-	return (await request('/api/functions/v1/users', { method: 'POST', body: JSON.stringify(data) })).body.data;
+	return saleOf(await request('/api/functions/v1/users', { method: 'POST', body: JSON.stringify(data) }), 'Failed to create the user');
 }
 
 export async function salesUpdate(id: number, data: Row): Promise<Row> {
-	return (await request('/api/functions/v1/users', { method: 'PATCH', body: JSON.stringify({ sales_id: id, ...data }) })).body.data;
+	return saleOf(await request('/api/functions/v1/users', { method: 'PATCH', body: JSON.stringify({ sales_id: id, ...data }) }), 'Failed to update account manager');
 }
 
 export async function updatePassword(): Promise<void> {
@@ -199,7 +205,7 @@ export async function getConfiguration(): Promise<Row> {
 
 export async function updateConfiguration(config: Row): Promise<Row> {
 	const { body } = await request('/api/rest/configuration?id=eq.1', { method: 'PATCH', body: JSON.stringify({ config }) });
-	return body[0]?.config ?? config;
+	return body?.[0]?.config ?? config;
 }
 
 /** Uploads a picture to the port's file store, which judges its type from the bytes; the answer's `src` is where it is served. */

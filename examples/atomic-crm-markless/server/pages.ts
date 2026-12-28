@@ -41,7 +41,7 @@ export const chart = () => dealsChart();
 export const latest = (meId: number, count: number, companyId?: number, phone?: boolean) => activityPage(meId, count, companyId, phone);
 export async function tasks(saleId: number | null, contactId: number | null) {
 	const [cfg, list] = await Promise.all([configuration(), loadTasks(saleId, contactId)]);
-	return { phone: mobile(), taskTypes: cfg.taskTypes, tasks: list.map((t): Row => ({ ...t, typeLabel: cfg.taskTypes.find((x) => x.value === t.type)?.label ?? t.type })) };
+	return { phone: mobile(), ofContact: contactId !== null, taskTypes: cfg.taskTypes, tasks: list.map((t): Row => ({ ...t, typeLabel: cfg.taskTypes.find((x) => x.value === t.type)?.label ?? t.type })) };
 }
 
 // ---------- contacts ----------
@@ -63,7 +63,7 @@ export async function contact(id: number) {
 	void contactAhead(id);
 	const phone = mobile();
 	// The phone's tasks stand behind a tab, the desktop's beside the page (components/task-list.tsui).
-	const [view, sales, open] = await Promise.all([contactPage(id, sale.id), phone ? activeSales() : [], phone ? tasks(null, id) : { phone, taskTypes: [], tasks: [] }]);
+	const [view, sales, open] = await Promise.all([contactPage(id, sale.id), phone ? activeSales() : [], phone ? tasks(null, id) : { phone, ofContact: true, taskTypes: [], tasks: [] }]);
 	return { me: sale, mobile: phone, sales, view, tasks: open };
 }
 export async function contactForm(id: number) {

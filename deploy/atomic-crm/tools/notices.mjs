@@ -18,7 +18,7 @@ const watch = async ({ page, say }, name, ms, from) => {
 			const each = [...document.querySelectorAll(TOAST)].map((e) => [e.dataset.index, e.dataset.removed === 'true' && 'going', e.dataset.expanded === 'true' && 'fanned out', e.dataset.swipeOut === 'true' && `swiped ${e.dataset.swipeDirection}`, e.style.getPropertyValue('--offset'), e.style.getPropertyValue('--initial-height')].filter(Boolean).join(' '));
 			return `${each.join(' | ') || 'none'}, focus ${document.activeElement.closest('[data-sonner-toaster]') ? 'in them' : document.activeElement.localName}`;
 		}, TOAST);
-		if (now !== last) say(name, `${Math.floor((Date.now() - from + 300) / 1000)} s:`, now);
+		if (now !== last) say(name, `${Math.floor((Date.now() - from + 150) / 1000)} s:`, now);
 		last = now;
 		await page.waitForTimeout(40);
 	}

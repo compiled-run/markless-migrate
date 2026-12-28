@@ -20,9 +20,10 @@ export async function both(cases) {
 		await page.getByRole('button', { name: 'Sign in' }).click();
 		await page.waitForURL((u) => !/login/.test(u.href));
 		const writes = [];
-		await context.route((u) => /\/rest\//.test(u.pathname), (route) => {
+		// Every one: the rows, the functions (a new user), the files. Not the session's own, nor the search, which only reads.
+		await context.route((u) => !/\/token$|global_search/.test(u.pathname), (route) => {
 			const request = route.request();
-			if (!['PATCH', 'POST', 'DELETE'].includes(request.method())) return route.continue();
+			if (!['PATCH', 'POST', 'PUT', 'DELETE'].includes(request.method())) return route.continue();
 			writes.push(`${request.method()} ${request.postData() ?? ''}`);
 			return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
 		});

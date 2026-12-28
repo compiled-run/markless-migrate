@@ -1,4 +1,4 @@
-// A task ticked, ticked twice in a row, ticked off again and postponed, really saved (the port only), with 300 ms added to every
+// A task ticked, ticked twice in a row (the second press does nothing while the first is being saved), ticked off again and postponed, really saved (the port only), with 300 ms added to every
 // request: what is asked for after the press, when the page last changes, and that it then is as a new load shows it.
 //   node deploy/atomic-crm/tools/task-saves.mjs [http://127.0.0.1:47360]
 import { launch } from './browser.mjs';
@@ -59,7 +59,7 @@ for (const [route, phone] of [['/', false], ['/contacts/319/show', false], ['/co
 	const press = phone ? () => box.tap() : () => box.click();
 	await run('a task ticked', press, 1, 0, 620);
 	await run('ticked off again', press, 1, 0, 620);
-	await run('pressed twice in a row', async () => { await press(); await page.waitForTimeout(80); await box.dispatchEvent('click'); }, 2, 0, 620, 2);
+	await run('pressed twice in a row', async () => { await press(); await page.waitForTimeout(80); await box.dispatchEvent('click'); }, 1, 0, 620);
 	await run('ticked off again', press, 1, 0, 620);
 	for (const [menu, name] of [[0, 'Postpone to tomorrow'], [0, 'Postpone to next week']]) {
 		const actions = page.getByRole('button', { name: 'task actions' }).nth(menu);

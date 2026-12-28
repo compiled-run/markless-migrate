@@ -73,3 +73,5 @@ export const wrongOf = (checks: readonly (readonly [name: string, message: strin
 /** The check of each row of a list, by the name of its field. */
 export const rowChecks = (form: HTMLFormElement, list: string, part: string, check: (value: string) => string) =>
 	[...form.querySelectorAll<HTMLInputElement>(`[data-list="${list}"] > li input[name^="${list}."]`)].filter((field) => field.name.split('.')[2] === (part || undefined)).map((field) => [field.name, check(field.value)] as const);
+/** acrm/sales/SalesInputs.tsx: both names and an address that is one. */
+export const saleErrors = (form: HTMLFormElement): Wrong => wrongOf([...['first_name', 'last_name', 'email'].map((name) => [name, field(form, name) ? '' : 'Required'] as const), ...(field(form, 'email') ? [['email', emailError(field(form, 'email'))] as const] : [])]);

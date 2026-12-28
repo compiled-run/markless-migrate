@@ -30,7 +30,7 @@ const GROUP = 'p-1 text-foreground **:[[cmdk-group-heading]]:px-2 **:[[cmdk-grou
 
 /** components/avatar.tsui as HTML. */
 export const avatarHtml = (src: string | null, first: string, second: string, cls: string, fallbackCls: string) =>
-	`<span data-slot="avatar" data-size="default" class="${esc(avatar(cls))}">${src ? `<img hidden data-slot="avatar-image" class="${esc(avatarImage())}" src="${esc(src)}">` : ''}<span data-slot="avatar-fallback" class="${esc(avatarFallback(first + second, fallbackCls))}">${esc(first)}${esc(second)}</span></span>`;
+	`<span data-slot="avatar" data-size="default" class="${esc(avatar(cls))}">${src ? `<img hidden alt="" data-slot="avatar-image" class="${esc(avatarImage())}" src="${esc(src)}">` : ''}<span data-slot="avatar-fallback" class="${esc(avatarFallback(first + second, fallbackCls))}">${esc(first)}${esc(second)}</span></span>`;
 
 /** The chosen items, as outline badges with a remove button (`data-remove` holds the id). */
 export const drawChips = drawHtml((chosen: { id: number | string; name: string }[], _unused: number) =>
@@ -62,7 +62,8 @@ const CHECK = (on: boolean) => `<svg xmlns="http://www.w3.org/2000/svg" width="2
 /** The merge dialog's target list (admin/autocomplete-input.tsx's CommandList in its popover): the contacts found, or
  * "No matching item found." */
 export const drawMergeOptions = drawHtml((view: { open: boolean; options: ContactChoice[]; query: string }, chosen: ContactChoice | null) => {
-	if (!view?.open) return '';
+	// (Closed, it is still seen while it fades.)
+	if (!view) return '';
 	if (!view.options.length) return '<div data-slot="command-empty" class="py-6 text-center text-sm" role="presentation">No matching item found.</div>';
 	const rows = view.options.map((c) => `<div data-slot="command-item" class="${esc(command.item)}" cmdk-item="" role="option" aria-disabled="false" aria-selected="false" data-disabled="false" data-selected="false" data-id="${c.id}">${CHECK(c.id === chosen?.id)}${contactOptionHtml(c)}</div>`);
 	return `<div data-slot="command-group" class="${GROUP}" cmdk-group="" role="presentation"><div cmdk-group-items="" role="group">${rows.join('')}</div></div>`;

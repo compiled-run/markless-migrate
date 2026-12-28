@@ -7,7 +7,7 @@ import { Avatar } from '../avatar.tsui';
 import { InfinitePagination } from '../infinite-pagination.tsui';
 import { ChevronLeftIcon } from '../icons/chevron-left.tsui';
 import { PencilIcon } from '../icons/pencil.tsui';
-import { TaskRows, type Tasks } from '../task-list.tsui';
+import { TaskRows, type Tasks } from '../task-rows.tsui';
 import { ContactBackgroundInfo, ContactPersonalInfo, ContactStatusSelect, ContactTags, type ContactView } from '../contacts/contact-details.tsui';
 import { ContactEditSheet } from './contact-edit-sheet.tsui';
 import { MobileHeader } from './header.tsui';
@@ -126,7 +126,7 @@ export function MobileContactShow({ contactId, meId, search, name, first, last, 
 									<button type="button" tabindex="0" data-slot="button" class={button('outline')} onClick={() => document.querySelector('[data-task-sheet]')?.dispatchEvent(new CustomEvent('opentasksheet', { detail: { contactId, contactName: name } }))}>Add task</button>
 								</div>
 						}
-						<TaskRows data={tasks} contactId={contactId} perPage={10} empty="" grouped={true} />
+						<TaskRows data={tasks} perPage={10} empty="" grouped={true} />
 					</div>
 				}
 				@if (tab === 'details') {
