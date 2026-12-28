@@ -1383,6 +1383,37 @@ Tools on this build, each on a fresh database (02:36 to 03:31): `deal-dialogs`, 
 
 **Left, or proposed in "Accepted differences":** the header's sign as a company or contact is picked, and what a changed user sends (below). "Delete" with every request held back, as the check does it, makes the port load the board as a document; nothing holds them for a visitor. Not found by hand: after "Edit" on a deal's page, the first letters in "Description" move the board by 54 px; to be read again in the round. The companies' picture has its letter in the page, hidden, where the original takes it out: nobody sees or hears it.
 
+### Found by the checks of `/changelog`, `/access-denied`, `/set-password`, `/auth-callback`, `/sign-up/confirm`, `/tasks` and a company's two tabs (2026-12-28, 03:31 to 08:10, SQLite, build of 5a569b15, against the copy without the storage key)
+
+| Page | Signed out, administrator, member | iPhone (WebKit) | |
+| --- | --- | --- | --- |
+| `/changelog` | 3, 11, stopped | administrator run; **member not run** | nothing new |
+| `/access-denied` | 3, 4, 13 | administrator run; **member not run** (judged at 04:02) | the first page with only differences that are in "Accepted differences"; 9 of the member's 13 are links of the header the check meant to judge on `/changelog` as a member |
+| `/set-password` | 121, 374, 356 | **not run** | one fault, below |
+| `/auth-callback` | 9, 42, 42 | **not run** | it leads to the dashboard or to the sign-in page: those pages' findings |
+| `/sign-up/confirm` | 2, 2, 2 | **not run** | `/config.js` and the browser's storage only |
+| `/tasks` | 7, 16, 12 | **not run** | 74 pixels at the edges of letters, below; the rest is in "Accepted differences" or known |
+| `/companies/52/show/contacts` | 3, 231, 230 | **not run** | two faults, below |
+| `/companies/52/show/deals` | 3, 118, 116 | **not run** | one of the two |
+
+WebKit does not start on this machine since 03:58: its window server started anew then, and nobody is logged in on its screen. The iPhone parts marked "not run" are open, not passed.
+
+| Findings | What the original does | The port did | |
+| --- | --- | --- | --- |
+| nearly all on `/set-password` | without a link's token it goes on to `/`, and a visitor from there to the sign-in page (ra-supabase-core's `useSupabaseAccessToken`) | stayed on "Access and refresh tokens are missing" | mended |
+| nearly all on a company's tabs at a phone's width | the phone's page of the company is all there is under its address, whatever follows it | **showed the wide page, with the wide header, to a phone** | mended, for a contact's address too (`middleware/request.ts`) |
+| about 90 on the contacts tab | sorting changes the list and says nothing in the address; the order goes when one leaves the tab and stays over Refresh | wrote `?sort=...&order=...` into the address and drew the page anew | mended: sorted in place (`GET /api/company-contacts`); Refresh tells the server the order in a cookie that is there for that one request (`atomic_sorted`, `lib/company-sort.ts`), so no other order is seen meanwhile |
+| 5 on both tabs | "Activity" pressed on another tab keeps the focus | the page got it, and the keys led nowhere | mended |
+| (not found by the check) | an address of a tab there is not shows "Activity" | no tab and no list | mended |
+| (not found by the check) | the form for a new password says "Passwords do not match" at both fields, and looks at each again as it changes | said it at the second alone, until the next Save | mended |
+| 4 on `/tasks`, administrator | the space after a task's kind and its text are two pieces of text, so its letters start on another fraction of a pixel | one piece | mended |
+
+The new `tools/company-tabs.mjs` compares the tabs step by step (6 cases, 50 steps), `tools/signed-out.mjs` the form for a new password and where the visitor's addresses lead.
+
+Tools: 20 on this build (09:31 to 10:02), the features and the scenarios (9 of 9) among them: nothing apart, but one line of `forms` that still expected a single message under the new password, put right and run again. Page changes before and after, nine runs each in turn (10:02 to 10:10, load 12 to 18): after a pause 44 and 44 ms, at once 46 and 46. Not run on this build: the page check, the specs, Postgres and the iPhone; they belong to the next round.
+
+**Left, or proposed in "Accepted differences":** a new password with nothing typed (below). The toast after an empty "Sign in", which `/auth-callback` counted as moving in the port only, moves alike on both sides (by hand, from that page and from `/login`).
+
 ### Markless 0.29.0 (2026-12-27)
 
 From npm, with the tools its new apps have (`vite-plus` 1.12.0, Vite 8.4.5). No line of the app changed; types clean. The nine desktop pages run 2 to 5 % less JavaScript and fetch 2 to 4 % less. The 18 tools of the last section: nothing apart (12:45 to 13:20; `form-checks` 16 of 17, M59). Page changes, 0.28.0 and 0.29.0 in turn, nine runs each (13:20 to 13:28, load 16 to 27): after a pause 47 and 44 ms, at once 47 and 47. Of the limitations below, 0.29.0 has the fix of M56.
@@ -1638,8 +1669,9 @@ With the owner since 2026-12-25, no answer yet: the browser storage key `selecte
 | `behaviour`: `/deals`, the last category taken out of the filter | the badge goes, the board stays filtered by it, also after a reload | all deals are shown again | A fault of the original's, not worth copying. |
 | `behaviour`: a company searched for in a form, typed quickly | the letters after the first are not asked for: after "ab" the list still shows what "a" finds, until another key | shows what "ab" finds | A fault of the original's, not worth copying. |
 | `a11y`: contacts searched for in a deal's form | at times none of the contacts found is chosen, and Enter does nothing until an arrow key was pressed | the first one is chosen, Enter takes it | As in its other pickers, and in the same one before anything is typed. |
+| `/set-password`, saved with nothing typed (the check has no link's token, so it does not see it) | nothing is said at the fields, though the form calls both required | "Required" at both | A fault of the original's: its own rule for the form puts the fields' rules out of use. |
 | `behaviour`: a note changed, and the server does not take it | nothing is said; the form stays | "Server communication error"; the form stays | One should know. |
-| `behaviour`: "Load more activity" | no request listed (it goes to the database's host, which the check does not list) | `GET /api/activity` | The same reading, from the port's own server. |
+| `behaviour`, `a11y`: "Load more activity"; "Create task" on the dashboard | no request listed (it goes to the database's host, which the check does not list) | `GET /api/activity`; `GET /api/rest/contacts_summary` | The same reading, from the port's own server. |
 
 ## Desktop and mobile
 

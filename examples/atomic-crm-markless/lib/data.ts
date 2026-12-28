@@ -169,6 +169,11 @@ export async function activity<Page>(at: number, count: number, companyId?: numb
 	return (await request(`/api/activity?at=${at}&count=${count}${companyId ? `&company=${companyId}` : ''}${phone ? '&phone=1' : ''}`)).body;
 }
 
+/** A company's contacts in another order, as its tab shows them. */
+export async function sortedContacts<Rows>(companyId: number, field: string, order: string): Promise<Rows> {
+	return (await request(`/api/company-contacts?company=${companyId}&sort=${field}&order=${order}`)).body;
+}
+
 /** What was written, as the server gives it back; an answer without it is a failure. */
 export function written<T>(row: T | null | undefined): T {
 	if (!row) throw new HttpError('ra.notification.http_error', 204);

@@ -7,6 +7,7 @@ import { AuthError, isInitialized, signUp } from '../server/auth.ts';
 import { configurationOf, mobileRequest, saleOf } from '../server/client.ts';
 import { db } from '#db';
 import { buildHeader, isPiece, ofAnotherBuild } from '../lib/build.ts';
+import { sortedAgain } from '../lib/company-sort.ts';
 import { cutDeals, cutMain, rowsHeader } from '../lib/only-rows.ts';
 import '../server/agent.ts';
 import '../server/zone.ts';
@@ -38,7 +39,8 @@ export default async function request(http: MiddlewareHttpContext) {
 	if (sale && request.headers.has(rowsHeader()) && path.startsWith('/deals/ahead/')) return dealsAhead(request);
 	if (sale) {
 		const elsewhere = await whereTo(path, sale, request, record);
-		if (!elsewhere) keepAWhile(http);
+		// Sorted for this once.
+		if (!elsewhere && !sortedAgain(request.headers.get('cookie') ?? '')) keepAWhile(http);
 		return elsewhere;
 	}
 	const to = (await isInitialized(db())) ? '/login' : '/sign-up';
@@ -116,6 +118,8 @@ function pageOf(path: string): string {
 	// What follows a company's page is its tab.
 	return record && !(record[2] === 'companies' && record[3]) ? record[1]! : path;
 }
+/** The same of the phone's: its page of a contact or company is all there is under it, a company's tabs too. */
+const phonesPageOf = (path: string): string => /^(\/(?:contacts|companies)\/\d+\/show)\/[^/]/.exec(path)?.[1] ?? path;
 const goTo = (location: string, cookie?: string) => new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store', ...(cookie ? { 'set-cookie': cookie } : {}) } });
 
 /** The address asked for, for the boot script (document.tsui): where the window is not as wide as was thought, it goes there again. */
@@ -136,7 +140,7 @@ async function whereTo(path: string, sale: { administrator: boolean }, request: 
 	if (phone && /^\/contacts\/(create|\d+)\/?$/.test(path)) return drawn('/contacts', request);
 	if (phone && DESKTOP_ONLY.test(path) && !ON_PHONES.test(path)) return drawn(path.startsWith('/companies') ? '/404?bare' : '/404', request);
 	if (phone && /^\/tasks\/./.test(path)) return drawn('/tasks', request);
-	const page = phone ? path : pageOf(path);
+	const page = phone ? phonesPageOf(path) : pageOf(path);
 	const found = await (page === path ? (there ?? recordThere(path)) : recordThere(page));
 	if (found !== false) return page === path ? undefined : drawn(page, request);
 	const list = RECORD.exec(page)![1];

@@ -10,7 +10,7 @@ export default function CompanyShowTab({ url, params }: PageProps<{ id: string; 
 
 	@try {
 		<Layout path={url.pathname} me={page.me}>
-			<CompanyShowView companyId={params.id} tab={params.tab} search={url.search} meId={page.me.id} />
+			<CompanyShowView companyId={params.id} tab={params.tab} meId={page.me.id} />
 		</Layout>
 	} @pending {
 		<div id="root"></div>

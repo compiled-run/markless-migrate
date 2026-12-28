@@ -35,3 +35,8 @@ export const authCallback = (_el: HTMLElement) => {
 	void navigate(type === 'invite' || type === 'recovery' ? `/set-password${location.search}` : '/');
 	return {};
 };
+/** /set-password without a link's token (ra-supabase-core's useSupabaseAccessToken): on to the dashboard, or from there to the sign-in page. */
+export const withoutToken = (_el: HTMLElement) => {
+	void navigate('/');
+	return {};
+};

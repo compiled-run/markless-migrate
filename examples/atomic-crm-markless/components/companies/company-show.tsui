@@ -1,6 +1,7 @@
 // /companies/:id/show[/contacts|/deals]: acrm/companies/CompanyShow.tsx (desktop): the company's logo and name, tabs
 // (activity, its contacts, its deals: each tab is an address, as the original), and the aside (CompanyAside.tsx:
-// edit, contact details, address, context, additional information). The contacts tab sorts by the address.
+// edit, contact details, address, context, additional information). The contacts tab is
+// sorted in place: as in the original the address says nothing of it.
 import { computed, state } from '@markless/core';
 import { InBrowser } from '../in-browser.tsui';
 import { navigate } from '@markless/router';
@@ -12,6 +13,9 @@ import { ChevronDownIcon } from '../icons/chevron-down.tsui';
 import { UserPlusIcon } from '../icons/user-plus.tsui';
 import { chooseTab } from '../../lib/at-once.ts';
 import { placePopup } from '../../lib/behaviors.ts';
+import type { CompanyContact, ContactSort } from '../../lib/company-show.ts';
+import { sortedContacts } from '../../lib/data.ts';
+import { holdFocus } from '../../lib/focus.ts';
 import { badge, button, card, cardContent, menu } from '../../lib/ui.ts';
 import { companyTab } from '../../server/pages.ts';
 
@@ -24,24 +28,32 @@ const SORT_FIELDS = [
 ];
 const SORT_LABEL: Record<string, string> = { last_name: 'last name', first_name: 'first name', last_seen: 'last seen' };
 
-function sortOf(search: string): { field: string; order: 'ASC' | 'DESC' } {
-	const q = new URLSearchParams(search);
-	return { field: q.get('sort') ?? 'last_name', order: q.get('order') === 'DESC' ? 'DESC' : 'ASC' };
-}
-
-export function CompanyShowView({ companyId, tab, search, meId }: { companyId: string; tab: string; search: string; meId: number }) @{
+export function CompanyShowView({ companyId, tab, meId }: { companyId: string; tab: string; meId: number }) @{
 	const id = Number(companyId);
-	const sort = sortOf(search);
-	const page = computed(async () => ({ view: await companyTab(id, meId, tab, sort), sortLabel: `Sort by ${SORT_LABEL[sort.field] ?? sort.field} ${sort.order === 'ASC' ? 'ascending' : 'descending'}`, sortField: sort.field, sortOrder: sort.order }));
+	const page = computed(async () => ({ view: await companyTab(id, meId, tab) }));
+	/** What the contacts are sorted by, and they in that order once it is not the one they came in. */
+	let chosen = state<ContactSort | null>(null);
+	const sort = computed(() => chosen ?? page.view.sort);
+	let sorted = state<CompanyContact[] | null>(null);
+	const contacts = computed(() => sorted ?? page.view.contacts);
+	const sortLabel = computed(() => `Sort by ${SORT_LABEL[sort.field]} ${sort.order === 'ASC' ? 'ascending' : 'descending'}`);
 	let sortOpen = state(false);
-	const go = (value: string) => {
-		if (chooseTab(`company-tab-${value}`)) void navigate(value === 'activity' ? `/companies/${id}/show` : `/companies/${id}/show/${value}`, { scroll: false });
+	/** An address that names no tab shows the first one, as in the original. */
+	const shown = computed(() => (tab === 'contacts' || (tab === 'deals' && page.view.hasDeals) ? tab : 'activity'));
+	const go = async (value: string) => {
+		if (!chooseTab(`company-tab-${value}`)) return;
+		// The first tab's address is another page than the others': its tabs are new ones.
+		const refocus = holdFocus();
+		await navigate(value === 'activity' ? `/companies/${id}/show` : `/companies/${id}/show/${value}`, { scroll: false });
+		refocus();
 	};
-	const sortBy = (field: string) => {
+	const sortBy = async (field: string) => {
 		sortOpen = false;
-		const current = sortOf(location.search);
-		const order = current.field === field ? (current.order === 'ASC' ? 'DESC' : 'ASC') : 'ASC';
-		void navigate(`/companies/${id}/show/contacts?sort=${field}&order=${order}`, { scroll: false });
+		const order = sort.field === field && sort.order === 'ASC' ? 'DESC' : 'ASC';
+		chosen = { field, order };
+		const rows = await sortedContacts<CompanyContact[]>(id, field, order);
+		// Sorted again meanwhile: that answer is the one to show.
+		if (sort.field === field && sort.order === order) sorted = rows;
 	};
 
 	@try {
@@ -55,13 +67,13 @@ export function CompanyShowView({ companyId, tab, search, meId }: { companyId: s
 						</div>
 						<div data-orientation="horizontal" data-slot="tabs" class="group/tabs flex gap-2 data-horizontal:flex-col">
 							<div data-orientation="horizontal" role="tablist" data-slot="tabs-list" data-variant="default" class={TABS_LIST}>
-								<button type="button" data-orientation="horizontal" role="tab" aria-disabled="false" data-activation-direction="none" id="company-tab-activity" data-ahead={`/companies/${id}/show`} aria-controls={tab === 'activity' ? 'company-tab-panel' : undefined} aria-selected={tab === 'activity' ? 'true' : 'false'} data-active={tab === 'activity' ? '' : undefined} tabindex={tab === 'activity' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('activity')}>Activity</button>
-								<button type="button" data-orientation="horizontal" role="tab" aria-disabled="false" data-activation-direction="none" id="company-tab-contacts" data-ahead={`/companies/${id}/show/contacts`} aria-controls={tab === 'contacts' ? 'company-tab-panel' : undefined} aria-selected={tab === 'contacts' ? 'true' : 'false'} data-active={tab === 'contacts' ? '' : undefined} tabindex={tab === 'contacts' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('contacts')}>{page.view.contactsTab}</button>
+								<button type="button" data-orientation="horizontal" role="tab" aria-disabled="false" data-activation-direction="none" id="company-tab-activity" data-ahead={`/companies/${id}/show`} aria-controls={shown === 'activity' ? 'company-tab-panel' : undefined} aria-selected={shown === 'activity' ? 'true' : 'false'} data-active={shown === 'activity' ? '' : undefined} tabindex={shown === 'activity' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('activity')}>Activity</button>
+								<button type="button" data-orientation="horizontal" role="tab" aria-disabled="false" data-activation-direction="none" id="company-tab-contacts" data-ahead={`/companies/${id}/show/contacts`} aria-controls={shown === 'contacts' ? 'company-tab-panel' : undefined} aria-selected={shown === 'contacts' ? 'true' : 'false'} data-active={shown === 'contacts' ? '' : undefined} tabindex={shown === 'contacts' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('contacts')}>{page.view.contactsTab}</button>
 								@if (page.view.hasDeals) {
-									<button type="button" data-orientation="horizontal" role="tab" aria-disabled="false" data-activation-direction="none" id="company-tab-deals" data-ahead={`/companies/${id}/show/deals`} aria-controls={tab === 'deals' ? 'company-tab-panel' : undefined} aria-selected={tab === 'deals' ? 'true' : 'false'} data-active={tab === 'deals' ? '' : undefined} tabindex={tab === 'deals' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('deals')}>{page.view.dealsTab}</button>
+									<button type="button" data-orientation="horizontal" role="tab" aria-disabled="false" data-activation-direction="none" id="company-tab-deals" data-ahead={`/companies/${id}/show/deals`} aria-controls={shown === 'deals' ? 'company-tab-panel' : undefined} aria-selected={shown === 'deals' ? 'true' : 'false'} data-active={shown === 'deals' ? '' : undefined} tabindex={shown === 'deals' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('deals')}>{page.view.dealsTab}</button>
 								}
 							</div>
-							@switch (tab) {
+							@switch (shown) {
 								@case 'contacts': {
 									<div data-orientation="horizontal" role="tabpanel" id="company-tab-panel" aria-labelledby="company-tab-contacts" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none">
 										<div class="flex flex-col gap-4">
@@ -72,7 +84,7 @@ export function CompanyShowView({ companyId, tab, search, meId }: { companyId: s
 														if (sortOpen) placePopup('company-contacts-sort', 'company-contacts-sort-pos', 'bottom', 'start');
 													}}>
 														<ArrowUpDownIcon cls="h-4 w-4" />
-														<span class="ml-2">{page.sortLabel}</span>
+														<span class="ml-2">{sortLabel}</span>
 														<ChevronDownIcon cls="ml-2 h-4 w-4" />
 													</button>
 												}
@@ -81,8 +93,8 @@ export function CompanyShowView({ companyId, tab, search, meId }: { companyId: s
 													Add contact
 												</a>
 											</div>
-											<div hidden={!page.view.hasContacts} class="pt-0">
-												@for (const c of page.view.contacts; key c.id) {
+											<div hidden={!page.view.hasContacts} class="pt-0" data-sorted={`${id}.${sort.field}.${sort.order}`}>
+												@for (const c of contacts; key c.id) {
 													<div class="p-0 text-sm">
 														<a class="flex items-center justify-between hover:bg-muted py-2 transition-colors" href={`/contacts/${c.id}/show`}>
 															<div class="mr-4">
@@ -141,7 +153,7 @@ export function CompanyShowView({ companyId, tab, search, meId }: { companyId: s
 										</div>
 									</div>
 								}
-								@default: {
+								@case 'activity': {
 									<div data-orientation="horizontal" role="tabpanel" id="company-tab-panel" aria-labelledby="company-tab-activity" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none pt-2">
 										<ActivityLog meId={meId} pageSize={20} companyId={id} />
 									</div>
@@ -161,7 +173,7 @@ export function CompanyShowView({ companyId, tab, search, meId }: { companyId: s
 							@for (const s of SORT_FIELDS; key s.field) {
 								<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => sortBy(s.field)}>
 									{s.label}{' '}
-									{page.sortField === s.field ? (page.sortOrder === 'ASC' ? 'descending' : 'ascending') : 'ascending'}
+									{sort.field === s.field && sort.order === 'ASC' ? 'descending' : 'ascending'}
 								</div>
 							}
 						</div>

@@ -104,8 +104,12 @@ export function TaskRows({ data, perPage, empty, grouped }: Shown & { readonly d
 										<input id={`checkbox-list-label-${task.id}`} tabindex="-1" aria-hidden="true" type="checkbox" checked={Boolean(task.done_date)} style={HIDDEN_INPUT} />
 										<div class={`flex-grow ${task.done_date ? 'line-through' : ''}`}>
 											<div class="text-sm">
-												<span class="font-semibold text-sm" hidden={!task.type || task.type === 'none'}>{task.typeLabel}</span>
-												{task.type && task.type !== 'none' ? ' ' : ''}
+												@if (task.type && task.type !== 'none') {
+													<>
+														<span class="font-semibold text-sm">{task.typeLabel}</span>
+														{'\u00a0'}
+													</>
+												}
 												{task.text}
 											</div>
 											<div class="text-sm text-muted-foreground">

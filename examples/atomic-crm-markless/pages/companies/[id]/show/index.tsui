@@ -18,7 +18,7 @@ export default function CompanyShow({ url, params }: PageProps<{ id: string }>) 
 			</MobileLayout>
 		} @else {
 			<Layout path={url.pathname} me={page.me}>
-				<CompanyShowView companyId={params.id} tab="activity" search={url.search} meId={page.me.id} />
+				<CompanyShowView companyId={params.id} tab="activity" meId={page.me.id} />
 			</Layout>
 		}
 	} @pending {

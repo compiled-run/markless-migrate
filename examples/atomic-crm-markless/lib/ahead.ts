@@ -16,4 +16,4 @@ async function ahead(reads: () => Promise<unknown>[]): Promise<void> {
 
 export const dashboardAhead = (meId: number, mobile: boolean): Promise<void> => ahead(() => (mobile ? [activityPage(meId, 10, undefined, true)] : [hotContacts(meId), dealsChart(), activityPage(meId, 10), loadTasks(meId, null)]));
 export const contactAhead = (contactId: number): Promise<void> => ahead(() => [loadTasks(null, contactId)]);
-export const companyAhead = (companyId: number, meId: number): Promise<void> => ahead(() => [companyPage(companyId, meId, 'activity', { field: 'last_name', order: 'ASC' }), activityPage(meId, 20, companyId)]);
+export const companyAhead = (companyId: number, meId: number): Promise<void> => ahead(() => [companyPage(companyId, meId, 'activity'), activityPage(meId, 20, companyId)]);

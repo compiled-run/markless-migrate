@@ -550,13 +550,13 @@ await check('signing out forgets the lists', /^0 kept, \/contacts 1-25 of \d+$/,
 });
 const guest = await (await browser.newContext()).newPage();
 guest.setDefaultTimeout(5000);
-await check('set password: without a link', /missing/, async () => (await guest.goto(`${origin}/set-password`), `${await guest.locator('form').count()} form ${await guest.getByText(/tokens are missing/).innerText()}`));
-await check('set password: two different ones', /do not match/, async () => {
+await check('set password: without a link', /^\/login$/, async () => (await guest.goto(`${origin}/set-password`), await guest.waitForURL(/login/), at(guest)));
+await check('set password: two different ones', /^(Passwords do not match ?){2}$/, async () => {
 	await guest.goto(`${origin}/set-password?token=x`);
 	await guest.locator('#set-password').fill('a');
 	await guest.locator('#set-password-confirm').fill('b');
 	await guest.getByRole('button', { name: 'Save' }).click();
-	return await guest.locator('p.text-destructive').innerText();
+	return (await guest.locator('p.text-destructive').allInnerTexts()).join(' ');
 });
 await check('forgot password: required', /^0 then 1$/, () => required(guest, () => guest.goto(`${origin}/forgot-password`), () => guest.locator('form button[type="submit"]').click()));
 

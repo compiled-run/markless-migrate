@@ -4,6 +4,7 @@ import { activityPage } from '../lib/activity.ts';
 import { dashboardAhead, companyAhead, contactAhead, hotContacts as hot } from '../lib/ahead.ts';
 import { companiesPage } from '../lib/companies.ts';
 import { companyPage } from '../lib/company-show.ts';
+import { sortedAgain } from '../lib/company-sort.ts';
 import { configuration } from '../lib/configuration.ts';
 import { contactPage } from '../lib/contact-show.ts';
 import { CONTACT_DEFAULTS, contactsPage } from '../lib/contacts.ts';
@@ -94,7 +95,7 @@ export async function newCompany() {
 }
 export async function companyForm(id: number) {
 	const sale = await me();
-	const [company, sales, view, cfg] = await Promise.all([getOne('companies', id), activeSales('newest'), companyPage(id, sale.id, 'none', { field: 'last_name', order: 'ASC' }), configuration()]);
+	const [company, sales, view, cfg] = await Promise.all([getOne('companies', id), activeSales('newest'), companyPage(id, sale.id, 'none'), configuration()]);
 	return { me: sale, company, sales, view, sectors: cfg.companySectors };
 }
 /** The page's frame, and on a phone all of it; the desktop's tabs read `companyTab`. */
@@ -104,10 +105,10 @@ export async function company(id: number) {
 		await companyAhead(id, sale.id);
 		return { me: sale, mobile: false, sales: [], view: null };
 	}
-	const [sales, view] = await Promise.all([activeSales(), companyPage(id, sale.id, 'contacts', { field: 'last_name', order: 'ASC' })]);
+	const [sales, view] = await Promise.all([activeSales(), companyPage(id, sale.id, 'contacts')]);
 	return { me: sale, mobile: true, sales, view };
 }
-export const companyTab = (id: number, meId: number, tab: string, sort: { field: string; order: 'ASC' | 'DESC' }) => companyPage(id, meId, tab, sort);
+export const companyTab = (id: number, meId: number, tab: string) => companyPage(id, meId, tab, sortedAgain(cookies(), id));
 
 // ---------- deals ----------
 

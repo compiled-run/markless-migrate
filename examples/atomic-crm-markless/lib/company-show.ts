@@ -1,5 +1,5 @@
 // What a company's page (acrm/companies/CompanyShow.tsx, CompanyAside.tsx) shows, read on the server: the tab counts,
-// the contacts (contacts_summary by company, sorted by the address) and deals (by name) tabs, and the aside.
+// the contacts (contacts_summary by company, by last name until one sorts them) and deals (by name) tabs, and the aside.
 import { SIZES } from './config.ts';
 import { configuration } from './configuration.ts';
 import { getList, getOne, type Row } from './data.ts';
@@ -14,15 +14,46 @@ const longDate = (v: string) => new Intl.DateTimeFormat('en', { year: 'numeric',
 const baseUrl = (url: string) => new URL(url.startsWith('http') ? url : `https://${url}`).hostname;
 const money = (n: number, currency: string) => n.toLocaleString('en-US', { notation: 'compact', style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumSignificantDigits: 3 });
 
-export async function companyPage(id: number, meId: number, tab: string, contactSort: { field: string; order: 'ASC' | 'DESC' }, perPage = 25) {
+export type ContactSort = { field: string; order: 'ASC' | 'DESC' };
+export const CONTACT_SORTS = ['last_name', 'first_name', 'last_seen'];
+const BY_LAST_NAME: ContactSort = { field: 'last_name', order: 'ASC' };
+
+/** A company's contacts as its tab shows them. */
+export async function companyContacts(id: number, sort: ContactSort) {
+	const [cfg, contacts] = await Promise.all([configuration(), getList('contacts_summary', { filter: { company_id: id }, sort, pagination: { page: 1, perPage: 25 } })]);
+	const tags = await getMany('tags', [...new Set(contacts.data.flatMap((c) => c.tags ?? []))]);
+	const tagById = new Map(tags.map((tag) => [tag.id, tag]));
+	return contacts.data.map((c) => {
+		const status = cfg.noteStatuses.find((s) => s.value === c.status);
+		return {
+			id: c.id as number,
+			name: `${c.first_name} ${c.last_name}`,
+			first: String(c.first_name ?? '').charAt(0).toUpperCase(),
+			last: String(c.last_name ?? '').charAt(0).toUpperCase(),
+			avatar: (c.avatar?.src as string | undefined) ?? null,
+			title: c.title ?? '',
+			subtitle: `${c.title ?? ''}${c.nb_tasks ? ` - ${t('crm.common.task_count', { smart_count: c.nb_tasks })}` : ''}`,
+			tags: [...(c.tags ?? [])].sort((a: number, b: number) => a - b).flatMap((tid: number) => {
+				const tag = tagById.get(tid);
+				return tag ? [{ id: tid, name: tag.name as string, style: `${tagStyle(tag.color)} border: 0px;` }] : [];
+			}),
+			hasLastSeen: Boolean(c.last_seen),
+			lastActivity: c.last_seen ? t('crm.common.last_activity_with_date', { date: formatRelativeDate(c.last_seen) }) : '',
+			hasStatus: Boolean(status),
+			statusLabel: status?.label ?? '',
+			statusStyle: status ? `background-color: ${hexToRgb(status.color)};` : '',
+		};
+	});
+}
+export type CompanyContact = Awaited<ReturnType<typeof companyContacts>>[number];
+
+export async function companyPage(id: number, meId: number, tab: string, sort = BY_LAST_NAME) {
 	const [cfg, company] = await Promise.all([configuration(), getOne('companies', id)]);
 	const [contacts, deals, sale] = await Promise.all([
-		tab === 'contacts' && company.nb_contacts ? getList('contacts_summary', { filter: { company_id: id }, sort: contactSort, pagination: { page: 1, perPage } }) : Promise.resolve({ data: [] as Row[], total: 0 }),
+		tab === 'contacts' && company.nb_contacts ? companyContacts(id, sort) : Promise.resolve([] as CompanyContact[]),
 		tab === 'deals' && company.nb_deals ? getList('deals', { filter: { company_id: id }, sort: { field: 'name', order: 'ASC' }, pagination: { page: 1, perPage: 25 } }) : Promise.resolve({ data: [] as Row[], total: 0 }),
 		company.sales_id != null && company.sales_id !== meId ? getOne('sales', company.sales_id).catch(() => null) : Promise.resolve(null),
 	]);
-	const tags = await getMany('tags', [...new Set(contacts.data.flatMap((c) => c.tags ?? []))]);
-	const tagById = new Map(tags.map((tag) => [tag.id, tag]));
 	const nbContacts = Number(company.nb_contacts ?? 0);
 	const nbDeals = Number(company.nb_deals ?? 0);
 	const website = company.website ? String(company.website) : '';
@@ -35,27 +66,8 @@ export async function companyPage(id: number, meId: number, tab: string, contact
 		hasContacts: nbContacts > 0,
 		dealsTab: t('resources.companies.nb_deals', { smart_count: nbDeals }),
 		hasDeals: nbDeals > 0,
-		contacts: contacts.data.map((c) => {
-			const status = cfg.noteStatuses.find((s) => s.value === c.status);
-			return {
-				id: c.id as number,
-				name: `${c.first_name} ${c.last_name}`,
-				first: String(c.first_name ?? '').charAt(0).toUpperCase(),
-				last: String(c.last_name ?? '').charAt(0).toUpperCase(),
-				avatar: (c.avatar?.src as string | undefined) ?? null,
-				title: c.title ?? '',
-				subtitle: `${c.title ?? ''}${c.nb_tasks ? ` - ${t('crm.common.task_count', { smart_count: c.nb_tasks })}` : ''}`,
-				tags: [...(c.tags ?? [])].sort((a: number, b: number) => a - b).flatMap((tid: number) => {
-					const tag = tagById.get(tid);
-					return tag ? [{ id: tid, name: tag.name as string, style: `${tagStyle(tag.color)} border: 0px;` }] : [];
-				}),
-				hasLastSeen: Boolean(c.last_seen),
-				lastActivity: c.last_seen ? t('crm.common.last_activity_with_date', { date: formatRelativeDate(c.last_seen) }) : '',
-				hasStatus: Boolean(status),
-				statusLabel: status?.label ?? '',
-				statusStyle: status ? `background-color: ${hexToRgb(status.color)};` : '',
-			};
-		}),
+		sort,
+		contacts,
 		deals: deals.data.map((d) => ({
 			id: d.id as number,
 			name: d.name ?? '',
