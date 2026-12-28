@@ -20,7 +20,7 @@ function amountOf(deal: Row): string {
 	return deal.amount != null ? String(deal.amount) : '0';
 }
 
-export function DealInputs({ deal, companyName, contacts, stages, categories }: { deal: Row; companyName: string; contacts: ContactChoice[]; stages: Labeled[]; categories: Labeled[] }) @{
+export function DealInputs({ deal, companyName, contacts, offered, stages, categories }: { deal: Row; companyName: string; contacts: ContactChoice[]; offered?: number[]; stages: Labeled[]; categories: Labeled[] }) @{
 	let errors = state<string[]>([]);
 
 	<div class="flex flex-col gap-10 p-1" data-deal-inputs="" onDealcheck={(event: Event) => (errors = (event as CustomEvent<string[]>).detail)}>
@@ -41,7 +41,7 @@ export function DealInputs({ deal, companyName, contacts, stages, categories }: 
 			<div class="flex flex-col gap-4 flex-1">
 				<h6 class="text-lg font-semibold">Linked to</h6>
 				<CompanyInput id="deal-company" name="company_id" text="Company" initialId={deal.company_id ?? null} initialName={companyName} required={true} invalid={errors.includes('company_id')} />
-				<ContactsInput id="deal-contacts" name="contact_ids" text="Contacts" initial={contacts} />
+				<ContactsInput id="deal-contacts" name="contact_ids" text="Contacts" initial={contacts} offered={offered} />
 			</div>
 			<div data-orientation="vertical" role="none" data-slot="separator" class={separator()}></div>
 			<div class="flex flex-col gap-4 flex-1">

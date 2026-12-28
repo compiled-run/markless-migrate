@@ -16,7 +16,6 @@ export function ClearRows({ list }: { list: string }) @{
 		</button>
 		@if (asking) {
 			<div data-base-ui-portal="" data-slot="dialog-portal">
-				<div role="presentation" data-base-ui-inert="" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
 				<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={() => (asking = false)}></div>
 				<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content()} aria-labelledby="clear-rows-title" aria-describedby="clear-rows-description" style="--nested-dialogs: 0;" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (asking = false)}>
 					<div data-slot="dialog-header" class={dialog.header}>

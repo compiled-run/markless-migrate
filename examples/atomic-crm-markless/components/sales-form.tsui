@@ -1,4 +1,4 @@
-// acrm/sales/SalesInputs.tsx in the SalesCreate / SalesEdit card: name, email, Admin and Disabled (read-only for
+// acrm/sales/SalesInputs.tsx in the SalesCreate / SalesEdit card: name, email, Admin and Disabled (greyed for
 // one's own user). Submitting dispatches `salessave` with the values.
 import { state } from '@markless/core';
 import { CircleXIcon } from './icons/circle-x.tsui';
@@ -6,6 +6,7 @@ import { SaveIcon } from './icons/save.tsui';
 import { notifyInvalid } from '../lib/notify.ts';
 import { checkedAgain, field, saleErrors, type Wrong } from '../lib/forms.ts';
 import type { Row } from '../lib/data.ts';
+import { toControl } from '../lib/focus.ts';
 import { button, card, cardContent, cardHeader, cardTitle, formLabel, input, switchRoot, switchThumb } from '../lib/ui.ts';
 
 const HIDDEN = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
@@ -29,12 +30,6 @@ export function SalesForm({ title, sale, self }: { title: string; sale: Row; sel
 	const look = (event: Event) => {
 		const typed = event.target as HTMLInputElement;
 		if (sent) errors = checkedAgain(errors, typed.name, saleErrors(typed.form!));
-	};
-	/** The words beside a switch: the press goes to it, and the focus. */
-	const press = (event: MouseEvent) => {
-		const control = document.getElementById((event.currentTarget as Element).id.replace(/-label$/, ''))!;
-		control.focus();
-		control.click();
 	};
 
 	<div class="max-w-lg w-full mx-auto mt-8">
@@ -73,20 +68,20 @@ export function SalesForm({ title, sale, self }: { title: string; sale: Row; sel
 						</div>
 						<div data-slot="form-item" class="grid gap-2" role="group">
 							<div class="flex items-center space-x-2">
-								<span id="sale-admin" data-checked={admin ? '' : undefined} data-unchecked={admin ? undefined : ''} data-readonly={self ? '' : undefined} role="switch" tabindex="0" aria-checked={admin ? 'true' : 'false'} aria-readonly={self ? 'true' : undefined} aria-labelledby="sale-admin-label" data-slot="switch" data-size="default" class={switchRoot()} onClick={() => !self && (admin = !admin)}>
-									<span data-checked={admin ? '' : undefined} data-unchecked={admin ? undefined : ''} data-slot="switch-thumb" class={switchThumb}></span>
+								<span id="sale-admin" data-checked={admin ? '' : undefined} data-unchecked={admin ? undefined : ''} data-disabled={self ? '' : undefined} role="switch" tabindex={self ? '-1' : '0'} aria-disabled={self ? 'true' : undefined} aria-checked={admin ? 'true' : 'false'} aria-labelledby="sale-admin-label" data-slot="switch" data-size="default" class={switchRoot()} onClick={() => !self && (admin = !admin)}>
+									<span data-checked={admin ? '' : undefined} data-disabled={self ? '' : undefined} data-unchecked={admin ? undefined : ''} data-slot="switch-thumb" class={switchThumb}></span>
 								</span>
-								<input tabindex="-1" aria-hidden="true" type="checkbox" checked={admin} style={HIDDEN} />
-								<label data-slot="form-label" class={formLabel()} data-error="false" id="sale-admin-label" onClick={press}><span>Admin</span></label>
+								<input id="sale-admin-field" tabindex="-1" aria-hidden="true" type="checkbox" disabled={self} checked={admin} style={HIDDEN} onFocus={toControl} onChange={() => (admin = !admin)} />
+								<label data-slot="form-label" class={formLabel()} data-error="false" id="sale-admin-label" for="sale-admin-field"><span>Admin</span></label>
 							</div>
 						</div>
 						<div data-slot="form-item" class="grid gap-2" role="group">
 							<div class="flex items-center space-x-2">
-								<span id="sale-disabled" data-checked={disabled ? '' : undefined} data-unchecked={disabled ? undefined : ''} data-readonly={self ? '' : undefined} role="switch" tabindex="0" aria-checked={disabled ? 'true' : 'false'} aria-readonly={self ? 'true' : undefined} aria-labelledby="sale-disabled-label" data-slot="switch" data-size="default" class={switchRoot()} onClick={() => !self && (disabled = !disabled)}>
-									<span data-checked={disabled ? '' : undefined} data-unchecked={disabled ? undefined : ''} data-slot="switch-thumb" class={switchThumb}></span>
+								<span id="sale-disabled" data-checked={disabled ? '' : undefined} data-unchecked={disabled ? undefined : ''} data-disabled={self ? '' : undefined} role="switch" tabindex={self ? '-1' : '0'} aria-disabled={self ? 'true' : undefined} aria-checked={disabled ? 'true' : 'false'} aria-labelledby="sale-disabled-label" data-slot="switch" data-size="default" class={switchRoot()} onClick={() => !self && (disabled = !disabled)}>
+									<span data-checked={disabled ? '' : undefined} data-disabled={self ? '' : undefined} data-unchecked={disabled ? undefined : ''} data-slot="switch-thumb" class={switchThumb}></span>
 								</span>
-								<input tabindex="-1" aria-hidden="true" type="checkbox" checked={disabled} style={HIDDEN} />
-								<label data-slot="form-label" class={formLabel()} data-error="false" id="sale-disabled-label" onClick={press}><span>Disabled</span></label>
+								<input id="sale-disabled-field" tabindex="-1" aria-hidden="true" type="checkbox" disabled={self} checked={disabled} style={HIDDEN} onFocus={toControl} onChange={() => (disabled = !disabled)} />
+								<label data-slot="form-label" class={formLabel()} data-error="false" id="sale-disabled-label" for="sale-disabled-field"><span>Disabled</span></label>
 							</div>
 						</div>
 					</div>

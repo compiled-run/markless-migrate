@@ -1,5 +1,9 @@
 // The focus over a page drawn again: the element that had it is another one then.
 
+/** The words beside a switch or a circle belong to a field that is not seen (`for`), as in the original: pressed, they change it, and it hands
+ * the focus on to the control before it. Given so it shows no ring until a key is pressed; given by a script, it would. */
+export const toControl = (event: FocusEvent): void => ((event.currentTarget as Element).previousElementSibling as HTMLElement).focus();
+
 /** The same control in a page drawn again: by its id, or its place among those that say the same. */
 export function controlOf(had: HTMLElement): () => HTMLElement | undefined {
 	const { id } = had;

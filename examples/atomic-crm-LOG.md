@@ -1353,6 +1353,36 @@ Tools: all 22 on the build before the last three mends ("Cancel", and the two of
 
 **Left, or proposed in "Accepted differences":** typing in the pickers of companies and contacts (below); first presses, 62 to 70 ms beside 40, and "Archive" 137 beside 29 as the first press on the page; "Close toast" after an empty note, which the check did not find and by hand is there on both sides; the original counts its first change after "Read more" elsewhere (16), to be read again after these mends. After the browser's own Back the focus is nowhere, where the original's stays on what was pressed in the bar.
 
+### Found by the check of `/deals/30` and `/sales/2` (2026-12-28, 00:33 to 01:58, SQLite, build of 1e475cc1, against the copy without the storage key)
+
+85 minutes for the two, both roles. Signed out 3 each.
+
+| Page | Administrator, member |
+| --- | --- |
+| `/deals/30` | 89, 92 |
+| `/sales/2` | 36, 40 |
+
+| Findings, administrator | What the original does | The port did | |
+| --- | --- | --- | --- |
+| 21, and as many of `/deals/30/show` before | a deal opened by its address, the window made as narrow as a phone's and wide again: "Delete" (or "Archive") has the focus as before | gave it to the company's logo | mended (`loadedAt` in `lib/popups.ts`) |
+| 8 | the dimmed page behind a dialog cannot be selected | could | mended for all dialogs |
+| 18, and most of "34 more" | one layer under the dimmed page of Search | two since the last mends, one of them its own; the check then compared each with its neighbour. The dialogs of tags, tasks, saved queries and "Clear" had it as well | mended |
+| 4 | the list of companies stays at its button when the dialog is scrolled, and goes to its other side where there is more room | **stayed where it was, over its own button** | mended for every pop-up (`placePopup`) |
+| 6 | a contact added stands among the badges where the list has it, those the list does not show after them, also as the list changes with what is typed; saved is the order they were picked in | at the end | mended |
+| 2 | a space typed for a contact offers "Create" | "Start typing" stayed | mended |
+| 2 | a deal changed is changed on the board once it is saved | with the press, and back again if the server refused | mended |
+| 1 (2 for the member) | Escape with a field's list open: the list goes, the dialog fades | the list came in once more in the fading dialog | mended |
+| 1 | the words beside a switch give it the focus without a ring, which a key brings | with a ring | mended for switches and circles in all forms: the words belong to the field that is not seen, as in the original |
+| 3 | first presses on the form | 71 and 87 ms beside 48 for two of them (the member's contacts 72), with seven answers on their way: the dialogs of the board's other deals, asked for ahead | those are asked for once the board is in reach (`lib/deal-ahead.ts`). By hand, seven presses each in turn, load 15: "Stage" 40 (48 before, 24 in the original), the companies 48 (40, 48), the contacts 40 (32, 40) |
+
+**Found beside it, on a page the check does not open:** at one's own user (`/sales/1`) the switches "Admin" and "Disabled" are greyed in the original and out of the keyboard's way. The port's looked as if they could be turned. Mended.
+
+`tools/deal-dialogs.mjs` has five cases more (12, 65 steps): the narrower window, the badges, a list whose button is scrolled, Escape with a field's list open, the words beside a switch. `tools/board-filters.mjs` takes the port's address.
+
+Tools on this build, each on a fresh database (02:36 to 03:31): `deal-dialogs`, `dialog-keys`, `popup-keys`, `popup-places`, `board-menu`, `forms`, `choices`, `settings-form`, `my-profile`, `contact-show`, `dashboard`, `notices`, `open-while`, `list-options`, `list-presses`, `presses`, `save-edits`, `board-moves`, `reopen`, `signed-out`, `quiet`, `typing`, `board-filters` (14 steps, both roles), the features and the scenarios (9 of 9): nothing apart. `list-options` did not start at first, as the original's copy on 47351 had stopped. Types clean; no unit test is about these files. Page changes before and after, nine runs each in turn (03:17 to 03:25, load 26 to 9): after a pause 46 and 45 ms, at once 47 and 47; a deal's dialog 35 and 36 after a look, 58 and 54 at once. The specs and Postgres belong to the next round.
+
+**Left, or proposed in "Accepted differences":** the header's sign as a company or contact is picked, and what a changed user sends (below). "Delete" with every request held back, as the check does it, makes the port load the board as a document; nothing holds them for a visitor. Not found by hand: after "Edit" on a deal's page, the first letters in "Description" move the board by 54 px; to be read again in the round. The companies' picture has its letter in the page, hidden, where the original takes it out: nobody sees or hears it.
+
 ### Markless 0.29.0 (2026-12-27)
 
 From npm, with the tools its new apps have (`vite-plus` 1.12.0, Vite 8.4.5). No line of the app changed; types clean. The nine desktop pages run 2 to 5 % less JavaScript and fetch 2 to 4 % less. The 18 tools of the last section: nothing apart (12:45 to 13:20; `form-checks` 16 of 17, M59). Page changes, 0.28.0 and 0.29.0 in turn, nine runs each (13:20 to 13:28, load 16 to 27): after a pause 47 and 44 ms, at once 47 and 47. Of the limitations below, 0.29.0 has the fix of M56.
@@ -1600,7 +1630,8 @@ With the owner since 2026-12-25, no answer yet: the browser storage key `selecte
 | `behaviour`: `/contacts`, "Tag" for ticked contacts | the dialog asks for the tags as it opens; "Create new tag" is off until they are there, and the header's sign turns | the tags are in the dialog as it opens | The port has them with the page. |
 | `motion`: `/contacts`, the tags of a contact that a filter brings in | drawn first in the order the browser's cache has them, sorted as the answer comes, so that two tags change places and their colours fade across | in their right order from the start | What the original shows for 40 to 80 ms is its cache, not its data. |
 | browser storage: `RaStoreCRM.companies.list.scrollPosition`, and the same of every list left for another page | how far the list was scrolled | absent | ra-core's note for going back to the list. The port has no such note: the router brings a list back to its place (`tools/scroll-back.mjs` compares the lists). |
-| `behaviour`: a user chosen in a form (`/companies/create`, "Account manager") | the user's record is asked for, and the header's Refresh sign turns for some 25 ms | nothing is asked for and nothing turns | The names came with the page. |
+| `behaviour`: a user chosen in a form (`/companies/create`, "Account manager"); a company or a contact picked or taken away in a deal's | the record is asked for, and the header's Refresh sign turns for some 25 ms | nothing is asked for and nothing turns | The names came with the page, or with the list. |
+| `behaviour`: `/sales/2`, Save | sends the user's picture and other addresses along, which the form does not show | sends what the form shows | What it does not show stays as it is, also if someone changed it meanwhile. |
 | `behaviour`: Export (`/contacts`, `/companies`, `/deals`, `/sales`) | no request listed (it goes to the database's host, which the check does not list) | `GET /api/rest/...` | The same reading, from the port's own server. |
 | `/companies` on a slow or busy machine | at times "Something went wrong" in place of the page (React error 185, see "Found by the check of `/companies`") | the page | A fault of the original's, not a behaviour to copy. |
 | `behaviour`: "Delete note" with the pointer on it | the next note, now under the pointer, shows its Edit and Delete once the pointer has left it and come back | shows them at once | The browser says so as the note comes under the pointer; React does not pass it on. |

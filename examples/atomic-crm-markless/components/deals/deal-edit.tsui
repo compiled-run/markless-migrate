@@ -41,16 +41,13 @@ export function DealEdit({ dealId }: { dealId: string }) @{
 		const { id, categories, currency } = page.view;
 		const deal = dealFromForm(form);
 		saving = true;
-		// The board behind shows it with the press, and as it was if the server refuses.
-		showChanged(id, { title: deal.name as string, value: Number(deal.amount ?? 0), amount: compactMoney(Number(deal.amount ?? 0), currency), categories: categoryLabels(deal.categories as string[], categories) });
 		try {
 			const changes = changesOf(page.view.deal, deal);
 			if (Object.keys(changes).length) written(await update('deals', id, changes));
+			// The board behind shows it at once, not when it is read again.
+			showChanged(id, { title: deal.name as string, value: Number(deal.amount ?? 0), amount: compactMoney(Number(deal.amount ?? 0), currency), categories: categoryLabels(deal.categories as string[], categories) });
 			notify('resources.deals.updated');
 			if (open) await navigate(`/deals/${id}/show`, { scroll: false });
-		} catch (error) {
-			showChanged(id, null);
-			throw error;
 		} finally {
 			saving = false;
 		}
@@ -88,7 +85,7 @@ export function DealEdit({ dealId }: { dealId: string }) @{
 					</div>
 				</h2>
 				<form onSubmit={save}>
-					<DealInputs deal={page.view.deal} companyName={page.view.companyName} contacts={page.view.contacts} stages={page.view.stages} categories={page.view.categories} />
+					<DealInputs deal={page.view.deal} companyName={page.view.companyName} contacts={page.view.contacts} offered={page.view.offered} stages={page.view.stages} categories={page.view.categories} />
 					<div role="toolbar" class={TOOLBAR}>
 						<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'cursor-pointer')} onClick={() => history.back()}>
 							<CircleXIcon />

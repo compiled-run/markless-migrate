@@ -8,6 +8,7 @@ import { SelectField } from './select-field.tsui';
 import { TypedList } from './typed-list.tsui';
 import { contactErrors, nameFrom } from '../lib/contact-form.ts';
 import type { Row } from '../lib/data.ts';
+import { toControl } from '../lib/focus.ts';
 import { checkedAgain, type Wrong } from '../lib/forms.ts';
 import { formLabel, input, radio, switchRoot, switchThumb, textarea } from '../lib/ui.ts';
 
@@ -55,12 +56,6 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 		first = names[0];
 		last = names[1];
 	};
-	/** A name beside a tick or a circle: the press goes to it, and the focus. */
-	const press = (event: MouseEvent) => {
-		const control = document.getElementById((event.currentTarget as Element).id.replace(/-label$/, ''))!;
-		control.focus();
-		control.click();
-	};
 
 	// ContactInputs.tsx: a phone shows the picture alone. The forms a phone has are drawn in the browser.
 	const caption = typeof innerWidth === 'number' && innerWidth < 768 ? 'none' : 'bottom';
@@ -90,8 +85,11 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 											</span>
 										}
 									</span>
-									<input tabindex="-1" aria-hidden="true" type="radio" data-name="gender" value={g.value} checked={gender === g.value} style={HIDDEN} />
-									<label data-slot="label" class={RADIO_LABEL} id={`${formId}-gender-${g.value}-label`} onClick={press}>{g.label}</label>
+									<input tabindex="-1" aria-hidden="true" type="radio" data-name="gender" id={`${formId}-gender-${g.value}-field`} value={g.value} checked={gender === g.value} style={HIDDEN} onFocus={toControl} onChange={() => {
+										gender = g.value;
+										fresh = false;
+									}} />
+									<label data-slot="label" class={RADIO_LABEL} id={`${formId}-gender-${g.value}-label`} for={`${formId}-gender-${g.value}-field`}>{g.label}</label>
 								</div>
 							}
 						</div>
@@ -148,8 +146,11 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 							}}>
 								<span data-checked={newsletter ? '' : undefined} data-unchecked={newsletter ? undefined : ''} data-slot="switch-thumb" class={switchThumb}></span>
 							</span>
-							<input tabindex="-1" aria-hidden="true" type="checkbox" data-name="has_newsletter" checked={newsletter} style={HIDDEN} />
-							<label data-slot="form-label" class={formLabel()} data-error="false" id={`${formId}-newsletter-label`} onClick={press}><span>Has newsletter</span></label>
+							<input tabindex="-1" aria-hidden="true" type="checkbox" data-name="has_newsletter" id={`${formId}-newsletter-field`} checked={newsletter} style={HIDDEN} onFocus={toControl} onChange={() => {
+								newsletter = !newsletter;
+								fresh = false;
+							}} />
+							<label data-slot="form-label" class={formLabel()} data-error="false" id={`${formId}-newsletter-label`} for={`${formId}-newsletter-field`}><span>Has newsletter</span></label>
 						</div>
 					</div>
 					<SelectField id={`${formId}-sales`} name="sales_id" text="Account manager" required={true} options={sales} initial={String(contact.sales_id ?? meId)} invalid={Boolean(errors.sales_id)} />

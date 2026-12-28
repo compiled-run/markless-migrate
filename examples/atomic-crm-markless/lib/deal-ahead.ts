@@ -81,6 +81,8 @@ export function askAhead(): () => void {
 		.slice(0, MOST)
 		.map(({ card }) => card);
 	const look = async () => {
+		// Behind a dialog no card can be pressed, and the answers would be in the way of the first press in it: once the board's page is there.
+		if (document.querySelector('[role="dialog"][data-slot="dialog-content"][data-open]')) return;
 		const ids = cards().map((card) => Number(card.dataset.rfdDraggableId)).filter((id) => !fresh(id, OLD) && !onTheWay.has(id));
 		if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
 		for (let i = 0; i < ids.length && !gone; i += AT_ONCE * TOGETHER) {
@@ -120,6 +122,8 @@ export function askAhead(): () => void {
 		soon();
 	};
 	const scrolled = () => soon();
+	const awake = () => soon();
+	addEventListener('atomicawake', awake);
 	addEventListener('atomicwrote', wrote);
 	addEventListener('scroll', scrolled, { passive: true });
 	document.addEventListener('pointerover', over, { passive: true });
@@ -131,6 +135,7 @@ export function askAhead(): () => void {
 		clearTimeout(timer);
 		clearTimeout(hover);
 		removeEventListener('atomicwrote', wrote);
+		removeEventListener('atomicawake', awake);
 		removeEventListener('scroll', scrolled);
 		document.removeEventListener('pointerover', over);
 		document.removeEventListener('pointerdown', down, { capture: true });

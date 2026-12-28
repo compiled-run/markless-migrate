@@ -95,7 +95,6 @@ export function SearchDialog() @{
 	<span id="search-dialog" style="display: contents;" onOpensearch={show}>
 		@if (open) {
 			<div data-base-ui-portal="" data-slot="dialog-portal">
-				<div role="presentation" data-base-ui-inert="" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
 				<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" data-base-ui-inert="" style="user-select: none;" onClick={close}></div>
 				<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={DIALOG} aria-labelledby="global-search-title" style="--nested-dialogs: 0;" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
 					<div data-slot="dialog-header" class="flex flex-col gap-2 sr-only">

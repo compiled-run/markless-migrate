@@ -28,7 +28,6 @@ export function SavedQueryDialogs() @{
 	<span style="display: contents;" data-query-dialogs="" onOpenquery={(event: Event) => (open = (event as CustomEvent<string>).detail)}>
 		@if (open !== '') {
 			<div data-base-ui-portal="" data-slot="dialog-portal">
-				<div role="presentation" data-base-ui-inert="" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
 				<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={() => (open = '')}></div>
 				<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content(open === 'save' ? 'sm:max-w-[425px]' : '')} aria-labelledby="query-dialog-title" aria-describedby={open === 'save' ? undefined : 'query-dialog-description'} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = '')}>
 					<div data-slot="dialog-header" class={dialog.header}>

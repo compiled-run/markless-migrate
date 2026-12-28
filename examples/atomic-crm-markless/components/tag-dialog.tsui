@@ -59,7 +59,6 @@ export function TagDialog({ plainly = false }: { plainly?: boolean }) @{
 	<span style="display: contents;" data-tag-dialog="" onOpentag={show}>
 		@if (open) {
 			<div data-base-ui-portal="" data-slot="dialog-portal" data-plainly={plainly ? '' : undefined}>
-				<div role="presentation" data-base-ui-inert="" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
 				<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={() => (open = false)}></div>
 				<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content('sm:max-w-lg')} aria-labelledby="tag-dialog-title" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
 					<div data-slot="dialog-header" class={dialog.header}>

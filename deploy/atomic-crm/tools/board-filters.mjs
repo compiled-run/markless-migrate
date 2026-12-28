@@ -1,6 +1,6 @@
 // The deals board's filter by manager on both sides: the picker of an administrator (choose, choose another, clear, the chosen one again), its company filter,, the
 // switch "Only deals I manage" of someone else (on, by its label, off, by the keyboard). Compares the deals shown and the address.
-//   node deploy/atomic-crm/tools/board-filters.mjs
+//   node deploy/atomic-crm/tools/board-filters.mjs [http://127.0.0.1:47360]
 import { launch } from './browser.mjs';
 
 const browser = await launch();
@@ -23,7 +23,7 @@ const STEPS = {
 	member: [['off', async () => {}], ['on', (page) => page.getByRole('switch').click()], ['off by its label', (page) => page.getByText('Only deals I manage').click()], ['on by the space bar', async (page) => (await page.getByRole('switch').focus(), page.keyboard.press('Space'))], ['after a reload', (page) => page.reload()], ['off again', (page) => page.getByRole('switch').click()]],
 };
 const seen = {};
-for (const [side, origin] of [['old', 'http://localhost:47350/#'], ['new', 'http://127.0.0.1:47360']])
+for (const [side, origin] of [['old', 'http://localhost:47350/#'], ['new', (process.argv[2] ?? 'http://127.0.0.1:47360')]])
 	for (const [role, email] of Object.entries(USERS)) {
 		const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
 		page.setDefaultTimeout(8000);

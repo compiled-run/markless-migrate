@@ -182,9 +182,10 @@ function growWithScroll(el: HTMLElement, popup: HTMLElement, list: HTMLElement, 
 }
 
 /** Beside its trigger, on a side with room for it. */
-function beside(target: HTMLElement, el: HTMLElement, popup: HTMLElement, wanted: 'bottom' | 'top' | 'right' | 'left', align: 'start' | 'center' | 'end', offset: number): void {
-	// Measured with no transition: the kit's `transition` would run the origin from where it was before.
-	popup.style.transition = 'none';
+function beside(target: HTMLElement, el: HTMLElement, popup: HTMLElement, wanted: 'bottom' | 'top' | 'right' | 'left', align: 'start' | 'center' | 'end', offset: number, again = false): void {
+	// Measured with no transition: the kit's `transition` would run the origin from where it was before. (Its trigger scrolled away from
+	// under it, it does, as in the original.)
+	if (!again) popup.style.transition = 'none';
 	const a = target.getBoundingClientRect();
 	// Off the page's flow before it is measured: in it, the popup is as wide as what holds it, and would be moved to
 	// the left edge to fit.
@@ -198,7 +199,7 @@ function beside(target: HTMLElement, el: HTMLElement, popup: HTMLElement, wanted
 	const below = vh - a.bottom - offset - 5;
 	const side = wanted === 'bottom' && p.height > below && above > below ? 'top' : wanted === 'top' && p.height > above && below > above ? 'bottom' : wanted;
 	popup.setAttribute('data-align', align);
-	if (side !== wanted) for (const part of [popup, ...el.querySelectorAll('[data-side]'), el]) if (part === popup || part.hasAttribute('data-side')) part.setAttribute('data-side', side);
+	if (side !== (popup.dataset.side ?? wanted)) for (const part of [popup, ...el.querySelectorAll('[data-side]'), el]) if (part === popup || part.hasAttribute('data-side')) part.setAttribute('data-side', side);
 	// A menu or list longer than the room there is scrolls in it.
 	const height = Math.min(p.height, side === 'top' ? above : side === 'bottom' ? below : p.height);
 	let x = align === 'start' ? a.left : align === 'end' ? a.right - p.width : a.left + a.width / 2 - p.width / 2;
@@ -233,16 +234,18 @@ export function placePopup(anchor: string, positioner: string, asked: 'bottom' |
 		if (!popup.getClientRects().length) return false;
 		// What catches a press outside leaves the trigger free (Base UI's InternalBackdrop), whose press closes it again.
 		const backdrop = el.previousElementSibling;
-		if (backdrop instanceof HTMLElement && backdrop.style.position === 'fixed') {
+		const free = () => {
+			if (!(backdrop instanceof HTMLElement) || backdrop.style.position !== 'fixed') return;
 			const { left, right, top, bottom } = target.getBoundingClientRect();
 			// Behind a popover the page stays in reach: the press that closes it does what it was for, too (`outside` below).
 			if (popup.matches('[data-slot="popover-content"]')) backdrop.style.pointerEvents = 'none';
 			backdrop.style.clipPath = `polygon(0% 0%,100% 0%,100% 100%,0% 100%,0% 0%,${left}px ${top}px,${left}px ${bottom}px,${right}px ${bottom}px,${right}px ${top}px,${left}px ${top}px)`;
-		}
+		};
+		free();
 		// Out of the page's flow before anything is measured: in it, it moves its own trigger.
 		el.style.position = 'absolute';
 		if (asked !== 'over' || !alignOver(target, el, popup)) {
-			const put = () => beside(target, el, popup, asked === 'over' ? 'bottom' : asked, asked === 'over' ? 'center' : align, offset);
+			const put = (again?: boolean) => beside(target, el, popup, asked === 'over' ? 'bottom' : asked, asked === 'over' ? 'center' : align, offset, again);
 			put();
 			// Results that come later make it taller, what is chosen its trigger wider, also as it fades: it is placed again (Floating UI's autoUpdate).
 			const sizes = () => `${popup.offsetWidth} ${popup.offsetHeight} ${target.offsetWidth} ${target.offsetHeight}`;
@@ -256,6 +259,14 @@ export function placePopup(anchor: string, positioner: string, asked: 'bottom' |
 			});
 			grown.observe(popup);
 			grown.observe(target);
+			// What holds its trigger is scrolled (a dialog): it goes with it, and to the other side where there is room then.
+			const scrolled = ({ target: moved }: Event) => {
+				if (!popup.isConnected) return document.removeEventListener('scroll', scrolled, true);
+				if (moved === document || !(moved as Element).contains(target) || !popup.getClientRects().length) return;
+				put(true);
+				free();
+			};
+			document.addEventListener('scroll', scrolled, { capture: true, passive: true });
 		}
 		const portal = el.closest(PORTAL);
 		if (portal) {
@@ -335,6 +346,7 @@ function frame(portal: HTMLElement): void {
 		return el;
 	};
 	const guard = () => part('span', { 'data-type': 'inside', 'aria-hidden': 'true', tabindex: '0', 'data-base-ui-focus-guard': '', style: GUARD });
+	portal.querySelector<HTMLElement>(':scope > [data-slot="dialog-overlay"]')?.style.setProperty('user-select', 'none');
 	portal.prepend(part('div', { role: 'presentation', 'aria-hidden': 'true', style: 'position: fixed; inset: 0px; user-select: none;' }));
 	dialog.before(guard());
 	dialog.after(guard());
@@ -463,10 +475,14 @@ function focusInside(portal: HTMLElement, first?: HTMLElement | null): void {
 /** What had the focus as each popup opened. Kept through page changes: a dialog's own page can come while it is open. */
 const openers = new WeakMap<HTMLElement, Element | null>();
 let documentLoaded = true;
+/** The address the document was loaded at, until another page comes: a window that becomes a phone's, or no longer is one, draws its dialog anew. */
+let loadedAt: string | undefined;
 export const popups = (_el: HTMLElement) => {
 	/** The first page of the document; the next ones come by the app's own navigation. */
 	const firstPage = documentLoaded;
 	documentLoaded = false;
+	if (firstPage) loadedAt = location.pathname;
+	else if (location.pathname !== loadedAt) loadedAt = undefined;
 	/** Portals on their way out, with what puts them back as they were. */
 	const closing = new Map<HTMLElement, () => void>();
 	/** The trigger no longer says it is open. What it answers gives the focus back to it, if that is still in the popup. */
@@ -521,6 +537,8 @@ export const popups = (_el: HTMLElement) => {
 		};
 		if (!slides) ending();
 		leavers.add(portal);
+		// The list of a field in it closed as the field let go of the focus; put back into the page, it would come in once more.
+		if (!portal.isConnected) for (const list of portal.querySelectorAll('[cmdk-list-sizer] > .animate-in')) list.remove();
 		if (!portal.isConnected) document.body.append(portal);
 		if (slides) {
 			void portal.offsetWidth;
@@ -806,7 +824,7 @@ export const popups = (_el: HTMLElement) => {
 		carry(open);
 		settlePage();
 		// The original's deal dialogs, loaded by their address, come before their company's link, and focus the button after it.
-		focusInside(open, firstPage ? open.querySelector<HTMLElement>('[data-load-focus]') : undefined);
+		focusInside(open, loadedAt ? open.querySelector<HTMLElement>('[data-load-focus]') : undefined);
 	}
 	observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'disabled', 'data-disabled'] });
 	return () => {

@@ -213,12 +213,16 @@ export async function dealView(id: number, meId: number) {
 /** What the edit dialog (DealEdit.tsx) starts from: the deal, its company, its contacts as the autocomplete's badges. */
 export async function dealEditView(id: number) {
 	const [deal, cfg] = await Promise.all([getOne('deals', id), configuration()]);
-	const [company, contacts] = await Promise.all([
+	const some = (deal.contact_ids ?? []).length > 0;
+	const [company, contacts, offered] = await Promise.all([
 		deal.company_id != null ? getOne('companies', deal.company_id).catch(() => null) : Promise.resolve(null),
-		(deal.contact_ids ?? []).length ? getMany('contacts_summary', deal.contact_ids) : Promise.resolve([] as Row[]),
+		some ? getMany('contacts_summary', deal.contact_ids) : Promise.resolve([] as Row[]),
+		// The first contacts the picker offers, which decide the order of the badges.
+		some ? getList('contacts', { sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage: 25 }, select: ['id'] }).then((found) => found.data.map((c) => c.id as number)) : Promise.resolve([] as number[]),
 	]);
 	return {
 		deal,
+		offered,
 		id: deal.id as number,
 		title: `Deal ${deal.name ?? ''}`,
 		stages: cfg.dealStages,

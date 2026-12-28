@@ -116,6 +116,8 @@ await both({
 		await page.getByRole('button', { name: 'Save' }).click();
 		await page.waitForTimeout(900);
 		say(where(page), writes.filter((w) => !w.startsWith('error')), await messages(page), await focus(page));
+		// Not saved, so the board behind has it as it was.
+		say(await page.locator('[data-rfd-draggable-id="30"]').innerText());
 		await go('/deals/30/show');
 		await page.getByRole('button', { name: 'Archive' }).click();
 		await page.waitForTimeout(900);
@@ -146,5 +148,72 @@ await both({
 		await page.waitForTimeout(700);
 		// (That it failed is said by the port only.)
 		say(writes.filter((w) => !w.startsWith('error')), await page.locator(`${DIALOG} textarea`).count());
+	},
+	async 'a narrower window'({ page, go, say }) {
+		for (const path of ['/deals/30', '/deals/30/show', '/deals/create']) {
+			await page.setViewportSize({ width: 1264, height: 768 });
+			await go(path);
+			for (const width of [600, 1264]) {
+				await page.setViewportSize({ width, height: 768 });
+				await page.waitForTimeout(900);
+				say(path, width, await focus(page), await page.locator(DIALOG).count());
+			}
+		}
+	},
+	async 'the order of the badges'({ page, go, say }) {
+		const badges = async (after) => say(after, (await page.locator(`${DIALOG} [data-slot=badge]`).allInnerTexts()).map((name) => name.split('\n')[0]));
+		await go('/deals/30');
+		await badges('loaded');
+		const field = page.locator(`${DIALOG} input[role=combobox]`).first();
+		await field.focus();
+		await page.waitForTimeout(800);
+		for (const n of [3, 0]) {
+			await page.locator(`${DIALOG} [role=option]`).nth(n).click();
+			await page.waitForTimeout(600);
+			await badges(n);
+		}
+		for (const text of ['er', '', ' ']) {
+			await field.fill(text);
+			await page.waitForTimeout(1500);
+			await badges(text);
+			say((await page.locator(`${DIALOG} [role=option]`).last().innerText()).trim());
+		}
+	},
+	async 'a list and its button, scrolled'({ page, go, say }) {
+		await page.setViewportSize({ width: 1264, height: 720 });
+		await go('/deals/30');
+		const button = page.getByRole('combobox', { name: 'Company' });
+		await button.click();
+		await page.waitForTimeout(600);
+		for (const by of [0, 40, 80, 400, -400]) {
+			await page.locator('[data-slot=dialog-content]').first().evaluate((el, by) => el.scrollBy(0, by), by);
+			await page.waitForTimeout(400);
+			say(by, await page.evaluate(() => {
+				const [button, list] = ['[role=dialog] button[role=combobox]', '[data-slot=popover-content]'].map((s) => document.querySelector(s));
+				return [Math.round(list.getBoundingClientRect().top - button.getBoundingClientRect().top), list.dataset.side];
+			}));
+		}
+		await page.setViewportSize({ width: 1264, height: 768 });
+	},
+	async 'Escape with a field’s list open'({ page, go, say }) {
+		await go('/deals/30');
+		await page.locator(`${DIALOG} input[role=combobox]`).first().click();
+		await page.waitForTimeout(700);
+		await page.evaluate(() => {
+			window.came = [];
+			document.addEventListener('animationstart', (event) => window.came.push(event.animationName), true);
+		});
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(500);
+		say(where(page), await page.evaluate(() => window.came.sort()));
+	},
+	async 'the words beside a switch'({ page, go, say }) {
+		await go('/sales/2');
+		await page.getByText('Admin', { exact: true }).last().click();
+		await page.waitForTimeout(300);
+		say(await page.evaluate(() => [document.activeElement.getAttribute('role'), document.activeElement.matches(':focus-visible'), document.activeElement.getAttribute('aria-checked')]));
+		await page.keyboard.press('Space');
+		await page.waitForTimeout(300);
+		say(await page.evaluate(() => [document.activeElement.matches(':focus-visible'), document.activeElement.getAttribute('aria-checked')]));
 	},
 });
