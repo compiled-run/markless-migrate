@@ -4,6 +4,15 @@
  * the focus on to the control before it. Given so it shows no ring until a key is pressed; given by a script, it would. */
 export const toControl = (event: FocusEvent): void => ((event.currentTarget as Element).previousElementSibling as HTMLElement).focus();
 
+const tasksOpened = new Set<unknown>();
+/** Whether a task's dialog gives the focus to its first field, and not to itself: the original's comes empty until it has read the task, which it
+ * has where it lists a contact's, and once it was open before. */
+export function firstField(task: unknown, ofContact: boolean): boolean {
+	const read = ofContact || tasksOpened.has(task);
+	tasksOpened.add(task);
+	return read;
+}
+
 /** The same control in a page drawn again: by its id, or its place among those that say the same. */
 export function controlOf(had: HTMLElement): () => HTMLElement | undefined {
 	const { id } = had;

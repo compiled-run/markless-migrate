@@ -18,8 +18,8 @@
 		"typecheck": "node scripts/route-types.mjs && tsc --runExternalCode"
 	},
 	"dependencies": {
-		"@markless/core": "0.29.0",
-		"@markless/router": "0.29.0",
+		"@markless/core": "0.30.0",
+		"@markless/router": "0.30.0",
 		"bcryptjs": "^3.0.3",
 		"clsx": "^2.1.1",
 		"cropperjs": "1.7.0",
@@ -30,7 +30,7 @@
 		"vite-plus": "1.12.0"
 	},
 	"devDependencies": {
-		"@markless/compiler": "0.29.0",
+		"@markless/compiler": "0.30.0",
 		"@markless/oxc": "0.27.0",
 		"@types/pg": "^8.23.1",
 		"jsonexport": "3.2.0",

@@ -154,7 +154,7 @@ export function TaskRows({ data, perPage, empty, grouped }: Shown & { readonly d
 				</div>
 			</div>
 		}
-		<TaskEditor taskTypes={data.taskTypes} phone={data.phone} />
+		<TaskEditor taskTypes={data.taskTypes} phone={data.phone} ofContact={data.ofContact} />
 	</div>
 
 }

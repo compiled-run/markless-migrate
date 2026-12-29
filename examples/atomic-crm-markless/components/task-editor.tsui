@@ -9,6 +9,7 @@ import { XIcon } from './icons/x.tsui';
 import { SelectField } from './select-field.tsui';
 import { TaskEditDrawer } from './mobile/edit-drawer.tsui';
 import { focusSoon } from '../lib/popups.ts';
+import { firstField } from '../lib/focus.ts';
 import type { Labeled } from '../lib/config.ts';
 import { type Row } from '../lib/data.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
@@ -100,14 +101,14 @@ function TaskEditorDialog({ task, taskTypes }: { task: Row; taskTypes: Labeled[]
 		</div>
 }
 
-export function TaskEditor({ taskTypes, phone }: { taskTypes: Labeled[]; phone: boolean }) @{
+export function TaskEditor({ taskTypes, phone, ofContact }: { taskTypes: Labeled[]; phone: boolean; ofContact: boolean }) @{
 	let task = state<Row | null>(null);
 	let drawer = state<Row | null>(null);
 	const show = (event: Event) => {
 		const found = (event as CustomEvent<Row | undefined>).detail ?? null;
 		if (phone) drawer = found;
 		else task = found;
-		focusSoon('[data-slot="dialog-content"]');
+		focusSoon(found && firstField(found.id, ofContact) ? '#edit-task-text' : '[data-slot="dialog-content"]');
 	};
 
 	<div data-task-editor="" style="display: contents;" onTaskedit={show} onEditorclose={() => {

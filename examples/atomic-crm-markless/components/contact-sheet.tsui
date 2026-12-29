@@ -13,7 +13,7 @@ import { XIcon } from './icons/x.tsui';
 import { create, getOne, type Row } from '../lib/data.ts';
 import { contactPosition } from '../lib/deals.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP } from '../lib/drawer.ts';
-import { notify, notifyInvalid } from '../lib/notify.ts';
+import { notifyInvalid } from '../lib/notify.ts';
 import { pictureFromForm } from '../lib/picture.ts';
 
 const FORM_ID = 'contact-sheet';
@@ -43,7 +43,7 @@ function ContactSheetDrawer({ sales, meId, initial, companyName, target }: { sal
 			const avatar = await pictureFromForm(form, 'avatar');
 			const contact = await create('contacts', { ...record, ...(avatar === undefined ? {} : { avatar }), first_name: record.first_name.trim(), last_name: record.last_name.trim(), first_seen: now, last_seen: now, tags: [] });
 			const summary = await getOne('contacts_summary', contact.id).catch(() => contact);
-			notify('ra.notification.created', { messageArgs: { smart_count: 1 } });
+			// Nothing is said of it: the original's sheet deals with the answer itself (misc/CreateSheet.tsx).
 			close();
 			if (!target) {
 				await navigate(`/contacts/${contact.id}/show`);
