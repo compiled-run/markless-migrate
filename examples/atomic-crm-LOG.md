@@ -1472,6 +1472,10 @@ Mended next (build of 14:36, SQLite), from the findings of `/contacts/319/notes/
 
 Tools on it: `popup-places` 46, `popup-keys`, `dialog-keys`, `presses`, `choices`, `list-options`, `contact-show`, `deal-dialogs`, `task-saves`, `forms`, `settings-form`, `open-while`, `quiet`, `board-menu`, `notices`: nothing apart; `form-checks` 16 of 17 (M59). Page changes as before (load 3 to 5): after a pause 47 and 46 ms, at once 48 and 48, a deal's dialog 21 and 14, at once 34 and 30, a contact's page 31 and 31, a company's 32 and 31, a search 28 and 29.
 
+The two pages again on the build with these mends (61fb8ada, 29 December, 15:18 to 16:54, SQLite, without the iPhone, load 4): `/contacts/319/notes/189` 3, 83, 78 (3, 108, 105 before), `/companies/52/show/contacts` 3, 66, 65 (3, 83, 82 before). Nothing new in either. On the company's contacts 50 of the 66 are one cause: the port asks its own server for the sorted lines, the original its database host, which the check does not list. On the note's page 13 of the 83 name another part of the page as changed, and 21 are the same request sent to another address.
+
+**The full check** takes the pages of `deploy/atomic-crm/targets.json`: every page in scope once. `check --all` would take 79: 48 of them are other contacts, companies and deals the lists link to, the same pages with other data, and `/import` and `/oauth/consent`, which are out of scope; it lacks `/access-denied`, `/auth-callback` and a company's two tabs, which are added. `/manifest.json` and `/robots.txt` are compared as files. Without the iPhone (**not run**) and without page load, which is measured by itself afterwards.
+
 ### Markless 0.30.0 (2026-12-28)
 
 From npm, 27 December. No line of the app changed for it; types clean; `npm install` over the old packages stopped at `@markless/oxc` ("refusing to replace unowned package slot(s)") and said what to do: `node_modules` removed, installed again. It does not have the fixes of M59 (#2245) and M60 (#2292), which were merged after it, so `form-checks` stays at 16 of 17. The fault M62 is still there too; its fix (#2379) was merged after it, on 28 December.
