@@ -95,7 +95,6 @@ export function MergeDialogBody({ loser }: { loser: MergeLoser }) @{
 	};
 
 	<div data-base-ui-portal="" data-slot="dialog-portal" data-loser-id={String(loser.id)} data-first-name={loser.firstName} data-last-name={loser.lastName} attach={suggestTarget} onSuggest={(event: Event) => void choose((event as CustomEvent<ContactChoice>).detail)}>
-		<div role="presentation" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
 		<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={close}></div>
 		<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content('md:min-w-lg max-w-2xl')} aria-labelledby="merge-title" aria-describedby="merge-description" style="--nested-dialogs: 0;" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
 			<div data-slot="dialog-header" class={dialog.header}>

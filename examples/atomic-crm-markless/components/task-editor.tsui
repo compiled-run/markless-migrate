@@ -56,7 +56,6 @@ function TaskEditorDialog({ task, taskTypes }: { task: Row; taskTypes: Labeled[]
 	};
 
 		<div data-base-ui-portal="" data-slot="dialog-portal" data-plainly="back">
-			<div role="presentation" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
 			<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={close}></div>
 			<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content('lg:max-w-xl overflow-y-auto max-h-9/10 top-1/20 translate-y-0')} aria-labelledby="edit-task-title" style="--nested-dialogs: 0;" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
 				<form class="flex flex-col gap-4" id="edit-task-form" onSubmit={save}>

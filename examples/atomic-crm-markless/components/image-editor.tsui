@@ -23,7 +23,6 @@ function ImageEditorDialog({ id, src, round }: { id: string; src: string; round:
 
 	<div data-base-ui-portal="" data-slot="dialog-portal">
 		<style>{ROUND}</style>
-		<div role="presentation" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
 		<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={close}></div>
 		<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content('')} aria-labelledby={`${id}-title`} style="--nested-dialogs: 0;" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
 			<div data-slot="dialog-header" class={dialog.header}>

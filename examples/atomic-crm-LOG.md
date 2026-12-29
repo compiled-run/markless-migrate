@@ -1460,6 +1460,18 @@ The round, SQLite and Postgres: specs 15 passed, 3 skipped by themselves; scenar
 
 On the build with this mend (SQLite, 13:50 to 14:23): `popup-places` 46, `popup-keys`, `presses`, `choices`, `list-options`, `board-menu`, `deal-dialogs`, `contact-show`, `company-tabs`, `task-saves`, `forms`, `open-while`, `quiet`, `settings-form`: nothing apart. Page changes, nine runs a build in turn against 1549eaa9, load 2 to 4: after a pause 44 and 47 ms, at once 48 and 47, a deal's dialog 25 and 18, at once 38 and 32, a contact's page 33 and 37, a company's 31 and 30, a search 42 and 38. The page checks were not run again on it yet.
 
+Mended next (build of 14:36, SQLite), from the findings of `/contacts/319/notes/189`:
+
+| Findings | What the original does | The port did | |
+| --- | --- | --- | --- |
+| 16, administrator | "Change" and "Merge with another contact" have one layer under the dimmed one | had two (one written out, one from `lib/popups.ts`), so the check compared other layers; "Edit" of a task the same | mended |
+| (not found by the check) | Tab on the button of an open picker goes into it, the next one leaves and closes it; Shift+Tab goes back and closes it | did so only for one left by Shift+Tab; else the focus went to an element nobody sees | mended, 12 cases the same (a contact's company, the merge dialog, the currency) |
+| (not found by the check) | the status list beside a contact is named by what is chosen | named by a label that is not there, so without a name | mended |
+| 1 | ArrowDown on "Company" with its list open "changes the dialog, the page" | nothing | focus, list and scrolling are the same on both sides by hand; left |
+| 4 on "button #3" | an e-mail's remove button | a phone number's: the check counts the user menu's hidden initial as a name | a fault of the check, known |
+
+Tools on it: `popup-places` 46, `popup-keys`, `dialog-keys`, `presses`, `choices`, `list-options`, `contact-show`, `deal-dialogs`, `task-saves`, `forms`, `settings-form`, `open-while`, `quiet`, `board-menu`, `notices`: nothing apart; `form-checks` 16 of 17 (M59). Page changes as before (load 3 to 5): after a pause 47 and 46 ms, at once 48 and 48, a deal's dialog 21 and 14, at once 34 and 30, a contact's page 31 and 31, a company's 32 and 31, a search 28 and 29.
+
 ### Markless 0.30.0 (2026-12-28)
 
 From npm, 27 December. No line of the app changed for it; types clean; `npm install` over the old packages stopped at `@markless/oxc` ("refusing to replace unowned package slot(s)") and said what to do: `node_modules` removed, installed again. It does not have the fixes of M59 (#2245) and M60 (#2292), which were merged after it, so `form-checks` stays at 16 of 17. The fault M62 is still there too; its fix (#2379) was merged after it, on 28 December.

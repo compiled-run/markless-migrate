@@ -735,12 +735,11 @@ export const popups = (_el: HTMLElement) => {
 	const tab = (event: KeyboardEvent) => {
 		if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
 		const from = event.target as HTMLElement;
-		// From the trigger of a picker left open: on into it, or back to what comes before, which closes it.
-		const left = [...document.querySelectorAll<HTMLElement>(`${PORTAL}[data-left]`)].find((portal) => triggers.get(portal) === from);
+		// From the trigger of an open picker: on into it, or back to what comes before, which closes it.
+		const left = [...document.querySelectorAll<HTMLElement>(PORTAL)].find((portal) => triggers.get(portal) === from && portal.querySelector('[data-slot="popover-content"]'));
 		const beside = left?.querySelector<HTMLElement>(LIGHT);
 		if (left && beside && isOpen(beside)) {
 			event.preventDefault();
-			left.removeAttribute('data-left');
 			if (!event.shiftKey) return (tabbable(beside)[0] ?? beside).focus();
 			const around = from.closest<HTMLElement>(MODAL);
 			const all = tabbable(around ?? document.body).filter((el) => (around ? el.closest(MODAL) === around : !el.closest(PORTAL)));
@@ -781,8 +780,7 @@ export const popups = (_el: HTMLElement) => {
 			const all = tabbable(around ?? document.body).filter((el) => (around ? el.closest(MODAL) === around : !el.closest(PORTAL)));
 			(all[all.indexOf(trigger) + 1] ?? (around ? all[0] : trigger))?.focus();
 		}
-		if (event.shiftKey && picker) portal.setAttribute('data-left', '');
-		else popup.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+		if (!event.shiftKey || !picker) popup.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
 	};
 	document.addEventListener('keydown', tab);
 	// With the focus on the trigger of what is open inside a dialog, Escape is for that alone.

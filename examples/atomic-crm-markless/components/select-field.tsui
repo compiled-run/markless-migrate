@@ -73,7 +73,7 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 			</label>
 		}
 		<div class={bare ? 'contents' : 'relative'} onClick={clear}>
-			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size={size ?? 'default'} data-placeholder={chosen(options, value) ? undefined : ''} class={plain ? cn(PLAIN, trigger) : trigger ? cn(TRIGGER, trigger) : TRIGGER} onFocus={focused} onClick={(event: MouseEvent) => {
+			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={bare ? undefined : `${id}-label`} data-slot="select-trigger" data-size={size ?? 'default'} data-placeholder={chosen(options, value) ? undefined : ''} class={plain ? cn(PLAIN, trigger) : trigger ? cn(TRIGGER, trigger) : TRIGGER} onFocus={focused} onClick={(event: MouseEvent) => {
 				open = !open;
 				if (open) placePopup(`${key}-trigger`, `${key}-pos`, touched(event) ? 'bottom' : 'over', 'center');
 			}}>
