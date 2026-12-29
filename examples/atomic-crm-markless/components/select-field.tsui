@@ -106,7 +106,7 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 		</div>
 		@if (open) {
 			<div data-base-ui-portal="">
-				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
+				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; pointer-events: none; z-index: 50;" onClick={() => (open = false)}></div>
 				<div data-open="" data-side="bottom" data-align="center" role="presentation" class="isolate z-50" id={`${key}-pos`}>
 					<div data-open="" data-side="bottom" data-align="center" tabindex="-1" role="presentation" data-slot="select-content" data-align-trigger="true" class={select.content()} onClick={pick} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
 						<div role="listbox" class={LIST}>

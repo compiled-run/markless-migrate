@@ -140,7 +140,7 @@ export function ContactTags({ view }: { view: ContactView }) @{
 		<TagDialog />
 		@if (tagMenu) {
 			<div data-base-ui-portal="">
-				<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (tagMenu = false)}></div>
+				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; pointer-events: none;" onClick={() => (tagMenu = false)}></div>
 				<div role="presentation" class="isolate z-50 outline-none" id="add-tag-pos">
 					<div data-side="bottom" data-align="center" data-open="" tabindex="-1" role="menu" aria-labelledby="add-tag-trigger" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (tagMenu = false)}>
 						<div role="presentation" onClick={add}>

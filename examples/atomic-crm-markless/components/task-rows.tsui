@@ -143,7 +143,7 @@ export function TaskRows({ data, perPage, empty, grouped }: Shown & { readonly d
 		@if (menuFor !== null) {
 			<div data-base-ui-portal="">
 				<InBrowser />
-				<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (menuFor = null)}></div>
+				<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none; pointer-events: none;" onClick={() => (menuFor = null)}></div>
 				<div data-open="" data-side="bottom" data-align="end" role="presentation" class="isolate z-50 outline-none" id="task-actions-pos">
 					<div data-side="bottom" data-align="end" data-open="" tabindex="-1" role="menu" aria-labelledby={`task-actions-${menuFor}`} data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (menuFor = null)}>
 						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={() => postpone(1)}>Postpone to tomorrow</div>

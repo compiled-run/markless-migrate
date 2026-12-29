@@ -1440,6 +1440,26 @@ The round, the same on SQLite and on Postgres: specs 14 passed, 3 skipped by the
 
 Page changes, medians of nine runs a build, the two builds in turn, load 3 to 9 (before: 1549eaa9 on 0.29.0): after a pause 45 and 45 ms, at once 47 and 48, a deal's dialog after a look 26 and 14, at once 41 and 35, a contact's page 34 and 36, a company's 31 and 31, the task dialog 14 and 15, a search 28 and 29.
 
+### Found by the round and the six page checks on 4a25ddc2 (2026-12-29, 07:37 to 13:42, both databases; page checks on SQLite, against the copy without the storage key)
+
+The round, SQLite and Postgres: specs 15 passed, 3 skipped by themselves; scenarios 9 of 9; features 15 of 15; the tools nothing apart but `form-checks` (16 of 17, M59, both) and `list-links` (54 of 56 on Postgres, M62; 56 on SQLite).
+
+| Page | Signed out, administrator, member (28 December) | iPhone (WebKit) |
+| --- | --- | --- |
+| `/contacts/319/notes/189` | 3, 108, 105 (3, 114, 110) | **not run** |
+| `/set-password` | 5, 35, 25 (the same) | **not run** |
+| `/companies/52/show/contacts` | 3, 83, 82 (3, 74, 79) | **not run** |
+| `/companies/52/show/deals` | 3, 9, 8 (the same) | **not run** |
+| `/tasks` | 3, 11, 10 (3, 10, 9) | **not run** |
+| `/changelog` | 3, 4, 4 (the same) | **not run** |
+
+| Findings | What the original does | The port did | |
+| --- | --- | --- | --- |
+| 14 on the company's contacts, administrator and member, 1 on the note's page | a button keeps its colour as its menu opens | the layer that catches a press outside lay over the whole page, its own button too, for the one picture before the menu was placed; the button lost its hover. On 0.29.0 the browser began no fade in it, on 0.30.0 it does | mended in all 19 pop-ups with such a layer: it takes the pointer once it is placed (`placePopup` in `lib/popups.ts`); compared step by step with the original |
+| 1 more on `/tasks` | the first press of "Search" on a slowed phone: 102 ms | 168 ms | known, open |
+
+On the build with this mend (SQLite, 13:50 to 14:23): `popup-places` 46, `popup-keys`, `presses`, `choices`, `list-options`, `board-menu`, `deal-dialogs`, `contact-show`, `company-tabs`, `task-saves`, `forms`, `open-while`, `quiet`, `settings-form`: nothing apart. Page changes, nine runs a build in turn against 1549eaa9, load 2 to 4: after a pause 44 and 47 ms, at once 48 and 47, a deal's dialog 25 and 18, at once 38 and 32, a contact's page 33 and 37, a company's 31 and 30, a search 42 and 38. The page checks were not run again on it yet.
+
 ### Markless 0.30.0 (2026-12-28)
 
 From npm, 27 December. No line of the app changed for it; types clean; `npm install` over the old packages stopped at `@markless/oxc` ("refusing to replace unowned package slot(s)") and said what to do: `node_modules` removed, installed again. It does not have the fixes of M59 (#2245) and M60 (#2292), which were merged after it, so `form-checks` stays at 16 of 17. The fault M62 is still there too; its fix (#2379) was merged after it, on 28 December.

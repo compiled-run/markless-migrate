@@ -237,8 +237,9 @@ export function placePopup(anchor: string, positioner: string, asked: 'bottom' |
 		const free = () => {
 			if (!(backdrop instanceof HTMLElement) || backdrop.style.position !== 'fixed') return;
 			const { left, right, top, bottom } = target.getBoundingClientRect();
-			// Behind a popover the page stays in reach: the press that closes it does what it was for, too (`outside` below).
-			if (popup.matches('[data-slot="popover-content"]')) backdrop.style.pointerEvents = 'none';
+			// It starts without the pointer: until here it lay over its trigger too, which lost its hover for a picture. Behind a popover the page
+			// stays in reach: the press that closes it does what it was for, too (`outside` below).
+			backdrop.style.pointerEvents = popup.matches('[data-slot="popover-content"]') ? 'none' : '';
 			backdrop.style.clipPath = `polygon(0% 0%,100% 0%,100% 100%,0% 100%,0% 0%,${left}px ${top}px,${left}px ${bottom}px,${right}px ${bottom}px,${right}px ${top}px,${left}px ${top}px)`;
 		};
 		free();

@@ -170,7 +170,7 @@ export function DealsBoard({ search, path }: { search: string; path: string }) @
 			@if (filterMenu) {
 				<div data-base-ui-portal="">
 					<InBrowser />
-					<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (filterMenu = false)}></div>
+					<div role="presentation" style="position: fixed; inset: 0px; user-select: none; pointer-events: none; z-index: 50;" onClick={() => (filterMenu = false)}></div>
 					<div role="presentation" class="isolate z-50 outline-none" id="deals-add-filter-pos">
 						<div data-side="bottom" data-align="start" data-open="" tabindex="-1" role="menu" aria-labelledby="deals-add-filter" data-slot="dropdown-menu-content" class={menu.content('w-56')} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (filterMenu = false)}>
 							<div class={FILTER_ITEM} data-key="company_id" role="menuitemcheckbox" aria-checked={filters.company ? 'true' : 'false'} onClick={() => showFilter('company_id', !filters.company)}>
