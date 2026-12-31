@@ -44,7 +44,8 @@ for db in ${1:-sqlite pg}; do
 		serve "$db" "$t"
 		tool "$t" http://127.0.0.1:47360 > "/tmp/atomic-crm-$t-$db.log" || echo "$t ended with an error"
 		grep -E 'FAIL|WRONG|APART|pageerror|Error:' "/tmp/atomic-crm-$t-$db.log" | cut -c1-240
-		echo "$t: $(grep -cE '^(ok|same)|: goes on' "/tmp/atomic-crm-$t-$db.log") ok"
+		# Some tools say only their sum ("8 cases, 19 steps, 0 apart").
+		echo "$t: $(grep -E '^[0-9]+ cases, [0-9]+ steps, [0-9]+ apart$' "/tmp/atomic-crm-$t-$db.log" || echo "$(grep -cE '^(ok|same)|: goes on' "/tmp/atomic-crm-$t-$db.log") ok")"
 	done
 done
 serve sqlite dev

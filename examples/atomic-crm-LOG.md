@@ -1513,6 +1513,17 @@ Mended after the full check (build of 31 December, 00:07, SQLite):
 
 Tools on it (00:14 to 00:43, load 3 to 4): `popup-places` 46, `popup-keys`, `presses`, `choices`, `company-tabs` (50 steps), `task-saves`, `contact-show`, `quiet`, `notices`, `forms`, `open-while`, `deletes` 11 of 11: nothing apart. Page changes, nine runs a build in turn against 61fb8ada: after a pause 46 and 46 ms, at once 47 and 46, a deal's dialog 15 and 15, at once 33 and 32, a contact's page 30 and 32, a company's 32 and 34, a search 32 and 28.
 
+**The whole round on this build** (3416ed95, 31 December, about 01:10 to 03:17, load about 3 at its end), SQLite and Postgres alike: the original's specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15 of 15; `popup-places` 46; `board-filters` 14 of 14, `board-drag` 74 of 74, `deletes` 11 of 11, `exports` 7 of 7; the 30 tools after them nothing apart, but `form-checks` 16 of 17 (M59, not in 0.30.0). The six tools that say only their sum (`contact-show`, `notices`, `board-menu`, `dashboard`, `deal-dialogs`, `company-tabs`) were counted as "0 ok" by `round.sh`; their own words are "0 apart" on both, and the round now prints those.
+
+**`/` and `/companies` again on SQLite** (same build, 03:17 to 05:03, the two pages alone, no iPhone, no page load), both now finished for the member too. The link stage has fewer places to go to with two pages than with all, so these counts do not compare with the table above:
+
+| | Signed out | Administrator | Member |
+| --- | --- | --- | --- |
+| `/` | 5 | 128 | 86 |
+| `/companies` | 7 | 66 | 66 |
+
+Not seen in the full check on these pages: the first press on a sector, "Consumer Discretionary", took 106 ms against 85 (as member; it waits for the filtered list); the link "Contacts" on a slowed phone 161 ms against 118 as administrator, 148 against 117 as member; a strip of 7 by 521 px at the right edge of `/companies` after the theme was changed on the way. All three are open. The first two are of a kind known from other pages.
+
 ### Markless 0.30.0 (2026-12-28)
 
 From npm, 27 December. No line of the app changed for it; types clean; `npm install` over the old packages stopped at `@markless/oxc` ("refusing to replace unowned package slot(s)") and said what to do: `node_modules` removed, installed again. It does not have the fixes of M59 (#2245) and M60 (#2292), which were merged after it, so `form-checks` stays at 16 of 17. The fault M62 is still there too; its fix (#2379) was merged after it, on 28 December.
