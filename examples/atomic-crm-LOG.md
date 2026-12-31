@@ -1476,6 +1476,43 @@ The two pages again on the build with these mends (61fb8ada, 29 December, 15:18 
 
 **The full check** takes the pages of `deploy/atomic-crm/targets.json`: every page in scope once. `check --all` would take 79: 48 of them are other contacts, companies and deals the lists link to, the same pages with other data, and `/import` and `/oauth/consent`, which are out of scope; it lacks `/access-denied`, `/auth-callback` and a company's two tabs, which are added. `/manifest.json` and `/robots.txt` are compared as files. Without the iPhone (**not run**) and without page load, which is measured by itself afterwards.
 
+### The full check on both databases (iteration 47: 2026-12-29 16:58 to 2026-12-31 00:03, build of 61fb8ada, against the copy without the storage key)
+
+Every page of `deploy/atomic-crm/targets.json`, signed out, as administrator and as member; two pages at once, load 3 to 5. Postgres took 10 h 34 min. SQLite took 20 h 31 min, 10 h 52 min of them stopped from outside (30 December, 09:08 to 20:00: the machine was needed). **iPhone: not run. Page load: not run.**
+
+| | Signed out | Administrator | Member |
+| --- | --- | --- | --- |
+| Postgres | 285 | 1451 | 1186 |
+| SQLite | 255 | 1454 | 1148; `/` and `/companies` **not finished** (the stop ran them into their limit of four hours) |
+
+54 of the 174 pairs of an address and a role have no finding, on each database: the two files, and the addresses with a slash at the end, most of them once signed in. **No page is green.** What only one of the databases shows is single first presses and single filters of `/contacts`, others in each run; no fault belongs to one database.
+
+The pages by themselves are as in their own checks. New is the stage that compares a page reached by a link with the same page loaded afresh, which those left out: 454 findings on Postgres, 423 on SQLite.
+
+| Findings (Postgres, SQLite) | What it is | |
+| --- | --- | --- |
+| 362, 326 | an empty `<template>` and `<script>` the server's page still holds, Markless's table of addresses on `body`, an empty `style` on `body` | marks, nothing to see; for the checker |
+| 21, 21 | single pictures of their own while `/set-password`, `/auth-callback` or a form is put in place | open; the check adds the link to the first two itself |
+| 16, 16 | Back from a company's tab "stays there" | the check's: it presses "Activity", which opens another address, and then goes back once. By hand Back leads to the dashboard, from five pages |
+| 16, 15 | a few hundred pixels of a deal's dialog, the edge after the theme was changed | where the focus is, and the theme, are the same as in the original by address and by a link (8 steps by hand); not looked at further |
+| 15, 15 | an empty `value` on a hidden checkbox | not seen and not sent |
+| 10, 16 | a link not followed or not pressed | signed out it leads to `/login`; behind a deal's dialog it is covered |
+| 4, 4 | another picture to be cropped | the check's stand-in for a picture is drawn from its address, which has the time in it |
+| 10, 10 | a link's colour under the pointer (4), a mark on a link asked for ahead (4), a file `/companies` runs only when loaded afresh (2) | nothing to see |
+
+**A fault found: a contact's tags come a picture later than its row** after a filter on `/contacts`, so the rows below move down by 9 px. The original draws both at once. See below.
+
+**The late tags, by hand** (SQLite, six filters pressed on and off three times, each picture read): in 23 of 36 presses the tags came a picture after their rows, for about 16 ms with 0 to 7 of the 15 to 38 tags; in the original in 0 of 36. All of it is there about 50 ms after the press. A list inside a row the browser builds is drawn after the row; to be looked at in Markless.
+
+Mended after the full check (build of 31 December, 00:07, SQLite):
+
+| What the original does | The port did | |
+| --- | --- | --- |
+| a task's menu goes with its row as "Delete" is pressed: the row, the menu and the message change together, 45 ms after the press | the menu faded for another 115 ms | mended, all together after 26 to 40 ms (`goWithHolder` in `lib/popups.ts`) |
+| the menu of a company's contacts shows the directions to choose from next as it fades, and is as wide as they need | faded as it was | mended, the same in all six steps, picture by picture (`turnSortMenu` in `lib/behaviors.ts`) |
+
+Tools on it (00:14 to 00:43, load 3 to 4): `popup-places` 46, `popup-keys`, `presses`, `choices`, `company-tabs` (50 steps), `task-saves`, `contact-show`, `quiet`, `notices`, `forms`, `open-while`, `deletes` 11 of 11: nothing apart. Page changes, nine runs a build in turn against 61fb8ada: after a pause 46 and 46 ms, at once 47 and 46, a deal's dialog 15 and 15, at once 33 and 32, a contact's page 30 and 32, a company's 32 and 34, a search 32 and 28.
+
 ### Markless 0.30.0 (2026-12-28)
 
 From npm, 27 December. No line of the app changed for it; types clean; `npm install` over the old packages stopped at `@markless/oxc` ("refusing to replace unowned package slot(s)") and said what to do: `node_modules` removed, installed again. It does not have the fixes of M59 (#2245) and M60 (#2292), which were merged after it, so `form-checks` stays at 16 of 17. The fault M62 is still there too; its fix (#2379) was merged after it, on 28 December.

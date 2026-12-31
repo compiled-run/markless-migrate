@@ -12,7 +12,7 @@ import { ArrowUpDownIcon } from '../icons/arrow-up-down.tsui';
 import { ChevronDownIcon } from '../icons/chevron-down.tsui';
 import { UserPlusIcon } from '../icons/user-plus.tsui';
 import { chooseTab } from '../../lib/at-once.ts';
-import { placePopup } from '../../lib/behaviors.ts';
+import { placePopup, turnSortMenu } from '../../lib/behaviors.ts';
 import type { CompanyContact, ContactSort } from '../../lib/company-show.ts';
 import { sortedContacts } from '../../lib/data.ts';
 import { holdFocus } from '../../lib/focus.ts';
@@ -48,8 +48,9 @@ export function CompanyShowView({ companyId, tab, meId }: { companyId: string; t
 		refocus();
 	};
 	const sortBy = async (field: string) => {
-		sortOpen = false;
 		const order = sort.field === field && sort.order === 'ASC' ? 'DESC' : 'ASC';
+		turnSortMenu('company-contacts-sort-pos', SORT_FIELDS.findIndex((s) => s.field === field), order);
+		sortOpen = false;
 		chosen = { field, order };
 		const rows = await sortedContacts<CompanyContact[]>(id, field, order);
 		// Sorted again meanwhile: that answer is the one to show.

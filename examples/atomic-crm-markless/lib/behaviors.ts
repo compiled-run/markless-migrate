@@ -40,3 +40,10 @@ export const withoutToken = (_el: HTMLElement) => {
 	void navigate('/');
 	return {};
 };
+
+/** A sort menu shows the directions to choose from next as it fades: written into its lines, for Markless takes it out of the
+ * page before it would draw them. `now`: what the list is sorted by from here on, by the line's place. */
+export const turnSortMenu = (positioner: string, now: number, order: string): void => {
+	for (const [at, item] of [...(document.getElementById(positioner)?.querySelectorAll('[role="menuitem"]') ?? [])].entries())
+		for (const node of item.childNodes) if (node.nodeType === Node.TEXT_NODE) node.nodeValue = node.nodeValue!.replace(/(?:a|de)scending/, at === now && order === 'ASC' ? 'descending' : 'ascending');
+};

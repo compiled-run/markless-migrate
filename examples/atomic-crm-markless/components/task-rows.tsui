@@ -7,6 +7,7 @@ import { EllipsisVerticalIcon } from './icons/ellipsis-vertical.tsui';
 import { CheckIcon } from './icons/check.tsui';
 import { TaskEditor } from './task-editor.tsui';
 import { placePopup } from '../lib/behaviors.ts';
+import { goWithHolder } from '../lib/popups.ts';
 import type { Labeled } from '../lib/config.ts';
 import { update, type Row } from '../lib/data.ts';
 import { deleted } from '../lib/deleted.ts';
@@ -76,6 +77,8 @@ export function TaskRows({ data, perPage, empty, grouped }: Shown & { readonly d
 	};
 	const destroy = () => {
 		const id = menuFor;
+		// The original's menu is the row's own.
+		goWithHolder('task-actions-pos');
 		menuFor = null;
 		if (id !== null) drop(id);
 	};

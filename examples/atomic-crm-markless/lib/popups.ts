@@ -17,6 +17,11 @@ const leavers = new Set<HTMLElement>();
 /** Those the original takes out of the page with what holds them: they do not fade, and give the focus to nothing (`data-plainly`), but
  * for a task's (`data-plainly="back"`). */
 const plain = new WeakSet<Element>();
+/** Says that the open popup `id` stands in goes with what holds it: a row's menu, as its press takes the row away. */
+export const goWithHolder = (id: string): void => {
+	const portal = document.getElementById(id)?.closest(PORTAL);
+	if (portal) plain.add(portal);
+};
 /** What stands in the place of each popup carried to the end of the body. */
 const placeOf = new WeakMap<Element, Comment>();
 /** What a popup says by an event of its own to the elements around its component. */
